@@ -140,6 +140,16 @@ Agreed flow: the admin creates a user, whose status is **pending**. The user rec
 | T09b | Passwords: change your own, forgot-password email | Old sessions revoked after a change |
 | T09c | System roles and permissions: create a role, assign permissions | Changes apply on the next request |
 
+### Frontend (admin portal)
+
+Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Reka UI). Frontend tasks are separate from backend tasks; each backend feature gets its screen in the next F task. Each ends with type-check, unit tests and build green.
+
+| Task | Scope | Done when |
+|---|---|---|
+| F01 ✅ 2026-12-05 | Project setup: Vite, TypeScript, Vue Router, Pinia, axios, Tailwind, shadcn-vue, Vitest; dev proxy to the API; shared API client (token, response unwrapping, `ApiError`, 401 hook); start page that checks `/health` | Start page shows the API online through the proxy |
+| F02 | Admin login, layout with navigation, logout; session kept across reloads; 401 returns to login | Log in as the seeded admin and log out |
+| F03 | Admin users list page (T04): search, status filter, paging | The list matches the API |
+
 ### Model corrections (one migration each; no production data yet)
 
 | # | Task |
