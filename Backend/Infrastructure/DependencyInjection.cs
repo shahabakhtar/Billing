@@ -1,6 +1,8 @@
 using Billing.Application.Abstractions;
 using Billing.Application.Common;
 using Billing.Application.Config;
+using Billing.Application.Emails;
+using Billing.Infrastructure.Emails;
 using Billing.Infrastructure.Injectors;
 using Billing.Infrastructure.Interceptors;
 using Billing.Infrastructure.Persistence;
@@ -41,6 +43,28 @@ public static class DependencyInjection
                 .AddInterceptors(new SoftDeleteInterceptor());
         });
 
+        AddEmail(services, configuration);
+
         return services;
+    }
+
+    /// <summary>
+    /// Email outbox: services queue emails in their own transaction, and EmailOutboxWorker sends them over SMTP.
+    /// </summary>
+    private static void AddEmail(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<EmailConfiguration>()
+            .Bind(configuration.GetSection("EmailConfiguration"))
+            .Validate(email => email.Validate().Count == 0,
+                "EmailConfiguration is invalid: SMTPServer, SMTPPort and a sender address are required, and Password is required when Email is set.")
+            .ValidateOnStart();
+        services.AddOptions<EmailOutboxConfig>().Bind(configuration.GetSection("EmailOutbox"));
+
+       //Add Emails to the database
+        services.AddScoped<IEmailOutbox, EmailOutbox>();
+        //Service used to send emails
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<EmailOutboxProcessor>();
+        services.AddHostedService<EmailOutboxWorker>();
     }
 }

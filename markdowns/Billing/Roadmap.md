@@ -128,7 +128,7 @@ Agreed flow: the admin creates a user, whose status is **pending**. The user rec
 
 | # | Task | Done when |
 |---|---|---|
-| T03 | Email sending: `IEmailSender` in Application, SMTP implementation in Infrastructure, Mailpit container for local development and tests | A test sends a message and finds it in Mailpit |
+| T03 ✅ 2026-12-05 | Email sending: `IEmailOutbox` (saved in the caller's transaction) and `IEmailSender` in Application; `EmailOutbox` table, MailKit SMTP sender and a background worker (claims rows with `FOR UPDATE SKIP LOCKED`, 3 attempts, exponential back-off) in Infrastructure; shared HTML layout; Mailpit for local development and tests | Tests deliver through the outbox to Mailpit; a failing email is retried, then marked Failed |
 | T04 | List and get admin users (paginated, search by name or email, filter by status) | Only `Portal.System` users. Soft-deleted users hidden. Requires `read_users`. |
 | T05 | Create admin user and send the invitation | Status pending. Role stored. Single-use token stored **hashed** with an expiry. Duplicate email rejected. A pending user cannot log in. Requires `create_users`. |
 | T06 | Accept invitation: set password from the link | Valid token → password set, status Active, role permissions apply, token consumed. Expired or reused token rejected. |

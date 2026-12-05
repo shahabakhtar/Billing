@@ -13,9 +13,33 @@ dotnet run --project WebApi
 
 The API migrates the database and seeds on startup. Local admin login: `admin@billing.local` / `Billing@360` (`POST /api/auth/admin/login`). API reference: `/scalar`.
 
+### Email
+
+Emails are written to the `EmailOutbox` table in the same transaction as the change that causes them; a background worker sends them (3 attempts, back-off 1 min, 2 min). Locally they go to Mailpit, which catches everything and sends nothing:
+
+```text
+cd Backend
+docker compose up -d mailpit
+```
+
+Read the caught emails at http://localhost:8025.
+
+To send real email from your machine instead, keep the SMTP account in user secrets (never in a JSON file):
+
+```text
+cd Backend
+dotnet user-secrets set "EmailConfiguration:SMTPServer" "smtp.gmail.com" --project WebApi
+dotnet user-secrets set "EmailConfiguration:SMTPPort" "587" --project WebApi
+dotnet user-secrets set "EmailConfiguration:EnableSSL" "true" --project WebApi
+dotnet user-secrets set "EmailConfiguration:Email" "<account>" --project WebApi
+dotnet user-secrets set "EmailConfiguration:Password" "<app password>" --project WebApi
+```
+
+`dotnet user-secrets clear --project WebApi` goes back to Mailpit.
+
 ## Tests
 
-Docker must be running; the integration tests start their own PostgreSQL container.
+Docker must be running; the integration tests start their own PostgreSQL and Mailpit containers.
 
 ```text
 cd Backend
@@ -43,4 +67,9 @@ dotnet dotnet-ef migrations add <Name> --project Infrastructure --startup-projec
 | `Jwt:Audience` | `Jwt__Audience` | Required (default `BillingUser`) |
 | `SeedAdmin:Email` | `SeedAdmin__Email` | Needed only on the first start, while no system admin exists |
 | `SeedAdmin:Password` | `SeedAdmin__Password` | Same; at least 8 characters. Change it after the first login. |
+| `EmailConfiguration:SMTPServer` / `SMTPPort` / `EnableSSL` | `EmailConfiguration__SMTPServer`, … | Required (defaults: `smtp.gmail.com`, `587`, `true`). Port 587 uses STARTTLS, 465 uses SSL. |
+| `EmailConfiguration:Email` | `EmailConfiguration__Email` | SMTP login account; also the sender when `FromEmail` is empty |
+| `EmailConfiguration:Password` | `EmailConfiguration__Password` | Required when `Email` is set. Secret: environment variable only. |
+| `EmailConfiguration:FromEmail` / `FromName` | `EmailConfiguration__FromEmail`, … | Optional sender address and display name |
+| `EmailOutbox:Enabled` | `EmailOutbox__Enabled` | `false` stops this instance from sending (emails still queue) |
 | `CorsOrigins` | `CorsOrigins__0`, `CorsOrigins__1`, … | Frontend origins allowed to call the API |

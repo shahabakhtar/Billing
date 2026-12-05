@@ -9,4 +9,6 @@ public static class TestSettings
 
     public const string AdminEmail = "admin@tests.local";
     public const string AdminPassword = "Tests-Admin-1";
+
+    public const string SenderEmail = "noreply@tests.local";
 }

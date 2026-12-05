@@ -2,6 +2,7 @@ using Billing.Application.Common;
 using Billing.Core.Domain.Common;
 using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
+using Billing.Core.Domain.Entities.Emails;
 using Billing.Infrastructure.Security;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -87,6 +88,12 @@ public class AppDbContext : DbContext
     public DbSet<BillingInvoiceLine> BillingInvoiceLines => Set<BillingInvoiceLine>();
     public DbSet<BillingPayment> BillingPayments => Set<BillingPayment>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
+
+    #endregion
+
+    #region Emails
+
+    public DbSet<EmailOutboxMessage> EmailOutboxMessages => Set<EmailOutboxMessage>();
 
     #endregion
 
@@ -534,6 +541,20 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<BillingWebhookEvent>()
             .HasIndex(webhook => new { webhook.GatewayCode, webhook.ExternalEventId })
             .IsUnique();
+
+        #endregion
+
+        #region Emails
+
+        modelBuilder.Entity<EmailOutboxMessage>(email =>
+        {
+            email.ToTable("EmailOutbox");
+            email.Property(message => message.ToEmail).HasMaxLength(320);
+            email.Property(message => message.ToName).HasMaxLength(200);
+            email.Property(message => message.Subject).HasMaxLength(500);
+            // The worker looks for due Pending rows; this index keeps that query cheap as the log grows.
+            email.HasIndex(message => new { message.Status, message.NextAttemptAt });
+        });
 
         #endregion
 
