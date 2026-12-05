@@ -1,0 +1,21 @@
+# .NET build output and IDE state
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+TestResults/
+
+# Local-only configuration (secrets live in user-secrets or environment variables)
+appsettings.*.local.json
+.env
+
+# Frontend
+node_modules/
+dist/
+
+# Personal day logs (only the README is tracked, see markdowns/DailyStatus/README.md)
+markdowns/DailyStatus/*.md
+!markdowns/DailyStatus/README.md

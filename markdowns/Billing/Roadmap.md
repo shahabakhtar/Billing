@@ -1,0 +1,208 @@
+# Billing — Decisions and Task Roadmap
+
+Date: 2026-12-05
+Supersedes the recommendations and roadmap in [ArchitectureAssessment.md](./ArchitectureAssessment.md) §4, §7 and §8 wherever they differ. The findings in that document still stand.
+The old `tasks/00`–`15` files describe Suite360 and are kept for reference only.
+
+## 1. Decisions
+
+### Product scope
+
+- This service replaces Suite360 billing. It is the single billing service for every current and future application (Suites, TimeLinks, Mattermost, and later ones).
+- Billing owns organizations, plans, subscriptions, invoices, payments and users.
+
+### Users
+
+- One `User` table for everyone:
+  - **System users** (`Portal.System`, no organization) are the admins of this billing application. They log in, build plans and create other admin users.
+  - **Organization users** belong to one organization and are shared across applications.
+- `UserApplicationAccount (UserId, ApplicationId, ExternalUserId, IsActive, CreatedAt)` records each application's user id. Unique `(ApplicationId, ExternalUserId)` and `(UserId, ApplicationId)`. No column per application.
+- A person who uses several applications counts as **one seat**.
+
+### Organizations
+
+- `OrganizationApplication (OrganizationId, ApplicationId, ExternalOrganizationId, ProvisionedAt)` replaces `SuitesOrganizationId`, `TimeLinksOrganizationId` and `MattermostOrganizationId`.
+
+### Features
+
+- `ApplicationFeature`: the seeded feature catalog of each application.
+- `BillingPlanFeature`: a feature included in a plan.
+- `BillingFeature` is removed. Everything that pointed at it points at `ApplicationFeature`.
+
+### Plan structure
+
+```text
+BillingPlan                     Code, Name, Description, Interval (Monthly|Yearly), IsPublic, IsActive
+ └─ BillingPlanVersion          VersionNumber, TrialDays            (only version 1 for now)
+     ├─ BillingPlanApplication  ApplicationId, SortOrder
+     │   ├─ BillingPlanFeature  ApplicationFeatureId, IsEnabled, Quantity,
+     │   │                      MaxAdditionalQuantity, IsAdjustable, SeatBillingModel (users only)
+     │   ├─ BillingPlanLine     Text, IsHighlighted, SortOrder        bullet points per application
+     │   └─ BillingPlanPresentation (kept)
+     └─ BillingPlanPrice        Region, Currency, Amount, IsActive    one active per region
+         ├─ BillingPlanPriceGateway
+         └─ BillingPlanPriceFeatureExtra   BillingPlanFeatureId, ExtraUnitAmount
+```
+
+- The billing interval lives on **`BillingPlan`** and is removed from the price. `Quarterly` is removed.
+- Only **version 1** is created per plan for the next 6–7 months. The version table stays for later.
+- Prices are per region. Each price lists the gateways that may collect it, and those gateways must be enabled on that region.
+
+### Seats
+
+- Seats are the mandatory `users` feature.
+- "Minimum seats" (per-seat plans) and "Included seats" (bundle plans) are labels on the admin screen only. Both are stored as `users.Quantity`.
+- "Additional seats" is stored as `MaxAdditionalQuantity`.
+- The seat model stays (per seat and bundle).
+
+| Model | `Quantity` | User limit | Bill per period |
+|---|---|---|---|
+| Per seat | Minimum seats | Quantity + additional seats | Amount × max(Quantity, seats in use) |
+| Bundle | Included seats | Quantity + additional seats | Amount + max(0, seats − Quantity) × extra seat price |
+
+### Billing period
+
+- A period renews on the same date the next month, or the last day of that month when the date does not exist.
+- The schedule is always counted from the start date: 31 Jan → 28 Feb → 31 Mar → 30 Apr.
+- Yearly works the same way, one year at a time; 29 Feb becomes 28 Feb.
+- Proration uses the actual number of days in the current period.
+
+### Subscription snapshot
+
+- When a subscription is created, every plan application, feature, limit and extra price is copied into the subscription's own tables (`TenantSubscriptionApplication`, `TenantSubscriptionFeature`).
+- Entitlements, usage counting and invoices read **only** from that copy, never from the live plan.
+- An admin may change a plan at any time. Existing subscriptions are not affected until renewal, when the copy is rebuilt from the current plan.
+- Plan-change notices: the comparison design is agreed (subscription copy against current plan, differences shown in the organization admin portal, no email). The "Notify subscribers" toggle is **off for now**, and changes apply silently at renewal.
+
+### Money records
+
+- Invoices, invoice lines, payments, subscriptions, adjustments, subscription changes and webhook events are **never deleted**.
+- Two layers enforce this: `Restrict` foreign keys in the database, plus a guard in `SaveChanges`.
+- Corrections are made through status (Voided or Cancelled).
+
+### Payments
+
+- **Cash gateway** = offline payment (bank transfer or cash in hand). The admin records it manually: amount, date, method, reference or receipt number, notes, attachment, and who recorded it.
+- `PartiallyPaid` exists. For now the admin must record the **full** amount; partial payments come later.
+
+### Statuses and invoice lines
+
+- **Subscription status:** Pending, Trialing, Active, PastDue, Canceled, Superseded. Only Trialing, Active and PastDue can be current.
+- **Invoice status:** Open, Overdue, PartiallyPaid, Paid, Expired, Voided, Cancelled.
+- **Invoice line:** `LineType` (Plan, ExtraSeats, ExtraFeature, UpgradeCharge, UpgradeCredit, Manual), `ApplicationId?`, `ApplicationFeatureId?`, Description (copied at issue), Quantity, UnitAmount, LineTotal, PeriodStart, PeriodEnd, `TenantFeatureAdjustmentId?`, SortOrder.
+
+### Technical
+
+- Optimistic concurrency uses PostgreSQL `xmin`, replacing the `byte[] RowVersion` columns.
+- The JWT issuer and audience are validated.
+- `X-Debug-TenantId` is removed.
+- The access token may also arrive in the `?access_token=` query string or the `X-Authorization` header. Both are needed and stay.
+- Integration tests run against real PostgreSQL through Testcontainers. Docker is available.
+
+### Parked
+
+- Scope of extra purchases (one seat price for the whole organization vs per plan-application feature), and the application that owns the shared `users` feature.
+- Partial payments.
+- Plan-change notifications by email.
+
+## 2. Task rules
+
+- One task = one module. Each task ends with `dotnet build` and all tests green.
+- Each task adds unit tests for its logic and integration tests (API + PostgreSQL) for its endpoints.
+- No task starts without approval. A task that touches an open question waits for the answer.
+
+## 3. Tasks
+
+### Foundation
+
+| # | Task | Done when |
+|---|---|---|
+| T01 ✅ 2026-12-05 | Git repository, `global.json`, local `dotnet-ef` 9.x, `Billing.UnitTests` and `Billing.IntegrationTests` (Testcontainers PostgreSQL), a test helper that logs in and returns a token | Smoke tests: app starts, `/health` returns 200, seeded admin can log in |
+| T02 ✅ 2026-12-05 | Auth hardening: validate issuer and audience, remove `X-Debug-TenantId`, seeded admin password and JWT key from configuration, filter EF's design-time `HostAbortedException` | A token with the wrong issuer or audience gets 401. The debug header no longer bypasses login. |
+
+### Admin users (system portal)
+
+| # | Task | Done when |
+|---|---|---|
+Agreed flow: the admin creates a user, whose status is **pending**. The user receives an email with a link, opens it and sets a password. Only then does the account become active, with its role and permissions. Deleting an admin is a soft delete.
+
+| # | Task | Done when |
+|---|---|---|
+| T03 | Email sending: `IEmailSender` in Application, SMTP implementation in Infrastructure, Mailpit container for local development and tests | A test sends a message and finds it in Mailpit |
+| T04 | List and get admin users (paginated, search by name or email, filter by status) | Only `Portal.System` users. Soft-deleted users hidden. Requires `read_users`. |
+| T05 | Create admin user and send the invitation | Status pending. Role stored. Single-use token stored **hashed** with an expiry. Duplicate email rejected. A pending user cannot log in. Requires `create_users`. |
+| T06 | Accept invitation: set password from the link | Valid token → password set, status Active, role permissions apply, token consumed. Expired or reused token rejected. |
+| T07 | Resend or cancel an invitation | A new token invalidates the old one |
+| T08 | Update an admin user's profile | Name, title, phone, colour, time zone |
+| T09 | Lock and unlock an admin user | Sessions revoked at once. You cannot lock yourself or the last active owner. |
+| T09a | Soft-delete an admin user | `DeletedAt` set, sessions revoked, hidden from lists, cannot log in. You cannot delete yourself or the last owner. |
+| T09b | Passwords: change your own, forgot-password email | Old sessions revoked after a change |
+| T09c | System roles and permissions: create a role, assign permissions | Changes apply on the next request |
+
+### Model corrections (one migration each; no production data yet)
+
+| # | Task |
+|---|---|
+| T10 | Interval moves to `BillingPlan`, `Quarterly` removed, active-price uniqueness becomes (version, region) |
+| T11 | Remove `BillingFeature`; adjustments, overrides and extras point at `ApplicationFeature` or `BillingPlanFeature` |
+| T12 | `BillingPlanApplication` and `BillingPlanLine`; features and lines move under the plan application |
+| T13 | Seats become the `users` feature (`Quantity`, `MaxAdditionalQuantity`, `SeatBillingModel`); version seat columns removed |
+| T14 | `xmin` concurrency replaces `RowVersion` |
+| T15 | Restricted deletes and the `SaveChanges` guard for money records |
+| T16 | `OrganizationApplication` replaces the per-application organization columns |
+| T17 | `UserApplicationAccount` |
+| T18 | Final status enums, new invoice line structure, cash payment fields |
+| T19 | Subscription snapshot tables |
+
+### Pure logic (unit tests only)
+
+| # | Task |
+|---|---|
+| T20 | `BillingPeriod`: same-date renewal with month-end clamping, days in period |
+| T21 | `BillingPricing`: per seat, bundle, proration, rounding per currency |
+| T22 | Plan-change comparison: subscription copy vs current plan → list of differences |
+
+### Catalog APIs (system portal)
+
+| # | Task |
+|---|---|
+| T23 | Regions and billing countries |
+| T24 | Gateways and region gateways |
+| T25 | Application features (read and seed per application) |
+| T26 | Plan create and edit: basics, interval, version 1 |
+| T27 | Plan applications, features and lines |
+| T28 | Plan prices per region, gateways and feature extras |
+| T29 | Unrestricted internal plan seed |
+
+### Organizations
+
+| # | Task |
+|---|---|
+| T30 | Organization create: organization, detail, settings, owner user |
+| T31 | Organization applications (link to each product's organization) |
+| T32 | Organization users and their application accounts |
+
+### Subscriptions, entitlements and enforcement
+
+| # | Task |
+|---|---|
+| T33 | Create a subscription with its snapshot |
+| T34 | Renewal rebuilds the snapshot |
+| T35 | Entitlement service (limits from the snapshot plus active extras) |
+| T36 | Seat enforcement when creating an organization user |
+| T37 | Service-to-service authentication for applications |
+| T38 | Entitlement endpoint for applications (each product enforces module features against it) |
+
+### Invoicing and payments
+
+| # | Task |
+|---|---|
+| T39 | Invoice numbering |
+| T40 | First invoice on subscription create (cash path) |
+| T41 | Record cash payment (full amount only); Paid activates the subscription |
+| T42 | Daily lifecycle job: Overdue, Expired, PastDue |
+| T43 | Renewal invoice |
+
+### Later (to be broken down when reached)
+
+Card checkout (Stripe, then Polar) and webhooks; mid-period extra purchases; upgrades and scheduled downgrades; plan-change notices; organization billing portal API; Vue frontend; external product linking (paused).

@@ -1,0 +1,103 @@
+using System.Security.Claims;
+using Billing.Application.Exceptions;
+using Billing.WebApi.ApiHelpers;
+using Billing.WebApi.Helpers;
+using Serilog;
+
+namespace Billing.WebApi.Middlewares;
+
+public class GlobalExceptionHandlerMiddleware(RequestDelegate next)
+{
+    public async Task InvokeAsync(HttpContext context)
+    {
+        try
+        {
+            await next(context);
+        }
+        catch (Exception ex)
+        {
+            await HandleExceptionAsync(context, ex);
+        }
+    }
+
+    private static Task HandleExceptionAsync(HttpContext context, Exception exception)
+    {
+        context.Response.ContentType = "application/json";
+
+        return exception switch
+        {
+            AuthException authException => WriteDomainErrorAsync(
+                context,
+                StatusCodes.Status401Unauthorized,
+                new ErrorObject(authException.Message, authException.Title, "AuthException", false)),
+
+            ModelValidationException validationEx => WriteDomainErrorAsync(
+                context,
+                StatusCodes.Status400BadRequest,
+                validationEx.Errors
+                    .Select(error => new ErrorObject(error, "Validation Failed", "ModelValidationException", false))
+                    .ToList()),
+
+            NotFoundException notFoundEx => WriteDomainErrorAsync(
+                context,
+                StatusCodes.Status404NotFound,
+                new ErrorObject(notFoundEx.Message, "Not Found", "NotFoundException", notFoundEx.ShowToast, notFoundEx.Key)),
+
+            UnauthorizedException unauthorizedEx => WriteDomainErrorAsync(
+                context,
+                StatusCodes.Status401Unauthorized,
+                new ErrorObject(unauthorizedEx.Message, "Unauthorized", "UnauthorizedException", false)),
+
+            ApplyChangeFailedException applyChangeEx => WriteDomainErrorAsync(
+                context,
+                StatusCodes.Status400BadRequest,
+                new ErrorObject(applyChangeEx.Message, applyChangeEx.Title ?? "Action Failed", "ApplyChangeFailedException", false)),
+
+            UserVisibleException userVisibleEx => WriteDomainErrorAsync(
+                context,
+                StatusCodes.Status400BadRequest,
+                new ErrorObject(userVisibleEx.Message, "Request Failed", "UserVisibleException", false)),
+
+            System.ComponentModel.DataAnnotations.ValidationException dataAnnotationEx => WriteDomainErrorAsync(
+                context,
+                StatusCodes.Status400BadRequest,
+                new ErrorObject(dataAnnotationEx.Message, "Validation Failed", "ValidationException", false)),
+
+            _ => WriteUnhandledErrorAsync(context, exception)
+        };
+    }
+
+    private static Task WriteUnhandledErrorAsync(HttpContext context, Exception exception)
+    {
+        var traceId = TraceIdHelper.GetTraceId(context);
+        var method = context.Request.Method;
+        var path = context.Request.Path.Value ?? string.Empty;
+        var userId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        Log.Error(exception,
+            "Unhandled exception. TraceId: {TraceId}, Method: {Method}, Path: {Path}, UserId: {UserId}",
+            traceId,
+            method,
+            path,
+            userId ?? "anonymous");
+
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+
+        return context.Response.WriteAsJsonAsync(new
+        {
+            success = false,
+            message = "An unexpected error occurred.",
+            traceId
+        });
+    }
+
+    private static Task WriteDomainErrorAsync(HttpContext context, int statusCode, ErrorObject error)
+        => WriteDomainErrorAsync(context, statusCode, [error]);
+
+    private static Task WriteDomainErrorAsync(HttpContext context, int statusCode, List<ErrorObject> errors)
+    {
+        context.Response.StatusCode = statusCode;
+        var response = new ApiResponseObject(errors, context.Request);
+        return context.Response.WriteAsJsonAsync(response);
+    }
+}

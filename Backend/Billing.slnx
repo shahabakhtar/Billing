@@ -1,0 +1,10 @@
+<Solution>
+  <Project Path="Core/Billing.Core.csproj" />
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Billing.IntegrationTests/Billing.IntegrationTests.csproj" />
+    <Project Path="Tests/Billing.UnitTests/Billing.UnitTests.csproj" />
+  </Folder>
+  <Project Path="Application/Billing.Application.csproj" />
+  <Project Path="Infrastructure/Billing.Infrastructure.csproj" />
+  <Project Path="WebApi/Billing.WebApi.csproj" />
+</Solution>

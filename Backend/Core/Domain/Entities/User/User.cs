@@ -1,0 +1,37 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using Billing.Core.Domain.Common;
+
+namespace Billing.Core.Domain.Entities;
+
+public class User : IEntity
+{
+    public Guid Id { get; set; }
+    public Portal Portal { get; set; } = Portal.System;
+    public Guid? TenantId { get; set; }
+    public Guid? ServiceId { get; set; }
+    public string Email { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
+    public string PasswordHash { get; set; } = string.Empty;
+    public string PhoneNumber { get; set; } = string.Empty;
+    public bool EmailConfirmed { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string Color { get; set; } = string.Empty;
+    public string Avatar { get; set; } = string.Empty;
+    public string TimeZone { get; set; } = "UTC";
+    public DateTime? LastLogin { get; set; }
+    public Guid? RoleId { get; set; }
+    public Role? Role { get; set; }
+    public AuthStatus AuthStatus { get; set; } = AuthStatus.Invited;
+    public bool IsSuper { get; set; }
+    public string? InvitationCode { get; set; }
+    public string? ForgotPasswordOTP { get; set; }
+    public string? ChangeEmailOTP { get; set; }
+
+    [NotMapped]
+    public string? Token { get; set; }
+
+    [NotMapped]
+    public string FullName => string.Join(" ", new[] { FirstName, LastName }.Where(name => !string.IsNullOrEmpty(name)));
+}
