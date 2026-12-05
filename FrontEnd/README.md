@@ -32,7 +32,7 @@ Every frontend task ends with all three passing.
 | `src/lib/api.ts` | API client: adds the bearer token, unwraps `{ data, success, errors }`, turns every failure into `ApiError` with the server's message |
 | `src/services/http.ts` | The app's single API client instance |
 | `src/router/` | Routes |
-| `src/views/` | One component per page |
+| `src/views/` | Pages, grouped by area: `auth`, `admin`, `not-found` |
 
 Add a shadcn-vue component with `npx shadcn-vue@2.9.0 add <name>`.
 

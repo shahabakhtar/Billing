@@ -1,21 +1,58 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { decideNavigation } from './guards'
+import { administrationRoutes } from './routes/administration'
+import { catalogRoutes } from './routes/catalog'
+import { customerRoutes } from './routes/customers'
+import { moneyRoutes } from './routes/money'
+
+const routes: RouteRecordRaw[] = [
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/auth/LoginView.vue'),
+    meta: { title: 'Sign in', guestOnly: true },
+  },
+  { path: '/', redirect: '/admin' },
+  {
+    path: '/admin',
+    component: () => import('@/layouts/AppLayout.vue'),
+    meta: { requiresAuth: true },
+    children: [
+      { path: '', name: 'overview', component: () => import('@/views/admin/OverviewView.vue'), meta: { title: 'Overview' } },
+      ...customerRoutes,
+      ...moneyRoutes,
+      ...catalogRoutes,
+      ...administrationRoutes,
+    ],
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: () => import('@/views/not-found/NotFoundView.vue'),
+    meta: { title: 'Page not found' },
+  },
+]
 
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    {
-      path: '/',
-      name: 'home',
-      component: () => import('@/views/HomeView.vue'),
-      meta: { title: 'Billing' },
-    },
-    {
-      path: '/:pathMatch(.*)*',
-      name: 'not-found',
-      component: () => import('@/views/NotFoundView.vue'),
-      meta: { title: 'Page not found' },
-    },
-  ],
+  routes,
+})
+
+/** The admin's landing page from their role, if this app has it; otherwise Overview. */
+export function homePath(): string {
+  const page = useAuthStore().user?.defaultLoginPage
+  if (page && page.startsWith('/')) {
+    const match = router.resolve(page)
+    if (match.name !== 'not-found')
+      return match.fullPath
+  }
+  return '/admin'
+}
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  return decideNavigation(to, { isAuthenticated: auth.isAuthenticated, can: auth.can, homePath: homePath() })
 })
 
 router.afterEach((to) => {

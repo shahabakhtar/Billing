@@ -1,0 +1,17 @@
+/** Permission names, mirroring `Permissions` in Backend/Core/Domain/Entities/User/Permission.cs. */
+export const Permissions = {
+  PlansRead: 'read_plans',
+  PlansCreate: 'create_plans',
+  PlansUpdate: 'update_plans',
+  SubscriptionsRead: 'read_subscriptions',
+  SubscriptionsCreate: 'create_subscriptions',
+  SubscriptionsUpdate: 'update_subscriptions',
+  InvoicesRead: 'read_invoices',
+  InvoicesCreate: 'create_invoices',
+  EntitlementsRead: 'read_entitlements',
+  UsersRead: 'read_users',
+  UsersCreate: 'create_users',
+  UsersUpdate: 'update_users',
+} as const
+
+export type PermissionName = (typeof Permissions)[keyof typeof Permissions]

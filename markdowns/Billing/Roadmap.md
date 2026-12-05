@@ -131,14 +131,15 @@ Agreed flow: the admin creates a user, whose status is **pending**. The user rec
 |---|---|---|
 | T03 ✅ 2026-12-05 | Email sending: `IEmailOutbox` (saved in the caller's transaction) and `IEmailSender` in Application; `EmailOutbox` table, MailKit SMTP sender and a background worker (claims rows with `FOR UPDATE SKIP LOCKED`, 3 attempts, exponential back-off) in Infrastructure; shared HTML layout; Mailpit for local development and tests | Tests deliver through the outbox to Mailpit; a failing email is retried, then marked Failed |
 | T04 ✅ 2026-12-05 | List and get admin users: `POST /api/admin/users/list` (paginated, search by name/email/phone, filter by status, sort by a fixed set of columns) and `GET /api/admin/users/{id}` | Only `Portal.System` users. Users with status `Deleted` hidden (the `User` table has no `DeletedAt` yet; T09a decides). Requires `read_users`. Client-chosen search/filter columns are ignored so secrets cannot be queried. |
-| T05 | Create admin user and send the invitation | Status pending. Role stored. Single-use token stored **hashed** with an expiry. Duplicate email rejected, even when it belongs to a soft-deleted admin. A pending user cannot log in. Requires `create_users`. |
+| T05 | Create admin user and send the invitation | Status pending. Role stored. Single-use token stored **hashed** with an expiry. Email unique across the **whole system** (not per tenant); duplicates rejected, even when the email belongs to a soft-deleted admin. A pending user cannot log in. Requires `create_users`. |
 | T06 | Accept invitation: set password from the link | Valid token → password set, status Active, role permissions apply, token consumed. Expired or reused token rejected. |
 | T07 | Resend or cancel an invitation | A new token invalidates the old one |
-| T08 | Update an admin user's profile | Name, title, phone, colour, time zone |
-| T09 | Lock and unlock an admin user | Sessions revoked at once. You cannot lock yourself or the last active owner. |
-| T09a | Soft-delete an admin user | `DeletedAt` set, sessions revoked, hidden from lists, cannot log in. You cannot delete yourself or the last owner. |
+| T08 | Update an admin user's profile | Name, title, phone, colour, time zone. Allowed while the admin is Locked. Email can be changed only once the status is no longer pending, and must stay unique system-wide. |
+| T09 | Lock and unlock an admin user | Sessions revoked at once. You cannot lock yourself or the last active owner. A locked admin shows Unlock instead of Lock; Edit profile and Delete stay available. |
+| T09a | Soft-delete an admin user | `DeletedAt` set, sessions revoked, hidden from lists, cannot log in. You cannot delete yourself or the last owner. A locked admin can be deleted without unlocking first. |
 | T09b | Passwords: change your own, forgot-password email | Old sessions revoked after a change |
-| T09c | System roles and permissions: create a role, assign permissions | Changes apply on the next request |
+| T09c | System roles and permissions: read-only `GET /api/admin/roles` for the role picker; edit a role's permissions; delete a role | The Owner role (`IsSuper`) cannot be edited or deleted. A role that still has users cannot be deleted. Changing a role's permissions signs out every user with that role at once. |
+| T09d | Lock an account after too many failed sign-ins | After N failed attempts in a row the account is locked (an admin unlocks it, T09); the counter resets on a successful sign-in. N and the message to be agreed. |
 
 ### Frontend (admin portal)
 
@@ -147,7 +148,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | Task | Scope | Done when |
 |---|---|---|
 | F01 ✅ 2026-12-05 | Project setup: Vite, TypeScript, Vue Router, Pinia, axios, Tailwind, shadcn-vue, Vitest; dev proxy to the API; shared API client (token, response unwrapping, `ApiError`, 401 hook); start page that checks `/health` | Start page shows the API online through the proxy |
-| F02 | Admin login, layout with navigation, logout; session kept across reloads; 401 returns to login | Log in as the seeded admin and log out |
+| F02 ✅ 2026-12-06 | Admin login, layout with navigation, logout; session kept across reloads; 401 returns to login | Log in as the seeded admin and log out |
 | F03 | Admin users list page (T04): search, status filter, paging | The list matches the API |
 
 ### Model corrections (one migration each; no production data yet)
