@@ -17,6 +17,9 @@ public sealed class UserSpecification : BaseSpecification<User>
     public bool? EmailConfirmed { get; set; }
     public string? SearchTerm { get; set; }
 
+    /// <summary>Hides users whose status is Deleted.</summary>
+    public bool ExcludeDeleted { get; set; }
+
     public static UserSpecification ForLogin(string email, Portal portal) => new()
     {
         AsNoTracking = false,
@@ -52,6 +55,8 @@ public sealed class UserSpecification : BaseSpecification<User>
             query = query.Where(user => user.Portal == Portal);
         if (AuthStatus != null)
             query = query.Where(user => user.AuthStatus == AuthStatus);
+        if (ExcludeDeleted)
+            query = query.Where(user => user.AuthStatus != Core.Domain.Entities.AuthStatus.Deleted);
         if (RoleId != null)
             query = query.Where(user => user.RoleId == RoleId);
         if (TenantId != null)

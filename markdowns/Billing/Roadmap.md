@@ -18,6 +18,7 @@ The old `tasks/00`–`15` files describe Suite360 and are kept for reference onl
   - **Organization users** belong to one organization and are shared across applications.
 - `UserApplicationAccount (UserId, ApplicationId, ExternalUserId, IsActive, CreatedAt)` records each application's user id. Unique `(ApplicationId, ExternalUserId)` and `(UserId, ApplicationId)`. No column per application.
 - A person who uses several applications counts as **one seat**.
+- An admin user's email is unique **including soft-deleted users** (decided 2026-12-05). A deleted admin's email cannot be used to create another admin, which avoids two records for the same person. Bringing such a person back needs a "restore deleted admin" task (not planned yet).
 
 ### Organizations
 
@@ -129,8 +130,8 @@ Agreed flow: the admin creates a user, whose status is **pending**. The user rec
 | # | Task | Done when |
 |---|---|---|
 | T03 ✅ 2026-12-05 | Email sending: `IEmailOutbox` (saved in the caller's transaction) and `IEmailSender` in Application; `EmailOutbox` table, MailKit SMTP sender and a background worker (claims rows with `FOR UPDATE SKIP LOCKED`, 3 attempts, exponential back-off) in Infrastructure; shared HTML layout; Mailpit for local development and tests | Tests deliver through the outbox to Mailpit; a failing email is retried, then marked Failed |
-| T04 | List and get admin users (paginated, search by name or email, filter by status) | Only `Portal.System` users. Soft-deleted users hidden. Requires `read_users`. |
-| T05 | Create admin user and send the invitation | Status pending. Role stored. Single-use token stored **hashed** with an expiry. Duplicate email rejected. A pending user cannot log in. Requires `create_users`. |
+| T04 ✅ 2026-12-05 | List and get admin users: `POST /api/admin/users/list` (paginated, search by name/email/phone, filter by status, sort by a fixed set of columns) and `GET /api/admin/users/{id}` | Only `Portal.System` users. Users with status `Deleted` hidden (the `User` table has no `DeletedAt` yet; T09a decides). Requires `read_users`. Client-chosen search/filter columns are ignored so secrets cannot be queried. |
+| T05 | Create admin user and send the invitation | Status pending. Role stored. Single-use token stored **hashed** with an expiry. Duplicate email rejected, even when it belongs to a soft-deleted admin. A pending user cannot log in. Requires `create_users`. |
 | T06 | Accept invitation: set password from the link | Valid token → password set, status Active, role permissions apply, token consumed. Expired or reused token rejected. |
 | T07 | Resend or cancel an invitation | A new token invalidates the old one |
 | T08 | Update an admin user's profile | Name, title, phone, colour, time zone |
