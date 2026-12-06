@@ -4,7 +4,6 @@ import { useRoute } from 'vue-router'
 import StatusDot from '@/components/display/StatusDot.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
-import PageContainer from '@/components/page/PageContainer.vue'
 import PageHeader from '@/components/page/PageHeader.vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -56,8 +55,7 @@ const apiTone = { checking: 'neutral', online: 'success', offline: 'danger' } as
 </script>
 
 <template>
-  <PageContainer>
-    <PageHeader title="Overview" :description="today" />
+  <PageHeader title="Overview" :description="today" />
 
     <AppAlert v-if="denied" variant="attention" :icon="false" :title="`You don't have access to ${denied}.`">
       Ask an owner to change your role if you need it.
@@ -118,5 +116,4 @@ const apiTone = { checking: 'neutral', online: 'success', offline: 'danger' } as
         <EmptyState v-else title="Your role has no permissions yet" />
       </Card>
     </div>
-  </PageContainer>
 </template>
