@@ -2,8 +2,10 @@ import type { AdminUser } from '@/services/adminUsers'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@/api/errors'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAuthStore } from '@/stores/auth'
 import AdminUsersView from './AdminUsersView.vue'
 
@@ -44,7 +46,8 @@ async function mountAt(path = '/admin/users') {
   })
   await router.push(path)
   await router.isReady()
-  const view = mount(AdminUsersView, { global: { plugins: [router] } })
+  // App.vue wraps every page in a TooltipProvider; do the same here.
+  const view = mount({ render: () => h(TooltipProvider, () => h(AdminUsersView)) }, { global: { plugins: [router] } })
   await flushPromises()
   return { view, router }
 }
@@ -123,7 +126,7 @@ describe('AdminUsersView', () => {
     listAdminUsers.mockResolvedValue(page([user()]))
     const { view, router } = await mountAt()
 
-    await view.find('[data-test="sort-last"]').trigger('click')
+    await view.find('[data-test="sort-lastLogin"]').trigger('click')
     await flushPromises()
 
     expect(router.currentRoute.value.query).toMatchObject({ sort: 'lastLogin', dir: 'desc' })

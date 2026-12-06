@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import StatusDot from '@/components/display/StatusDot.vue'
+import AppAlert from '@/components/feedback/AppAlert.vue'
+import EmptyState from '@/components/feedback/EmptyState.vue'
+import PageContainer from '@/components/page/PageContainer.vue'
+import PageHeader from '@/components/page/PageHeader.vue'
 import { Button } from '@/components/ui/button'
-import { checkHealth } from '@/services/system'
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatLongDate } from '@/lib/format'
+import { checkHealth } from '@/services/system'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -46,37 +52,28 @@ const access = computed(() => {
 })
 
 const statusText = { checking: 'Checking…', online: 'Online', offline: 'Offline' } as const
+const apiTone = { checking: 'neutral', online: 'success', offline: 'danger' } as const
 </script>
 
 <template>
-  <div class="flex w-full flex-col gap-5 px-4 pt-4 pb-8 md:px-7 md:pt-6 md:pb-10">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 class="text-[22px] font-semibold tracking-[-0.015em] md:text-[26px]">
-          Overview
-        </h1>
-        <p class="mt-1 text-sm text-muted-foreground">
-          {{ today }}
-        </p>
-      </div>
-    </div>
+  <PageContainer>
+    <PageHeader title="Overview" :description="today" />
 
-    <div v-if="denied" role="alert" class="rounded-xl border border-foreground bg-card px-[18px] py-3.5 text-sm">
-      <span class="font-semibold">You don't have access to {{ denied }}.</span>
-      <span class="text-muted-foreground"> Ask an owner to change your role if you need it.</span>
-    </div>
+    <AppAlert v-if="denied" variant="attention" :icon="false" :title="`You don't have access to ${denied}.`">
+      Ask an owner to change your role if you need it.
+    </AppAlert>
 
     <div class="flex flex-wrap items-start gap-5">
-      <section aria-labelledby="welcome" class="flex min-w-0 flex-[3_1_460px] flex-col rounded-xl border bg-card shadow-xs">
-        <div class="border-b border-line-soft px-5 py-4">
-          <h2 id="welcome" class="text-[15px] font-semibold">
+      <Card as="section" aria-labelledby="welcome" class="flex-[3_1_460px]">
+        <CardHeader>
+          <CardTitle id="welcome" as="h2">
             Welcome, {{ auth.user?.firstName || auth.user?.fullName }}
-          </h2>
-          <p class="mt-0.5 text-[13px] text-muted-foreground">
+          </CardTitle>
+          <CardDescription>
             Figures for subscriptions, invoices and payments appear here as those parts of the portal are built.
-          </p>
-        </div>
-        <div class="flex flex-col gap-3 px-5 py-[18px]">
+          </CardDescription>
+        </CardHeader>
+        <CardContent class="flex flex-col gap-3">
           <div class="flex items-center justify-between gap-3 text-sm">
             <span class="text-muted-foreground">Signed in as</span>
             <span class="font-medium">{{ auth.user?.email }}</span>
@@ -89,40 +86,37 @@ const statusText = { checking: 'Checking…', online: 'Online', offline: 'Offlin
             <span class="text-muted-foreground">Session</span>
             <span class="font-medium">{{ auth.remember ? 'Kept for 30 days' : 'Ends when you close the browser' }}</span>
           </div>
-        </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft px-5 py-3">
+        </CardContent>
+        <CardFooter class="justify-between">
           <span class="flex items-center gap-2 text-sm">
-            <span
-              :class="['size-[7px] rounded-full', apiState === 'online' ? 'bg-c1' : apiState === 'offline' ? 'bg-c1 ring-3 ring-c3' : 'ring-[1.5px] ring-c2 ring-inset']"
-              aria-hidden="true"
-            />
+            <StatusDot :tone="apiTone[apiState]" />
             API <span class="font-medium" data-test="api-state">{{ statusText[apiState] }}</span>
           </span>
           <Button variant="outline" size="sm" :disabled="apiState === 'checking'" @click="checkApi">
             Check again
           </Button>
-        </div>
-      </section>
+        </CardFooter>
+      </Card>
 
-      <section aria-labelledby="access" class="flex min-w-0 flex-[2_1_320px] flex-col rounded-xl border bg-card shadow-xs">
-        <div class="flex items-center justify-between gap-3 border-b border-line-soft px-5 py-4">
-          <h2 id="access" class="text-[15px] font-semibold">
+      <Card as="section" aria-labelledby="access" class="flex-[2_1_320px]">
+        <CardHeader>
+          <CardTitle id="access" as="h2">
             Your access
-          </h2>
-          <span class="tabular rounded-md border px-2 py-px text-xs font-medium text-muted-foreground">
-            {{ auth.user?.permissions.length ?? 0 }} permissions
-          </span>
-        </div>
+          </CardTitle>
+          <CardAction>
+            <span class="tabular rounded-md border px-2 py-px text-xs font-medium text-muted-foreground">
+              {{ auth.user?.permissions.length ?? 0 }} permissions
+            </span>
+          </CardAction>
+        </CardHeader>
         <ul v-if="access.length" class="flex flex-col px-5 py-2">
           <li v-for="row in access" :key="row.page" class="flex justify-between gap-3 border-b border-line-soft py-2.5 text-sm last:border-0">
             <span>{{ row.page }}</span>
             <span class="text-muted-foreground">{{ row.actions.join(', ') }}</span>
           </li>
         </ul>
-        <p v-else class="px-5 py-8 text-center text-sm text-muted-foreground">
-          Your role has no permissions yet.
-        </p>
-      </section>
+        <EmptyState v-else title="Your role has no permissions yet" />
+      </Card>
     </div>
-  </div>
+  </PageContainer>
 </template>

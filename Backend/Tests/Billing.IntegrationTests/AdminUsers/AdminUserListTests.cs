@@ -98,6 +98,63 @@ public class AdminUserListTests
     }
 
     [Fact]
+    public async Task List_FiltersBySeveralStatuses()
+    {
+        var marker = NewMarker();
+        var invited = NewUser(marker, "invited", Portal.System, AuthStatus.Invited);
+        var locked = NewUser(marker, "locked", Portal.System, AuthStatus.Locked);
+        await SaveAsync(invited, locked, NewUser(marker, "active", Portal.System, AuthStatus.Active));
+
+        using var page = await ListAsync(new { searchTerm = marker, filters = new { status = new[] { "Invited", "Locked" } } });
+
+        var ids = Items(page).Select(item => item.GetProperty("id").GetGuid()).ToHashSet();
+        Assert.Equal(new HashSet<Guid> { invited.Id, locked.Id }, ids);
+    }
+
+    [Fact]
+    public async Task List_AcceptsCommaSeparatedStatuses_AndDropsUnknownOnes()
+    {
+        var marker = NewMarker();
+        var locked = NewUser(marker, "locked", Portal.System, AuthStatus.Locked);
+        await SaveAsync(locked, NewUser(marker, "active", Portal.System, AuthStatus.Active));
+
+        using var page = await ListAsync(new { searchTerm = marker, filters = new { status = "Locked, Bogus" } });
+
+        Assert.Equal(locked.Id, Assert.Single(Items(page)).GetProperty("id").GetGuid());
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[\"Bogus\"]")]
+    public async Task List_WithNoUsableStatus_DoesNotFilter(string statusJson)
+    {
+        var marker = NewMarker();
+        await SaveAsync(
+            NewUser(marker, "invited", Portal.System, AuthStatus.Invited),
+            NewUser(marker, "active", Portal.System, AuthStatus.Active));
+
+        using var page = await ListAsync(new
+        {
+            searchTerm = marker,
+            filters = new Dictionary<string, object> { ["status"] = JsonDocument.Parse(statusJson).RootElement }
+        });
+
+        Assert.Equal(2, Items(page).Count());
+    }
+
+    [Fact]
+    public async Task List_NeverReturnsDeletedAdmins_EvenWhenAskedFor()
+    {
+        var marker = NewMarker();
+        var active = NewUser(marker, "active", Portal.System, AuthStatus.Active);
+        await SaveAsync(active, NewUser(marker, "deleted", Portal.System, AuthStatus.Deleted));
+
+        using var page = await ListAsync(new { searchTerm = marker, filters = new { status = new[] { "Deleted", "Active" } } });
+
+        Assert.Equal(active.Id, Assert.Single(Items(page)).GetProperty("id").GetGuid());
+    }
+
+    [Fact]
     public async Task List_PagesAndSorts()
     {
         var marker = NewMarker();

@@ -54,6 +54,9 @@ public sealed class AdminUserService
     /// Pages through admin users. Supports <c>searchTerm</c> (name, email, phone), <c>filters.status</c>
     /// and <c>sortBy</c> / <c>sortMode</c>. Other filters and search columns from the client are ignored,
     /// so a caller can never query columns such as the password hash.
+    /// <c>filters.status</c> takes one status or several (<c>["Invited", "Locked"]</c>, or comma-separated) and
+    /// matches admins in any of them; unknown values are dropped, and none left means no status filter.
+    /// Deleted admins never appear, even when asked for.
     /// </summary>
     public Task<PaginatedResponse<AdminUserDto>> GetList(PaginationRequest? request)
     {
@@ -64,8 +67,15 @@ public sealed class AdminUserService
         if (request.Filters != null)
         {
             var filters = new Dictionary<string, object>(request.Filters, StringComparer.OrdinalIgnoreCase);
-            if (filters.Remove("status", out var status) && FilterValueUtil.TryParseEnum(status, out AuthStatus parsed))
-                specification.AuthStatus = parsed;
+            if (filters.Remove("status", out var status))
+            {
+                var statuses = FilterValueUtil.ParseEnumList<AuthStatus>(status)
+                    .Where(value => Enum.IsDefined(value))
+                    .Distinct()
+                    .ToList();
+                if (statuses.Count > 0)
+                    specification.AuthStatuses = statuses;
+            }
         }
 
         var page = new PaginationRequest

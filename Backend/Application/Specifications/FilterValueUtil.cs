@@ -191,6 +191,10 @@ public static class FilterValueUtil
             yield break;
         }
 
+        // A JSON string ("Locked, Invited") is split like a plain one.
+        if (raw is JsonElement { ValueKind: JsonValueKind.String } jsonText)
+            raw = jsonText.GetString();
+
         if (raw is string text)
         {
             foreach (var part in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

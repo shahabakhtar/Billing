@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { CircleAlert, Eye, EyeOff, LoaderCircle } from '@lucide/vue'
+import { LoaderCircle } from '@lucide/vue'
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import FieldError from '@/components/FieldError.vue'
+import AppAlert from '@/components/feedback/AppAlert.vue'
+import FormField from '@/components/form/FormField.vue'
+import PasswordInput from '@/components/form/PasswordInput.vue'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -19,7 +22,6 @@ const route = useRoute()
 const router = useRouter()
 
 const form = reactive({ email: '', password: '', remember: false })
-const showPassword = ref(false)
 const submitting = ref(false)
 const submitted = ref(false)
 const serverError = ref<string | null>(null)
@@ -28,8 +30,8 @@ const wrongPassword = ref(false)
 
 const emailError = computed(() => submitted.value && !form.email.trim() ? 'Enter your email.' : '')
 const passwordError = computed(() => submitted.value && !form.password ? 'Enter your password.' : '')
-const emailInvalid = computed(() => !!emailError.value || wrongPassword.value)
-const passwordInvalid = computed(() => !!passwordError.value || wrongPassword.value)
+// A wrong password marks both fields: the server doesn't say which of the two was wrong.
+const invalid = (fieldError: string) => (fieldError || wrongPassword.value ? 'true' as const : undefined)
 const sessionEnded = computed(() => route.query.expired === '1' && !serverError.value)
 
 async function signIn() {
@@ -65,85 +67,48 @@ async function signIn() {
 
 <template>
   <AuthLayout>
-    <section aria-labelledby="sign-in-title" class="w-full max-w-[420px] rounded-xl border bg-card shadow-xs">
-      <div class="flex flex-col gap-1 border-b border-line-soft px-6 pt-6 pb-[18px]">
-        <h1 id="sign-in-title" class="text-2xl font-semibold tracking-[-0.015em]">
+    <Card as="section" aria-labelledby="sign-in-title" class="w-full max-w-[420px]">
+      <CardHeader class="gap-y-1 px-6 pt-6 pb-[18px]">
+        <CardTitle id="sign-in-title" as="h1" class="text-2xl tracking-[-0.015em]">
           Sign in
-        </h1>
-        <p class="text-sm text-muted-foreground">
+        </CardTitle>
+        <CardDescription class="text-sm">
           The admin portal for plans, organizations and invoices.
-        </p>
-      </div>
+        </CardDescription>
+      </CardHeader>
 
-      <div class="flex flex-col gap-[18px] px-6 py-[22px]">
-        <div
-          v-if="serverError"
-          role="alert"
-          class="flex gap-2.5 rounded-xl border border-danger bg-danger-soft px-3.5 py-3 text-sm leading-normal"
-        >
-          <CircleAlert class="mt-0.5 size-[18px] shrink-0 text-danger" aria-hidden="true" />
-          <div class="flex flex-col gap-0.5">
-            <span class="font-semibold text-danger" data-test="server-error">{{ serverError }}</span>
-            <span v-if="wrongPassword" class="text-[13px] text-muted-foreground">
-              Check both and try again. After 5 wrong passwords in a row the account is locked until an admin unlocks it.
-            </span>
-          </div>
-        </div>
-        <div
-          v-else-if="sessionEnded"
-          role="status"
-          class="rounded-xl border px-3.5 py-3 text-sm"
-        >
+      <CardContent class="flex flex-col gap-[18px] px-6 py-[22px]">
+        <AppAlert v-if="serverError" variant="danger" :title="serverError">
+          <template v-if="wrongPassword">
+            Check both and try again. After 5 wrong passwords in a row the account is locked until an admin unlocks it.
+          </template>
+        </AppAlert>
+        <AppAlert v-else-if="sessionEnded">
           Your session ended. Sign in again to continue.
-        </div>
+        </AppAlert>
 
         <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
-          <div class="flex flex-col gap-1.5">
-            <Label for="email">Email</Label>
+          <FormField id="email" v-slot="field" label="Email" :error="emailError">
             <Input
-              id="email"
               v-model="form.email"
+              v-bind="field"
+              :aria-invalid="invalid(emailError)"
               type="email"
               autocomplete="username"
               placeholder="you@company.com"
               class="h-11 text-base"
-              :aria-invalid="emailInvalid ? 'true' : undefined"
-              aria-describedby="email-error"
             />
-            <FieldError v-if="emailError" id="email-error">
-              {{ emailError }}
-            </FieldError>
-          </div>
+          </FormField>
 
-          <div class="flex flex-col gap-1.5">
-            <Label for="password">Password</Label>
-            <div class="relative">
-              <Input
-                id="password"
-                v-model="form.password"
-                :type="showPassword ? 'text' : 'password'"
-                autocomplete="current-password"
-                class="h-11 pr-12 text-base"
-                :aria-invalid="passwordInvalid ? 'true' : undefined"
-                aria-describedby="password-error"
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                class="absolute top-1.5 right-1.5 text-muted-foreground"
-                :aria-label="showPassword ? 'Hide password' : 'Show password'"
-                :aria-pressed="showPassword"
-                @click="showPassword = !showPassword"
-              >
-                <EyeOff v-if="showPassword" />
-                <Eye v-else />
-              </Button>
-            </div>
-            <FieldError v-if="passwordError" id="password-error">
-              {{ passwordError }}
-            </FieldError>
-          </div>
+          <FormField id="password" v-slot="field" label="Password" :error="passwordError">
+            <PasswordInput
+              v-model="form.password"
+              v-bind="field"
+              :aria-invalid="invalid(passwordError)"
+              autocomplete="current-password"
+              class="h-11 text-base"
+            />
+          </FormField>
 
           <div class="flex min-h-6 items-center gap-2.5">
             <Checkbox id="remember" v-model="form.remember" />
@@ -155,11 +120,11 @@ async function signIn() {
             {{ submitting ? 'Signing in…' : 'Sign in' }}
           </Button>
         </form>
-      </div>
+      </CardContent>
 
-      <div class="border-t border-line-soft px-6 py-3.5 text-[13px] text-muted-foreground">
+      <CardFooter class="px-6 py-3.5 text-[13px] text-muted-foreground">
         Admin accounts are created by invitation. No account yet? Ask an owner to invite you.
-      </div>
-    </section>
+      </CardFooter>
+    </Card>
   </AuthLayout>
 </template>

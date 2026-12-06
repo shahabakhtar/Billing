@@ -3,6 +3,7 @@ import { CircleAlert, KeyRound, LockKeyhole, Shield, User, UserPlus } from '@luc
 import { computed } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import { readLockedState } from '@/lib/lockout'
 
@@ -24,18 +25,18 @@ const reasonText = computed(() => {
 
 <template>
   <AuthLayout>
-    <section aria-labelledby="locked-title" class="w-full max-w-[440px] rounded-xl border bg-card shadow-xs">
-      <div class="flex flex-col items-start gap-3.5 border-b border-line-soft px-6 pt-7 pb-5">
+    <Card as="section" aria-labelledby="locked-title" class="w-full max-w-[440px]">
+      <CardHeader class="flex flex-col items-start gap-3.5 px-6 pt-7 pb-5">
         <div class="flex size-12 items-center justify-center rounded-xl border border-danger bg-danger-soft text-danger">
           <LockKeyhole class="size-[22px]" aria-hidden="true" />
         </div>
         <div class="flex flex-col gap-1.5">
-          <h1 id="locked-title" class="text-2xl font-semibold tracking-[-0.015em]">
+          <CardTitle id="locked-title" as="h1" class="text-2xl tracking-[-0.015em]">
             Your account is locked
-          </h1>
-          <p class="text-sm leading-relaxed text-muted-foreground" data-test="reason">
+          </CardTitle>
+          <CardDescription class="text-sm leading-relaxed" data-test="reason">
             {{ reasonText }}
-          </p>
+          </CardDescription>
         </div>
         <span
           v-if="locked.email"
@@ -45,9 +46,9 @@ const reasonText = computed(() => {
           <User class="size-[13px]" aria-hidden="true" />
           {{ locked.email }}
         </span>
-      </div>
+      </CardHeader>
 
-      <div class="flex flex-col gap-3.5 px-6 py-5">
+      <CardContent class="flex flex-col gap-3.5 px-6 py-5">
         <h2 class="text-[15px] font-semibold">
           To get back in
         </h2>
@@ -69,15 +70,15 @@ const reasonText = computed(() => {
             <span>Resetting your password won't unlock the account. Only an admin can.</span>
           </li>
         </ul>
-      </div>
+      </CardContent>
 
-      <div class="border-t border-line-soft px-6 py-4">
+      <CardFooter class="px-6 py-4">
         <Button as-child size="lg" class="w-full">
           <RouterLink :to="{ name: 'login' }">
             Back to sign in
           </RouterLink>
         </Button>
-      </div>
-    </section>
+      </CardFooter>
+    </Card>
   </AuthLayout>
 </template>

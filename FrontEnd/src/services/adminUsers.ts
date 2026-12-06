@@ -30,6 +30,7 @@ export interface AdminUser {
 
 /** The filters the admin user list accepts (`AdminUserService.GetList` on the server). */
 export interface AdminUserFilters extends Record<string, unknown> {
+  /** The server also accepts a list of statuses, for a multi-select filter later. */
   status: AdminUserStatus
 }
 

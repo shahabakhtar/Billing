@@ -10,6 +10,10 @@ public sealed class UserSpecification : BaseSpecification<User>
     public bool MatchEmailExactly { get; set; }
     public Portal? Portal { get; set; }
     public AuthStatus? AuthStatus { get; set; }
+
+    /// <summary>Users in any of these statuses; null or empty means no status filter.</summary>
+    public IReadOnlyCollection<AuthStatus>? AuthStatuses { get; set; }
+
     public Guid? RoleId { get; set; }
     public Guid? TenantId { get; set; }
     public Guid? ServiceId { get; set; }
@@ -55,6 +59,11 @@ public sealed class UserSpecification : BaseSpecification<User>
             query = query.Where(user => user.Portal == Portal);
         if (AuthStatus != null)
             query = query.Where(user => user.AuthStatus == AuthStatus);
+        if (AuthStatuses is { Count: > 0 })
+        {
+            var statuses = AuthStatuses.ToList();
+            query = query.Where(user => statuses.Contains(user.AuthStatus));
+        }
         if (ExcludeDeleted)
             query = query.Where(user => user.AuthStatus != Core.Domain.Entities.AuthStatus.Deleted);
         if (RoleId != null)

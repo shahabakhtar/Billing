@@ -1,6 +1,7 @@
 import type { LocationQuery, LocationQueryRaw } from 'vue-router'
 import type { ListState } from '@/api/pagination'
 import type { SortMode } from '@/api/types'
+import { isEmptyFilter } from '@/api/pagination'
 
 /**
  * How one list page reads its state from the URL. Keys in the URL: `q` (search), `sort`, `dir`, `page`, `size`,
@@ -15,6 +16,27 @@ export interface ListQueryConfig<TFilters extends Record<string, unknown>, TSort
   pageSizes: readonly number[]
   /** Reads each filter from its URL value; return undefined for a value the list does not support. */
   filters: { [K in keyof TFilters]-?: (value: string) => TFilters[K] | undefined }
+}
+
+/** Separates the values of a filter with several values in the URL: `?status=Invited,Locked`. */
+const LIST_SEPARATOR = ','
+
+/** A filter parser for one value out of `allowed`. */
+export function oneOf<V extends string>(allowed: readonly V[]) {
+  return (value: string): V | undefined => allowed.find(option => option === value)
+}
+
+/**
+ * A filter parser for several values out of `allowed`, written comma-separated in the URL. Unknown and repeated
+ * values are dropped; nothing left means no filter. The result keeps the order of `allowed`, so the same choice
+ * always gives the same URL.
+ */
+export function manyOf<V extends string>(allowed: readonly V[]) {
+  return (value: string): V[] | undefined => {
+    const picked = new Set(value.split(LIST_SEPARATOR).map(part => part.trim()))
+    const values = allowed.filter(option => picked.has(option))
+    return values.length ? values : undefined
+  }
 }
 
 function first(value: LocationQuery[string] | undefined): string | undefined {
@@ -65,8 +87,9 @@ export function toListQuery<TFilters extends Record<string, unknown>, TSort exte
     query.q = state.search.trim()
   for (const key of filterKeys<TFilters>(config.filters)) {
     const value = state.filters[key]
-    if (value !== undefined && value !== null && value !== '' && value !== defaults.filters[key])
-      query[key] = String(value)
+    if (isEmptyFilter(value) || value === defaults.filters[key])
+      continue
+    query[key] = Array.isArray(value) ? value.join(LIST_SEPARATOR) : String(value)
   }
   if (state.sort !== defaults.sort || state.dir !== defaults.dir) {
     query.sort = state.sort
@@ -94,5 +117,5 @@ export function nextSort<TFilters extends Record<string, unknown>, TSort extends
 export function hasActiveFilters<TFilters extends Record<string, unknown>, TSort extends string>(
   state: ListState<TFilters, TSort>,
 ): boolean {
-  return !!state.search.trim() || Object.values(state.filters).some(value => value !== undefined && value !== null && value !== '')
+  return !!state.search.trim() || Object.values(state.filters).some(value => !isEmptyFilter(value))
 }

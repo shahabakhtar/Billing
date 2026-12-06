@@ -151,6 +151,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | F02 ✅ 2026-12-06 | Admin login, layout with navigation, logout; session kept across reloads; 401 returns to login | Log in as the seeded admin and log out |
 | F02a ✅ 2026-12-06 | Sign-in errors in red; Account locked screen (on a 423 from sign-in, with the two reasons) | Five wrong passwords show the Locked screen; a later try shows it again |
 | F03 ✅ 2026-12-06 | Admin users list page (T04): search, status filter, paging | The list matches the API |
+| F03a ✅ 2026-12-06 | Shared components: page, card, alert, empty state, form field, password input, avatar (photo or initials), status dot and badge with five status tones, `DataTable` (columns, sorting, loading, phone layout, opt-in row selection), filters (`FilterSelect`, opt-in `MultiFilterSelect`), `SelectionBar`, `useListPage`, `useTableColumns`; the admin users list API accepts several statuses | All pages use the shared components; Admin users looks and works as in F03 |
 
 ### Model corrections (one migration each; no production data yet)
 

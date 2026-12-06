@@ -2,6 +2,7 @@
 import { ChevronsUpDown, LogOut } from '@lucide/vue'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import UserAvatar from '@/components/display/UserAvatar.vue'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,9 +36,7 @@ async function signOut() {
         collapsed && 'justify-center px-0',
       ]"
     >
-      <span class="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-        {{ auth.initials }}
-      </span>
+      <UserAvatar :first-name="auth.user.firstName" :last-name="auth.user.lastName" :email="auth.user.email" strong />
       <template v-if="!collapsed">
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate text-sm font-medium">{{ auth.user.fullName }}</span>
@@ -53,9 +52,7 @@ async function signOut() {
       class="w-[272px] rounded-xl p-1.5 shadow-pop"
     >
       <DropdownMenuLabel class="flex items-center gap-2.5 px-2.5 py-2 font-normal">
-        <span class="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-          {{ auth.initials }}
-        </span>
+        <UserAvatar :first-name="auth.user.firstName" :last-name="auth.user.lastName" :email="auth.user.email" strong />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate text-sm font-semibold">{{ auth.user.fullName }}</span>
           <span class="truncate text-xs text-muted-foreground">{{ auth.user.email }}</span>

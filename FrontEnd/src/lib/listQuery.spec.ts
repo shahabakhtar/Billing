@@ -1,6 +1,6 @@
 import type { ListQueryConfig } from './listQuery'
 import { describe, expect, it } from 'vitest'
-import { hasActiveFilters, nextSort, parseListQuery, toListQuery } from './listQuery'
+import { hasActiveFilters, manyOf, nextSort, oneOf, parseListQuery, toListQuery } from './listQuery'
 
 interface Filters extends Record<string, unknown> {
   status: 'Open' | 'Closed'
@@ -47,6 +47,40 @@ describe('toListQuery', () => {
   it('round-trips a full state', () => {
     const state = { search: 'acme', filters: { status: 'Closed' as const, region: 'APAC' }, sort: 'created' as const, dir: 'desc' as const, page: 2, size: 50 }
     expect(parseListQuery(toListQuery(state, config) as Record<string, string>, config)).toEqual(state)
+  })
+})
+
+describe('filters with several values', () => {
+  interface Many extends Record<string, unknown> { status: ('Open' | 'Late' | 'Closed')[] }
+  const many: ListQueryConfig<Many, Sort> = {
+    defaults: { search: '', filters: {}, sort: 'name', dir: 'asc', page: 1, size: 10 },
+    sorts: ['name'],
+    pageSizes: [10],
+    filters: { status: manyOf(['Open', 'Late', 'Closed'] as const) },
+  }
+
+  it('reads a comma-separated list, dropping unknown and repeated values, in a fixed order', () => {
+    expect(parseListQuery({ status: 'Closed,Bogus,Open,Closed' }, many).filters).toEqual({ status: ['Open', 'Closed'] })
+  })
+
+  it('treats a list of nothing it knows as no filter', () => {
+    expect(parseListQuery({ status: 'Bogus,' }, many).filters).toEqual({})
+  })
+
+  it('writes the list back comma-separated and leaves an empty list out', () => {
+    expect(toListQuery({ ...many.defaults, filters: { status: ['Open', 'Late'] } }, many)).toEqual({ status: 'Open,Late' })
+    expect(toListQuery({ ...many.defaults, filters: { status: [] } }, many)).toEqual({})
+  })
+
+  it('counts an empty list as no filter', () => {
+    expect(hasActiveFilters({ ...many.defaults, filters: { status: [] } })).toBe(false)
+    expect(hasActiveFilters({ ...many.defaults, filters: { status: ['Late'] } })).toBe(true)
+  })
+
+  it('oneOf accepts only the allowed values', () => {
+    const parse = oneOf(['Open', 'Closed'] as const)
+    expect(parse('Open')).toBe('Open')
+    expect(parse('open')).toBeUndefined()
   })
 })
 

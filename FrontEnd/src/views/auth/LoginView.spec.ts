@@ -56,7 +56,7 @@ describe('LoginView', () => {
     await view.find('form').trigger('submit')
     await flushPromises()
 
-    expect(view.find('[data-test="server-error"]').text()).toBe('Email or password didn\'t match.')
+    expect(view.find('[data-test="alert-title"]').text()).toBe('Email or password didn\'t match.')
     expect(view.find('[role="alert"]').text()).toContain('After 5 wrong passwords in a row the account is locked')
     expect((view.find('#password').element as HTMLInputElement).value).toBe('')
     view.unmount()

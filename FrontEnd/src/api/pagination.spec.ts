@@ -29,4 +29,10 @@ describe('toPaginationRequest', () => {
       sortMode: 'asc',
     })
   })
+
+  it('sends a filter with several values as a list, and leaves an empty list out', () => {
+    const state = { search: '', filters: { status: ['Invited', 'Locked'], region: [] }, sort: 'name' as const, dir: 'asc' as const, page: 1, size: 10 }
+
+    expect(toPaginationRequest(state, sortColumns).filters).toEqual({ status: ['Invited', 'Locked'] })
+  })
 })

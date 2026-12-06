@@ -2,16 +2,21 @@
 import type { HTMLAttributes } from 'vue'
 import { cn } from 'cn'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   class?: HTMLAttributes['class']
-}>()
+  /** The heading level this title is in the page, e.g. "h2". */
+  as?: string
+}>(), {
+  as: 'div',
+})
 </script>
 
 <template>
-  <div
+  <component
+    :is="as"
     data-slot="card-title"
-    :class="cn('text-base leading-snug font-medium group-data-[size=sm]/card:text-sm cn-font-heading', props.class)"
+    :class="cn('text-[15px] leading-snug font-semibold group-data-[size=sm]/card:text-sm', props.class)"
   >
     <slot />
-  </div>
+  </component>
 </template>
