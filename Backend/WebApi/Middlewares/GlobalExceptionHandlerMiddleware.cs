@@ -26,6 +26,11 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next)
 
         return exception switch
         {
+            AccountLockedException lockedEx => WriteDomainErrorAsync(
+                context,
+                StatusCodes.Status423Locked,
+                new ErrorObject(lockedEx.Message, "Account locked", "AccountLocked", false, lockedEx.Reason.ToString())),
+
             AuthException authException => WriteDomainErrorAsync(
                 context,
                 StatusCodes.Status401Unauthorized,

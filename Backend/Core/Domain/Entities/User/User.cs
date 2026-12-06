@@ -24,6 +24,16 @@ public class User : IEntity
     public Guid? RoleId { get; set; }
     public Role? Role { get; set; }
     public AuthStatus AuthStatus { get; set; } = AuthStatus.Invited;
+
+    /// <summary>Wrong passwords in a row since the last successful sign-in.</summary>
+    public int FailedLoginCount { get; set; }
+
+    /// <summary>When the account was locked; null while it is not locked.</summary>
+    public DateTime? LockedAt { get; set; }
+
+    /// <summary>Why the account is locked; null while it is not locked.</summary>
+    public LockReason? LockReason { get; set; }
+
     public bool IsSuper { get; set; }
     public string? InvitationCode { get; set; }
     public string? ForgotPasswordOTP { get; set; }

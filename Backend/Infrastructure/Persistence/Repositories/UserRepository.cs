@@ -36,6 +36,9 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
     {
         var now = DateTime.UtcNow;
         user.LastLogin = now;
+        // Always written, even if the loaded value was already 0, so a wrong password counted at the same moment is cleared too.
+        user.FailedLoginCount = 0;
+        _context.Entry(user).Property(entity => entity.FailedLoginCount).IsModified = true;
         _context.UserLoginTokens.Add(new UserLoginToken
         {
             Id = Guid.NewGuid(),
@@ -56,6 +59,31 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
     {
         _context.UserLoginHistories.Add(History(user, context, DateTime.UtcNow, failed: true));
         await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> RecordWrongPasswordAsync(User user, LoginContext context, int maxFailedAttempts, CancellationToken cancellationToken = default)
+    {
+        await RecordFailedLoginAsync(user, context, cancellationToken);
+
+        // One UPDATE: every SET reads the row as it was before the update, and PostgreSQL serialises concurrent
+        // updates of the row, so parallel wrong passwords are all counted and exactly one of them locks the account.
+        var now = DateTime.UtcNow;
+        await _context.Users
+            .IgnoreQueryFilters()
+            .Where(entity => entity.Id == user.Id && entity.AuthStatus == AuthStatus.Active)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(entity => entity.FailedLoginCount, entity => entity.FailedLoginCount + 1)
+                .SetProperty(entity => entity.AuthStatus,
+                    entity => entity.FailedLoginCount + 1 >= maxFailedAttempts ? AuthStatus.Locked : AuthStatus.Active)
+                .SetProperty(entity => entity.LockedAt,
+                    entity => entity.FailedLoginCount + 1 >= maxFailedAttempts ? now : (DateTime?)null)
+                .SetProperty(entity => entity.LockReason,
+                    entity => entity.FailedLoginCount + 1 >= maxFailedAttempts ? LockReason.TooManyAttempts : (LockReason?)null),
+                cancellationToken);
+
+        return await _context.Users
+            .IgnoreQueryFilters()
+            .AnyAsync(entity => entity.Id == user.Id && entity.AuthStatus == AuthStatus.Locked, cancellationToken);
     }
 
     public async Task DeleteLoginTokenAsync(Guid userId, string token, CancellationToken cancellationToken = default)

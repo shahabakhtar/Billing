@@ -48,15 +48,24 @@ public sealed class AuthService
         if (user == null || !AccountMatchesPortal(user, portal))
             throw new AuthException(MismatchMessage);
 
+        // Checked before the password, so every try on a locked account (right or wrong) gets the Account locked screen.
         if (user.AuthStatus == AuthStatus.Locked)
         {
             await _users.RecordFailedLoginAsync(user, context, cancellationToken);
-            throw new AuthException(BlockedMessage);
+            throw new AccountLockedException(user.LockReason ?? LockReason.LockedByAdmin);
         }
 
         if (!PasswordHasher.Verify(user.PasswordHash, request.Password))
         {
-            await _users.RecordFailedLoginAsync(user, context, cancellationToken);
+            if (!LoginLockout.CanLock(user))
+            {
+                await _users.RecordFailedLoginAsync(user, context, cancellationToken);
+                throw new AuthException(MismatchMessage);
+            }
+
+            var locked = await _users.RecordWrongPasswordAsync(user, context, LoginLockout.MaxFailedAttempts, cancellationToken);
+            if (locked)
+                throw new AccountLockedException(LockReason.TooManyAttempts);
             throw new AuthException(MismatchMessage);
         }
 

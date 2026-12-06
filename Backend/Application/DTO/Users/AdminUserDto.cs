@@ -15,6 +15,13 @@ public sealed class AdminUserDto
     public string Avatar { get; set; } = string.Empty;
     public string TimeZone { get; set; } = string.Empty;
     public AuthStatus Status { get; set; }
+
+    /// <summary>Set only while <see cref="Status"/> is Locked.</summary>
+    public LockReason? LockReason { get; set; }
+
+    /// <summary>Set only while <see cref="Status"/> is Locked.</summary>
+    public DateTime? LockedAt { get; set; }
+
     public Guid? RoleId { get; set; }
     public string? RoleName { get; set; }
     public bool IsSuper { get; set; }

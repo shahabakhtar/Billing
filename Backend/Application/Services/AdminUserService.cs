@@ -35,6 +35,8 @@ public sealed class AdminUserService
         Avatar = user.Avatar,
         TimeZone = user.TimeZone,
         Status = user.AuthStatus,
+        LockReason = user.LockReason,
+        LockedAt = user.LockedAt,
         RoleId = user.RoleId,
         RoleName = user.Role != null ? user.Role.Name : null,
         IsSuper = user.IsSuper,
