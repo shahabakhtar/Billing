@@ -214,6 +214,26 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
         return true;
     }
 
+    public async Task<bool> ChangeRoleAsync(Guid userId, Guid roleId, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        // Holds the role so it can't be deleted until this admin has it.
+        var roleExists = await _context.Roles
+            .FromSqlInterpolated($"SELECT * FROM \"Roles\" WHERE \"Id\" = {roleId} FOR SHARE")
+            .IgnoreQueryFilters()
+            .AnyAsync(cancellationToken);
+        if (!roleExists)
+            return false;
+
+        await _context.Users
+            .IgnoreQueryFilters()
+            .Where(user => user.Id == userId && user.AuthStatus != AuthStatus.Deleted)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.RoleId, roleId), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<bool> SoftDeleteAsync(Guid userId, Guid deletedBy, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;

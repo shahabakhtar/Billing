@@ -174,6 +174,39 @@ public sealed class AdminUserService
         return await Get(id);
     }
 
+    // Applies on the admin's next request; nobody is signed out. The editor is a super admin whenever a super role is
+    // given or taken away, so at least one super admin always remains.
+    public async Task<AdminUserDto> ChangeRole(Guid id, ChangeAdminRoleRequest request, CancellationToken cancellationToken = default)
+    {
+        var editorId = _currentUser.UserId ?? throw new UnauthorizedException();
+        if (id == editorId)
+            throw new UserVisibleException("You can't change your own role. Ask another admin to change it.", key: nameof(request.RoleId));
+
+        var specification = AdminUsers();
+        specification.Id = id;
+        var admin = await _users.GetBySpec(specification, user => new
+        {
+            user.RoleId,
+            IsSuper = user.IsSuper || (user.Role != null && user.Role.IsSuper)
+        }) ?? throw new NotFoundException("Admin user", id);
+
+        var editor = await CurrentAdmin(editorId);
+        if (admin.IsSuper && !editor.IsSuper)
+            throw new ForbiddenException("Only a super admin can change a super admin's role.");
+
+        var role = await _users.FindRoleAsync(request.RoleId, Portal.System, cancellationToken)
+            ?? throw new UserVisibleException("Choose one of the listed roles.", key: nameof(request.RoleId));
+        if (admin.RoleId == role.Id)
+            return await Get(id);
+        if (role.IsSuper && !editor.IsSuper)
+            throw new UserVisibleException($"Only a super admin can give the {role.Name} role. Choose another role.", key: nameof(request.RoleId));
+
+        if (!await _users.ChangeRoleAsync(id, role.Id, cancellationToken))
+            throw new UserVisibleException("That role was just deleted. Choose another role.", key: nameof(request.RoleId));
+
+        return await Get(id);
+    }
+
     /// <summary>Locks an active admin at once: their sessions end and sign-in shows the Locked screen.</summary>
     public async Task<AdminUserDto> Lock(Guid id, CancellationToken cancellationToken = default)
     {
@@ -316,8 +349,8 @@ public sealed class AdminUserService
         => new("This email already belongs to an account, including deleted ones. Use a different email.", key: nameof(CreateAdminUserRequest.Email));
 
     /// <summary>
-    /// Pages through admin users. Supports <c>searchTerm</c> (name, email, phone), <c>filters.status</c>
-    /// and <c>sortBy</c> / <c>sortMode</c>. Other filters and search columns from the client are ignored,
+    /// Pages through admin users. Supports <c>searchTerm</c> (name, email, phone), <c>filters.status</c>,
+    /// <c>filters.roleId</c> and <c>sortBy</c> / <c>sortMode</c>. Other filters and search columns from the client are ignored,
     /// so a caller can never query columns such as the password hash.
     /// <c>filters.status</c> takes one status or several (<c>["Invited", "Locked"]</c>, or comma-separated) and
     /// matches admins in any of them; unknown values are dropped, and none left means no status filter.
@@ -341,6 +374,9 @@ public sealed class AdminUserService
                 if (statuses.Count > 0)
                     specification.AuthStatuses = statuses;
             }
+            // An unreadable role id matches nobody rather than everybody.
+            if (filters.Remove("roleId", out var roleId))
+                specification.RoleId = FilterValueUtil.TryParseGuid(roleId, out var parsed) ? parsed : Guid.Empty;
         }
 
         var page = new PaginationRequest

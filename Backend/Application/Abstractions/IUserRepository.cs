@@ -36,6 +36,9 @@ public interface IUserRepository : IGenericRepository<User>
     /// <summary>Locks an Active user and ends their sessions; false when the user was no longer Active.</summary>
     Task<bool> LockByAdminAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>Gives a non-deleted user the role; false, changing nothing, when the role no longer exists.</summary>
+    Task<bool> ChangeRoleAsync(Guid userId, Guid roleId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Marks an Active or Locked user Deleted, ends their sessions and cancels their open codes; false when the user
     /// was in neither status.

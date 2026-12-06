@@ -18,6 +18,11 @@ public sealed class CreateAdminUserRequest : AdminProfileRequest
     public string? Note { get; set; }
 }
 
+public sealed class ChangeAdminRoleRequest
+{
+    public Guid RoleId { get; set; }
+}
+
 public sealed class UpdateAdminUserRequest : AdminProfileRequest
 {
     /// <summary>One of <see cref="Core.Domain.Entities.AvatarColors.All"/>.</summary>

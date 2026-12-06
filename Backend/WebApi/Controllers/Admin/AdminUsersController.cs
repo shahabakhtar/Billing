@@ -46,6 +46,11 @@ public class AdminUsersController : BaseController
     public Task<AdminUserDto> Update(Guid id, [FromBody] UpdateAdminUserRequest request, CancellationToken cancellationToken)
         => _adminUsers.Update(id, request, cancellationToken);
 
+    [HttpPut("{id:guid}/role")]
+    [RequiredPermissions(Permissions.UsersUpdate)]
+    public Task<AdminUserDto> ChangeRole(Guid id, [FromBody] ChangeAdminRoleRequest request, CancellationToken cancellationToken)
+        => _adminUsers.ChangeRole(id, request, cancellationToken);
+
     [HttpDelete("{id:guid}")]
     [RequiredPermissions(Permissions.UsersDelete)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
