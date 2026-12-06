@@ -1,3 +1,4 @@
+using Billing.Application.DTO;
 using Billing.Core.Domain.Entities;
 using Billing.Infrastructure.Injectors;
 using Billing.WebApi.ApiHelpers;
@@ -26,6 +27,20 @@ public abstract class BaseController : ControllerBase
     {
         _controllerInjector = controllerInjector;
         _httpContextAccessor = controllerInjector.HttpContextAccessor;
+    }
+
+    protected LoginContext RequestContext() => new()
+    {
+        IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+        UserAgent = Request.Headers.UserAgent.ToString()
+    };
+
+    protected string BearerToken()
+    {
+        var header = Request.Headers.Authorization.ToString();
+        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? header["Bearer ".Length..].Trim()
+            : string.Empty;
     }
 
     protected ActionResult ApiResponse()

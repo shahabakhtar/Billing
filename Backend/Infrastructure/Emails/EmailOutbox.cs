@@ -1,6 +1,7 @@
 using Billing.Application.Emails;
 using Billing.Core.Domain.Entities.Emails;
 using Billing.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Billing.Infrastructure.Emails;
 
@@ -36,5 +37,13 @@ public sealed class EmailOutbox : IEmailOutbox
             NextAttemptAt = now,
             CreatedAt = now
         });
+    }
+
+    public Task<bool> HasQueuedSinceAsync(string toEmail, DateTime since, CancellationToken cancellationToken = default)
+    {
+        var email = toEmail.Trim().ToLower();
+        return _context.EmailOutboxMessages
+            .AsNoTracking()
+            .AnyAsync(message => message.ToEmail.ToLower() == email && message.CreatedAt >= since, cancellationToken);
     }
 }

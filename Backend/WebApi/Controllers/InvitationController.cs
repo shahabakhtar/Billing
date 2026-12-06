@@ -18,7 +18,7 @@ public class InvitationController : BaseController
     }
 
     [HttpGet]
-    public Task<InvitationDto> Get([FromQuery] string? token, CancellationToken cancellationToken)
+    public Task<LinkOwnerDto> Get([FromQuery] string? token, CancellationToken cancellationToken)
         => _invitations.Get(token, cancellationToken);
 
     [HttpPost("accept")]

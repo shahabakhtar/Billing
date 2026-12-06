@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using Billing.Application.DTO;
+using Billing.Application.Exceptions;
 using Billing.Core.Domain.Entities;
 
 namespace Billing.Application.Common;
@@ -12,6 +14,24 @@ public static class ActionToken
 {
     /// <summary>How long an invitation link works.</summary>
     public static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
+
+    public static readonly TimeSpan PasswordResetLifetime = TimeSpan.FromHours(1);
+
+    /// <summary>Why a System-portal link can't be used, or null when it can; the user must be in one of <paramref name="allowed"/>.</summary>
+    public static LinkProblem? ProblemWith(ActionTokenInfo? link, DateTime now, params AuthStatus[] allowed)
+    {
+        if (link == null || link.Portal != Portal.System || link.UserStatus == AuthStatus.Deleted)
+            return LinkProblem.Invalid;
+        if (link.UsedAt != null)
+            return LinkProblem.Used;
+        if (link.RevokedAt != null)
+            return LinkProblem.Replaced;
+        if (!allowed.Contains(link.UserStatus))
+            return LinkProblem.Invalid;
+        if (link.ExpiresAt <= now)
+            return LinkProblem.Expired;
+        return null;
+    }
 
     /// <summary>A new random code (256 bits, URL-safe) and the hash to store for it.</summary>
     public static (string Token, string Hash) Create()

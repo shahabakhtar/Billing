@@ -178,13 +178,13 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
         }
     }
 
-    public async Task<InvitationTokenInfo?> FindInvitationAsync(string tokenHash, CancellationToken cancellationToken = default)
+    public async Task<ActionTokenInfo?> FindActionTokenAsync(string tokenHash, UserActionTokenPurpose purpose, CancellationToken cancellationToken = default)
     {
         return await _context.UserActionTokens
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(token => token.TokenHash == tokenHash && token.Purpose == UserActionTokenPurpose.Invitation)
-            .Select(token => new InvitationTokenInfo
+            .Where(token => token.TokenHash == tokenHash && token.Purpose == purpose)
+            .Select(token => new ActionTokenInfo
             {
                 TokenId = token.Id,
                 UserId = token.UserId,
@@ -265,19 +265,84 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
         return unlocked == 1;
     }
 
-    public async Task ReplaceInvitationAsync(UserActionToken invitation, CancellationToken cancellationToken = default)
+    public async Task ReplaceActionTokenAsync(UserActionToken newToken, CancellationToken cancellationToken = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         await _context.UserActionTokens
             .IgnoreQueryFilters()
-            .Where(token => token.UserId == invitation.UserId
-                && token.Purpose == UserActionTokenPurpose.Invitation
+            .Where(token => token.UserId == newToken.UserId
+                && token.Purpose == newToken.Purpose
                 && token.UsedAt == null
                 && token.RevokedAt == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, invitation.CreatedAt), cancellationToken);
-        _context.UserActionTokens.Add(invitation);
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, newToken.CreatedAt), cancellationToken);
+        _context.UserActionTokens.Add(newToken);
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<bool> ResetPasswordAsync(Guid tokenId, Guid userId, string passwordHash, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        var used = await _context.UserActionTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.Id == tokenId
+                && token.Purpose == UserActionTokenPurpose.PasswordReset
+                && token.UsedAt == null
+                && token.RevokedAt == null
+                && token.ExpiresAt > now)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.UsedAt, now), cancellationToken);
+        if (used != 1)
+            return false;
+
+        // Status is not touched: a reset never unlocks a Locked account.
+        var updated = await _context.Users
+            .IgnoreQueryFilters()
+            .Where(user => user.Id == userId && (user.AuthStatus == AuthStatus.Active || user.AuthStatus == AuthStatus.Locked))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.PasswordHash, passwordHash)
+                .SetProperty(user => user.FailedLoginCount, 0),
+                cancellationToken);
+        if (updated != 1)
+            return false;
+
+        await _context.UserActionTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.UserId == userId
+                && token.Purpose == UserActionTokenPurpose.PasswordReset
+                && token.UsedAt == null
+                && token.RevokedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, now), cancellationToken);
+        await _context.UserLoginTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.UserId == userId)
+            .ExecuteDeleteAsync(cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> ChangePasswordAsync(Guid userId, string passwordHash, string keepSessionToken, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var updated = await _context.Users
+            .IgnoreQueryFilters()
+            .Where(user => user.Id == userId && user.AuthStatus == AuthStatus.Active)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.PasswordHash, passwordHash)
+                .SetProperty(user => user.FailedLoginCount, 0),
+                cancellationToken);
+        if (updated != 1)
+            return false;
+
+        await _context.UserLoginTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.UserId == userId && token.LoginAccessToken != keepSessionToken)
+            .ExecuteDeleteAsync(cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public async Task<bool> DeleteInvitedAsync(Guid userId, CancellationToken cancellationToken = default)

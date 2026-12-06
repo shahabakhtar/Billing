@@ -9,4 +9,9 @@ public class AdminPortalConfig
     /// <summary>The link an invited admin opens to set a password.</summary>
     public string AcceptInvitationLink(string token)
         => $"{Url.TrimEnd('/')}/accept-invitation?token={Uri.EscapeDataString(token)}";
+
+    public string ResetPasswordLink(string token)
+        => $"{Url.TrimEnd('/')}/reset-password?token={Uri.EscapeDataString(token)}";
+
+    public string ForgotPasswordLink() => $"{Url.TrimEnd('/')}/forgot-password";
 }

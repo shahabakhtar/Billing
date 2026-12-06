@@ -78,6 +78,39 @@ public class EmailTemplateTests
         await Assert.ThrowsAnyAsync<ArgumentException>(() => Renderer.RenderAsync(Invitation(link: link)));
     }
 
+    [Fact]
+    public async Task PasswordReset_HasTheLinkAndItsLifetime()
+    {
+        var email = await Renderer.RenderAsync(new PasswordResetEmail("Ayesha", "https://portal.example.com/reset-password?token=abc", 60));
+
+        Assert.Equal("Reset your Billing admin password", email.Subject);
+        Assert.Contains("href=\"https://portal.example.com/reset-password?token=abc\"", email.Html);
+        Assert.Contains("expires in 60 minutes", email.Html);
+    }
+
+    [Fact]
+    public async Task PasswordChanged_SaysWhen_AndLinksToForgotPassword()
+    {
+        var email = await Renderer.RenderAsync(new PasswordChangedEmail(
+            "Ayesha", new DateTime(2026, 12, 6, 9, 5, 0, DateTimeKind.Utc), "https://portal.example.com/forgot-password"));
+
+        Assert.Equal("Your Billing admin password was changed", email.Subject);
+        Assert.Contains("6 December 2026 at 09:05 UTC", email.Html);
+        Assert.Contains("href=\"https://portal.example.com/forgot-password\"", email.Html);
+    }
+
+    [Fact]
+    public async Task PasswordResetLockedAndInvited_HaveNoLink()
+    {
+        var locked = await Renderer.RenderAsync(new PasswordResetLockedEmail("Ayesha"));
+        var invited = await Renderer.RenderAsync(new PasswordResetInvitedEmail("Ayesha"));
+
+        Assert.Equal("Your Billing admin account is locked", locked.Subject);
+        Assert.Equal("Finish setting up your Billing admin account", invited.Subject);
+        Assert.DoesNotContain("href=", locked.Html);
+        Assert.DoesNotContain("href=", invited.Html);
+    }
+
     private sealed record UnknownEmail : IEmailModel;
 
     [Fact]

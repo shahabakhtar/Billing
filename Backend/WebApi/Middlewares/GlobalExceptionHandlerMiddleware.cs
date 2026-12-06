@@ -53,10 +53,10 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next)
                 StatusCodes.Status401Unauthorized,
                 new ErrorObject(unauthorizedEx.Message, "Unauthorized", "UnauthorizedException", false)),
 
-            InvitationLinkException invitationEx => WriteDomainErrorAsync(
+            LinkException linkEx => WriteDomainErrorAsync(
                 context,
                 StatusCodes.Status400BadRequest,
-                new ErrorObject(invitationEx.Message, "Invitation link", "InvitationLink", false, invitationEx.Problem.ToString())),
+                new ErrorObject(linkEx.Message, "Link", linkEx.Type, false, linkEx.Problem.ToString())),
 
             ForbiddenException forbiddenEx => WriteDomainErrorAsync(
                 context,

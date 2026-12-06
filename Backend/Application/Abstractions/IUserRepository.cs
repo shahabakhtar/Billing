@@ -34,7 +34,7 @@ public interface IUserRepository : IGenericRepository<User>
     /// <summary>Saves pending changes; false, saving nothing, when an email would clash with another user's.</summary>
     Task<bool> TrySaveAsync(CancellationToken cancellationToken = default);
 
-    Task<InvitationTokenInfo?> FindInvitationAsync(string tokenHash, CancellationToken cancellationToken = default);
+    Task<ActionTokenInfo?> FindActionTokenAsync(string tokenHash, UserActionTokenPurpose purpose, CancellationToken cancellationToken = default);
 
     /// <summary>Locks an Active user and ends their sessions; false when the user was no longer Active.</summary>
     Task<bool> LockByAdminAsync(Guid userId, CancellationToken cancellationToken = default);
@@ -48,8 +48,18 @@ public interface IUserRepository : IGenericRepository<User>
     /// <summary>Unlocks a Locked user and clears the failed sign-in count; false when the user was not Locked.</summary>
     Task<bool> UnlockAsync(Guid userId, CancellationToken cancellationToken = default);
 
-    /// <summary>Cancels the user's open invitations and saves the new one, with anything else pending (the email).</summary>
-    Task ReplaceInvitationAsync(UserActionToken invitation, CancellationToken cancellationToken = default);
+    /// <summary>Cancels the user's open tokens of the same purpose and saves the new one, with anything else pending (the email).</summary>
+    Task ReplaceActionTokenAsync(UserActionToken token, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Uses the reset token and sets the password of an Active or Locked user (status unchanged), cancels their other
+    /// reset links, ends every session and saves anything pending (the notice). False, changing nothing, when the token
+    /// is no longer open or the user is in neither status.
+    /// </summary>
+    Task<bool> ResetPasswordAsync(Guid tokenId, Guid userId, string passwordHash, CancellationToken cancellationToken = default);
+
+    /// <summary>Sets an Active user's password, ends every session except <paramref name="keepSessionToken"/> and saves anything pending.</summary>
+    Task<bool> ChangePasswordAsync(Guid userId, string passwordHash, string keepSessionToken, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a System-portal user only while Invited; false when there was none.</summary>
     Task<bool> DeleteInvitedAsync(Guid userId, CancellationToken cancellationToken = default);

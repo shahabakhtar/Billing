@@ -271,7 +271,7 @@ public sealed class AdminUserService
         var sender = await CurrentAdmin(senderId);
         var (invitation, token) = ActionToken.New(id, UserActionTokenPurpose.Invitation, ActionToken.InvitationLifetime, senderId);
         await QueueInvitationEmail(invitee.Email, invitee.FirstName, fullName, sender.Name, invitee.RoleName, note: null, token);
-        await _users.ReplaceInvitationAsync(invitation, cancellationToken);
+        await _users.ReplaceActionTokenAsync(invitation, cancellationToken);
 
         return await Get(id);
     }

@@ -27,6 +27,9 @@ public sealed record EmailMessage(string ToEmail, string ToName, string Subject,
 public interface IEmailOutbox
 {
     void Queue(EmailMessage message);
+
+    /// <summary>Whether any email to this address (any letter case) was queued at or after <paramref name="since"/>.</summary>
+    Task<bool> HasQueuedSinceAsync(string toEmail, DateTime since, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Delivers one email to the SMTP server. Reports failure instead of throwing, so the caller can retry.</summary>

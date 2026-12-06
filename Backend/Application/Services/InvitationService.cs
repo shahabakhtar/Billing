@@ -16,10 +16,10 @@ public sealed class InvitationService
         _users = users;
     }
 
-    public async Task<InvitationDto> Get(string? token, CancellationToken cancellationToken = default)
+    public async Task<LinkOwnerDto> Get(string? token, CancellationToken cancellationToken = default)
     {
         var invitation = await FindOpen(token, cancellationToken);
-        return new InvitationDto
+        return new LinkOwnerDto
         {
             FirstName = invitation.FirstName,
             Email = invitation.Email,
@@ -39,36 +39,21 @@ public sealed class InvitationService
         {
             // Lost a race with a parallel accept: report the link's state as it is now.
             await FindOpen(request.Token, cancellationToken);
-            throw new InvitationLinkException(InvitationLinkProblem.Invalid);
+            throw new InvitationLinkException(LinkProblem.Invalid);
         }
 
         return new AcceptInvitationResponse { Email = invitation.Email };
     }
 
-    private async Task<InvitationTokenInfo> FindOpen(string? token, CancellationToken cancellationToken)
+    private async Task<ActionTokenInfo> FindOpen(string? token, CancellationToken cancellationToken)
     {
         var invitation = string.IsNullOrWhiteSpace(token)
             ? null
-            : await _users.FindInvitationAsync(ActionToken.Hash(token.Trim()), cancellationToken);
+            : await _users.FindActionTokenAsync(ActionToken.Hash(token.Trim()), UserActionTokenPurpose.Invitation, cancellationToken);
 
-        var problem = ProblemWith(invitation, DateTime.UtcNow);
+        var problem = ActionToken.ProblemWith(invitation, DateTime.UtcNow, AuthStatus.Invited);
         if (problem != null)
             throw new InvitationLinkException(problem.Value);
         return invitation!;
-    }
-
-    public static InvitationLinkProblem? ProblemWith(InvitationTokenInfo? invitation, DateTime now)
-    {
-        if (invitation == null || invitation.Portal != Portal.System || invitation.UserStatus == AuthStatus.Deleted)
-            return InvitationLinkProblem.Invalid;
-        if (invitation.UsedAt != null)
-            return InvitationLinkProblem.Used;
-        if (invitation.RevokedAt != null)
-            return InvitationLinkProblem.Replaced;
-        if (invitation.UserStatus != AuthStatus.Invited)
-            return InvitationLinkProblem.Invalid;
-        if (invitation.ExpiresAt <= now)
-            return InvitationLinkProblem.Expired;
-        return null;
     }
 }

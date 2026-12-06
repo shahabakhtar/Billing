@@ -80,6 +80,8 @@ public sealed class AuthService
         var expires = DateTime.UtcNow.AddDays(expiryInDays);
         var claims = new List<Claim>
         {
+            // Without it, two sign-ins in the same second get identical tokens, so their sessions can't be told apart.
+            new("jti", Guid.NewGuid().ToString()),
             new("sub", user.Id.ToString()),
             new("email", user.Email),
             new("name", user.FullName),
