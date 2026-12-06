@@ -16,6 +16,7 @@ async function mountAt(path: string) {
       { path: '/login', name: 'login', component: LoginView },
       { path: '/admin', name: 'overview', component: { template: '<p>overview</p>' } },
       { path: '/admin/invoices', name: 'invoices', component: { template: '<p>invoices</p>' } },
+      { path: '/locked', name: 'account-locked', component: { template: '<p>locked</p>' } },
     ],
   })
   await router.push(path)
@@ -55,8 +56,60 @@ describe('LoginView', () => {
     await view.find('form').trigger('submit')
     await flushPromises()
 
-    expect(view.find('[role="alert"]').text()).toBe('Email or password didn\'t match.')
+    expect(view.find('[data-test="server-error"]').text()).toBe('Email or password didn\'t match.')
+    expect(view.find('[role="alert"]').text()).toContain('After 5 wrong passwords in a row the account is locked')
     expect((view.find('#password').element as HTMLInputElement).value).toBe('')
+    view.unmount()
+  })
+
+  it('marks both fields as wrong after a refused password, without asking for a missing one', async () => {
+    const auth = useAuthStore()
+    vi.spyOn(auth, 'login').mockRejectedValue(new ApiError(401, 'Unauthorized', 'Email or password didn\'t match.'))
+    const { view } = await mountAt('/login')
+
+    await view.find('#email').setValue('ayesha.raza@example.com')
+    await view.find('#password').setValue('wrong')
+    await view.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(view.find('#email').attributes('aria-invalid')).toBe('true')
+    expect(view.find('#password').attributes('aria-invalid')).toBe('true')
+    expect(view.text()).not.toContain('Enter your password.')
+    view.unmount()
+  })
+
+  it('does not show the lockout warning for other refusals', async () => {
+    const auth = useAuthStore()
+    vi.spyOn(auth, 'login').mockRejectedValue(new ApiError(401, 'Unauthorized', 'You do not have permission to login, please contact admin.'))
+    const { view } = await mountAt('/login')
+
+    await view.find('#email').setValue('ayesha.raza@example.com')
+    await view.find('#password').setValue('secret')
+    await view.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(view.find('[role="alert"]').text()).not.toContain('wrong passwords')
+    view.unmount()
+  })
+
+  it.each([
+    ['TooManyAttempts', 'TooManyAttempts'],
+    ['LockedByAdmin', 'LockedByAdmin'],
+  ])('opens the Account locked screen when the account is locked (%s)', async (key, reason) => {
+    const auth = useAuthStore()
+    vi.spyOn(auth, 'login').mockRejectedValue(
+      new ApiError(423, 'Account locked', 'This account is locked. Ask an admin to unlock it.', [{ type: 'AccountLocked', key }]),
+    )
+    const { view, router } = await mountAt('/login')
+
+    await view.find('#email').setValue(' ayesha.raza@example.com ')
+    await view.find('#password').setValue('secret')
+    await view.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('account-locked')
+    expect(router.options.history.state).toMatchObject({ reason, email: 'ayesha.raza@example.com' })
+    expect(router.currentRoute.value.fullPath).toBe('/locked')
     view.unmount()
   })
 

@@ -13,6 +13,13 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/auth/LoginView.vue'),
     meta: { title: 'Sign in', guestOnly: true },
   },
+  {
+    // Reached from sign-in when the API answers 423; the reason and email travel in history state.
+    path: '/locked',
+    name: 'account-locked',
+    component: () => import('@/views/auth/AccountLockedView.vue'),
+    meta: { title: 'Account locked', guestOnly: true },
+  },
   { path: '/', redirect: '/admin' },
   {
     path: '/admin',

@@ -37,6 +37,8 @@
     --color-c2: var(--c2);
     --color-c3: var(--c3);
     --color-destructive: var(--destructive);
+    --color-danger: var(--danger);
+    --color-danger-soft: var(--danger-soft);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -77,6 +79,9 @@
     --accent: #F4F4F5;
     --accent-foreground: #18181B;
     --destructive: #18181B;
+    /* The one colour outside the monochrome palette: errors only (invalid fields, error messages). */
+    --danger: #C62828;
+    --danger-soft: #FEF2F2;
     --border: #E4E4E7;
     --line-soft: #EFEFF1;
     --input: #E4E4E7;
@@ -117,6 +122,8 @@
     --accent: #202024;
     --accent-foreground: #EDEDEF;
     --destructive: #EDEDEF;
+    --danger: #F87171;
+    --danger-soft: #2A1517;
     --border: #2A2A2E;
     --line-soft: #222226;
     --input: #2A2A2E;

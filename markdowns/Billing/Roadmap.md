@@ -149,7 +149,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|---|
 | F01 ✅ 2026-12-05 | Project setup: Vite, TypeScript, Vue Router, Pinia, axios, Tailwind, shadcn-vue, Vitest; dev proxy to the API; shared API client (token, response unwrapping, `ApiError`, 401 hook); start page that checks `/health` | Start page shows the API online through the proxy |
 | F02 ✅ 2026-12-06 | Admin login, layout with navigation, logout; session kept across reloads; 401 returns to login | Log in as the seeded admin and log out |
-| F02a | Sign-in errors in red; Account locked screen (on a 423 from sign-in, with the two reasons) | Five wrong passwords show the Locked screen; a later try shows it again |
+| F02a ✅ 2026-12-06 | Sign-in errors in red; Account locked screen (on a 423 from sign-in, with the two reasons) | Five wrong passwords show the Locked screen; a later try shows it again |
 | F03 | Admin users list page (T04): search, status filter, paging | The list matches the API |
 
 ### Model corrections (one migration each; no production data yet)
