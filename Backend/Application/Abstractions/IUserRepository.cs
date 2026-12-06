@@ -30,4 +30,9 @@ public interface IUserRepository : IGenericRepository<User>
     /// Returns false, saving nothing, when another user already has the email in any letter case.
     /// </summary>
     Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default);
+
+    Task<InvitationTokenInfo?> FindInvitationAsync(string tokenHash, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns false, changing nothing, when the token is no longer open or the user is no longer Invited.</summary>
+    Task<bool> AcceptInvitationAsync(Guid tokenId, Guid userId, string passwordHash, CancellationToken cancellationToken = default);
 }

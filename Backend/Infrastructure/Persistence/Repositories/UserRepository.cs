@@ -174,6 +174,69 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
         }
     }
 
+    public async Task<InvitationTokenInfo?> FindInvitationAsync(string tokenHash, CancellationToken cancellationToken = default)
+    {
+        return await _context.UserActionTokens
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(token => token.TokenHash == tokenHash && token.Purpose == UserActionTokenPurpose.Invitation)
+            .Select(token => new InvitationTokenInfo
+            {
+                TokenId = token.Id,
+                UserId = token.UserId,
+                ExpiresAt = token.ExpiresAt,
+                UsedAt = token.UsedAt,
+                RevokedAt = token.RevokedAt,
+                Portal = token.User!.Portal,
+                UserStatus = token.User.AuthStatus,
+                FirstName = token.User.FirstName,
+                Email = token.User.Email
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<bool> AcceptInvitationAsync(Guid tokenId, Guid userId, string passwordHash, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        // Each UPDATE re-checks the state and PostgreSQL serialises row updates, so only one parallel accept wins.
+        var used = await _context.UserActionTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.Id == tokenId
+                && token.Purpose == UserActionTokenPurpose.Invitation
+                && token.UsedAt == null
+                && token.RevokedAt == null
+                && token.ExpiresAt > now)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.UsedAt, now), cancellationToken);
+        if (used != 1)
+            return false;
+
+        var activated = await _context.Users
+            .IgnoreQueryFilters()
+            .Where(user => user.Id == userId && user.AuthStatus == AuthStatus.Invited)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.PasswordHash, passwordHash)
+                .SetProperty(user => user.AuthStatus, AuthStatus.Active)
+                .SetProperty(user => user.EmailConfirmed, true)
+                .SetProperty(user => user.FailedLoginCount, 0),
+                cancellationToken);
+        if (activated != 1)
+            return false;
+
+        await _context.UserActionTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.UserId == userId
+                && token.Id != tokenId
+                && token.Purpose == UserActionTokenPurpose.Invitation
+                && token.UsedAt == null
+                && token.RevokedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, now), cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     private static readonly System.Linq.Expressions.Expression<Func<Role, RoleOptionDto>> RoleOption = role => new RoleOptionDto
     {
         Id = role.Id,
