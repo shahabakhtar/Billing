@@ -1,16 +1,16 @@
 using Billing.Application.DTO;
+using Billing.Core.Domain.Entities;
 using FluentValidation;
 
 namespace Billing.Application.Validation;
 
-public sealed class CreateAdminUserRequestValidator : AbstractValidator<CreateAdminUserRequest>
+public abstract class AdminProfileRequestValidator<T> : AbstractValidator<T> where T : AdminProfileRequest
 {
     public const int NameMaxLength = 100;
     public const int EmailMaxLength = 320;
     public const int PhoneMaxLength = 30;
-    public const int NoteMaxLength = 500;
 
-    public CreateAdminUserRequestValidator()
+    protected AdminProfileRequestValidator()
     {
         RuleFor(request => request.FirstName)
             .Must(value => !string.IsNullOrWhiteSpace(value)).WithMessage("Enter a first name.")
@@ -27,13 +27,8 @@ public sealed class CreateAdminUserRequestValidator : AbstractValidator<CreateAd
             .MaximumLength(PhoneMaxLength).WithMessage($"Keep the phone number to {PhoneMaxLength} characters.");
         RuleFor(request => request.TimeZone)
             .Must(BeATimeZone).WithMessage("Choose a time zone from the list.");
-        RuleFor(request => request.RoleId)
-            .NotEmpty().WithMessage("Choose a role.");
-        RuleFor(request => request.Note)
-            .MaximumLength(NoteMaxLength).WithMessage($"Keep the note to {NoteMaxLength} characters.");
     }
 
-    /// <summary>One @ with text on both sides and a dot in the domain; no spaces.</summary>
     private static bool BeAnEmail(string? value)
     {
         var email = value?.Trim() ?? string.Empty;
@@ -45,9 +40,30 @@ public sealed class CreateAdminUserRequestValidator : AbstractValidator<CreateAd
             && !email.Any(char.IsWhiteSpace);
     }
 
-    /// <summary>Empty (meaning UTC) or an IANA time zone id such as Asia/Karachi.</summary>
     private static bool BeATimeZone(string? value)
         => string.IsNullOrWhiteSpace(value)
             || value.Trim() == "UTC"
             || TimeZoneInfo.TryConvertIanaIdToWindowsId(value.Trim(), out _);
+}
+
+public sealed class CreateAdminUserRequestValidator : AdminProfileRequestValidator<CreateAdminUserRequest>
+{
+    public const int NoteMaxLength = 500;
+
+    public CreateAdminUserRequestValidator()
+    {
+        RuleFor(request => request.RoleId)
+            .NotEmpty().WithMessage("Choose a role.");
+        RuleFor(request => request.Note)
+            .MaximumLength(NoteMaxLength).WithMessage($"Keep the note to {NoteMaxLength} characters.");
+    }
+}
+
+public sealed class UpdateAdminUserRequestValidator : AdminProfileRequestValidator<UpdateAdminUserRequest>
+{
+    public UpdateAdminUserRequestValidator()
+    {
+        RuleFor(request => request.Color)
+            .Must(AvatarColors.IsAllowed).WithMessage("Choose one of the listed colours.");
+    }
 }

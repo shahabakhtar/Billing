@@ -1,0 +1,9 @@
+@inherits EmailTemplate<AdminEmailChangedEmail>
+
+<EmailLayout Title="Your Billing admin email was changed"
+             Preheader="@($"{Model.ChangedBy} changed the email you sign in with")">
+  <p>Hi @Model.FirstName,</p>
+  <p>@Model.ChangedBy changed the email you use to sign in to the Billing admin portal to <strong>@Model.NewEmail</strong>.</p>
+  <p>From now on, sign in and reset your password with the new address. This address will no longer receive Billing admin emails.</p>
+  <p>If you didn't expect this, contact @Model.ChangedBy or another Owner straight away.</p>
+</EmailLayout>

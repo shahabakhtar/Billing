@@ -153,9 +153,14 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default)
+    public Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default)
     {
         _context.Users.Add(user);
+        return TrySaveAsync(cancellationToken);
+    }
+
+    public async Task<bool> TrySaveAsync(CancellationToken cancellationToken = default)
+    {
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
@@ -167,9 +172,8 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
             ConstraintName: AppDbContext.UserEmailIndex
         })
         {
-            // Nothing was saved; drop the new rows (the user and anything queued with it) so a later save cannot send them.
-            foreach (var entry in _context.ChangeTracker.Entries().Where(entry => entry.State == EntityState.Added).ToList())
-                entry.State = EntityState.Detached;
+            // Nothing was saved; forget the pending changes (including queued emails) so a later save cannot send them.
+            _context.ChangeTracker.Clear();
             return false;
         }
     }

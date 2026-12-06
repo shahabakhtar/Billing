@@ -1,7 +1,6 @@
 namespace Billing.Application.DTO;
 
-/// <summary>Invites a new admin user to the billing system.</summary>
-public sealed class CreateAdminUserRequest
+public abstract class AdminProfileRequest
 {
     public string FirstName { get; set; } = string.Empty;
     public string? LastName { get; set; }
@@ -11,10 +10,16 @@ public sealed class CreateAdminUserRequest
 
     /// <summary>IANA time zone such as Asia/Karachi; empty means UTC.</summary>
     public string? TimeZone { get; set; }
+}
 
-    /// <summary>A role of the System portal.</summary>
+public sealed class CreateAdminUserRequest : AdminProfileRequest
+{
     public Guid RoleId { get; set; }
-
-    /// <summary>Optional personal note shown in the invitation email.</summary>
     public string? Note { get; set; }
+}
+
+public sealed class UpdateAdminUserRequest : AdminProfileRequest
+{
+    /// <summary>One of <see cref="Core.Domain.Entities.AvatarColors.All"/>.</summary>
+    public string Color { get; set; } = string.Empty;
 }

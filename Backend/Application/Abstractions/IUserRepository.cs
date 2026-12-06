@@ -31,6 +31,9 @@ public interface IUserRepository : IGenericRepository<User>
     /// </summary>
     Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default);
 
+    /// <summary>Saves pending changes; false, saving nothing, when an email would clash with another user's.</summary>
+    Task<bool> TrySaveAsync(CancellationToken cancellationToken = default);
+
     Task<InvitationTokenInfo?> FindInvitationAsync(string tokenHash, CancellationToken cancellationToken = default);
 
     /// <summary>Cancels the user's open invitations and saves the new one, with anything else pending (the email).</summary>

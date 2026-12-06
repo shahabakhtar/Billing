@@ -41,6 +41,11 @@ public class AdminUsersController : BaseController
     public Task<AdminUserDto> Create([FromBody] CreateAdminUserRequest request, CancellationToken cancellationToken)
         => _adminUsers.Create(request, cancellationToken);
 
+    [HttpPut("{id:guid}")]
+    [RequiredPermissions(Permissions.UsersUpdate)]
+    public Task<AdminUserDto> Update(Guid id, [FromBody] UpdateAdminUserRequest request, CancellationToken cancellationToken)
+        => _adminUsers.Update(id, request, cancellationToken);
+
     [HttpPost("{id:guid}/invitation/resend")]
     [RequiredPermissions(Permissions.UsersCreate)]
     public Task<AdminUserDto> ResendInvitation(Guid id, CancellationToken cancellationToken)

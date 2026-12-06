@@ -118,6 +118,7 @@ public sealed class AdminUserService
             RoleId = role.Id,
             AuthStatus = AuthStatus.Invited
         };
+        user.Color = AvatarColors.For(user.Id);
         var token = ActionToken.Issue(user, UserActionTokenPurpose.Invitation, ActionToken.InvitationLifetime, inviterId);
 
         await QueueInvitationEmail(user.Email, user.FirstName, user.FullName, inviter.Name, role.Name, request.Note, token);
@@ -127,6 +128,54 @@ public sealed class AdminUserService
             throw EmailTaken();
 
         return await Get(user.Id);
+    }
+
+    /// <summary>
+    /// Edits an admin's profile, also while Locked. The email can change only once the admin has joined; it changes at
+    /// once and the old address is told. Only a super admin can edit a super admin.
+    /// </summary>
+    public async Task<AdminUserDto> Update(Guid id, UpdateAdminUserRequest request, CancellationToken cancellationToken = default)
+    {
+        var editorId = _currentUser.UserId ?? throw new UnauthorizedException();
+        var specification = AdminUsers();
+        specification.Id = id;
+        specification.AsNoTracking = false;
+        var user = await _users.GetBySpec(specification) ?? throw new NotFoundException("Admin user", id);
+
+        var editor = await CurrentAdmin(editorId);
+        if ((user.IsSuper || user.Role?.IsSuper == true) && !editor.IsSuper)
+            throw new ForbiddenException("Only a super admin can edit a super admin.");
+
+        var email = request.Email.Trim().ToLowerInvariant();
+        var oldEmail = user.Email;
+        var emailChanged = !string.Equals(email, oldEmail, StringComparison.OrdinalIgnoreCase);
+        if (emailChanged)
+        {
+            if (user.AuthStatus == AuthStatus.Invited)
+                throw new UserVisibleException(
+                    $"You can change the email once {user.FullName} has joined. To fix a typo, cancel the invitation and invite again.",
+                    key: nameof(request.Email));
+            if (await EmailInUse(email))
+                throw EmailTaken();
+        }
+
+        user.FirstName = request.FirstName.Trim();
+        user.LastName = request.LastName?.Trim() ?? string.Empty;
+        user.Title = request.Title?.Trim() ?? string.Empty;
+        user.PhoneNumber = request.PhoneNumber?.Trim() ?? string.Empty;
+        user.TimeZone = string.IsNullOrWhiteSpace(request.TimeZone) ? "UTC" : request.TimeZone.Trim();
+        user.Color = AvatarColors.All.First(color => string.Equals(color, request.Color, StringComparison.OrdinalIgnoreCase));
+        if (emailChanged)
+        {
+            user.Email = email;
+            user.UserName = email;
+            await _emails.QueueAsync(oldEmail, user.FullName, new AdminEmailChangedEmail(user.FirstName, editor.Name, email));
+        }
+
+        if (!await _users.TrySaveAsync(cancellationToken))
+            throw EmailTaken();
+
+        return await Get(id);
     }
 
     public static readonly TimeSpan ResendCooldown = TimeSpan.FromMinutes(1);
