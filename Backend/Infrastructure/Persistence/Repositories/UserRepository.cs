@@ -199,6 +199,43 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<bool> LockByAdminAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var locked = await _context.Users
+            .IgnoreQueryFilters()
+            .Where(user => user.Id == userId && user.AuthStatus == AuthStatus.Active)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.AuthStatus, AuthStatus.Locked)
+                .SetProperty(user => user.LockReason, LockReason.LockedByAdmin)
+                .SetProperty(user => user.LockedAt, now),
+                cancellationToken);
+        if (locked != 1)
+            return false;
+
+        await _context.UserLoginTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.UserId == userId)
+            .ExecuteDeleteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> UnlockAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var unlocked = await _context.Users
+            .IgnoreQueryFilters()
+            .Where(user => user.Id == userId && user.AuthStatus == AuthStatus.Locked)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.AuthStatus, AuthStatus.Active)
+                .SetProperty(user => user.LockReason, (LockReason?)null)
+                .SetProperty(user => user.LockedAt, (DateTime?)null)
+                .SetProperty(user => user.FailedLoginCount, 0),
+                cancellationToken);
+        return unlocked == 1;
+    }
+
     public async Task ReplaceInvitationAsync(UserActionToken invitation, CancellationToken cancellationToken = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);

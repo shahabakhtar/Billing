@@ -46,6 +46,16 @@ public class AdminUsersController : BaseController
     public Task<AdminUserDto> Update(Guid id, [FromBody] UpdateAdminUserRequest request, CancellationToken cancellationToken)
         => _adminUsers.Update(id, request, cancellationToken);
 
+    [HttpPost("{id:guid}/lock")]
+    [RequiredPermissions(Permissions.UsersUpdate)]
+    public Task<AdminUserDto> Lock(Guid id, CancellationToken cancellationToken)
+        => _adminUsers.Lock(id, cancellationToken);
+
+    [HttpPost("{id:guid}/unlock")]
+    [RequiredPermissions(Permissions.UsersUpdate)]
+    public Task<AdminUserDto> Unlock(Guid id, CancellationToken cancellationToken)
+        => _adminUsers.Unlock(id, cancellationToken);
+
     [HttpPost("{id:guid}/invitation/resend")]
     [RequiredPermissions(Permissions.UsersCreate)]
     public Task<AdminUserDto> ResendInvitation(Guid id, CancellationToken cancellationToken)

@@ -178,6 +178,53 @@ public sealed class AdminUserService
         return await Get(id);
     }
 
+    /// <summary>Locks an active admin at once: their sessions end and sign-in shows the Locked screen.</summary>
+    public async Task<AdminUserDto> Lock(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (id == (_currentUser.UserId ?? throw new UnauthorizedException()))
+            throw new UserVisibleException("You can't lock yourself.");
+
+        var admin = await LockState(id);
+        if (admin.IsSuper)
+            throw new UserVisibleException($"{admin.Name} is a super admin and can't be locked.");
+        if (admin.Status == AuthStatus.Invited)
+            throw new UserVisibleException($"{admin.Name} hasn't joined yet. Cancel the invitation instead.");
+        if (admin.Status == AuthStatus.Locked)
+            throw new UserVisibleException($"{admin.Name} is already locked.");
+
+        if (!await _users.LockByAdminAsync(id, cancellationToken))
+            throw new UserVisibleException($"{admin.Name} changed while you were locking them. Refresh and try again.");
+        return await Get(id);
+    }
+
+    /// <summary>Unlocks an admin, whoever locked them; their failed sign-in count starts again from zero.</summary>
+    public async Task<AdminUserDto> Unlock(Guid id, CancellationToken cancellationToken = default)
+    {
+        var admin = await LockState(id);
+        if (admin.Status != AuthStatus.Locked)
+            throw new UserVisibleException($"{admin.Name} isn't locked.");
+
+        if (!await _users.UnlockAsync(id, cancellationToken))
+            throw new UserVisibleException($"{admin.Name} changed while you were unlocking them. Refresh and try again.");
+        return await Get(id);
+    }
+
+    private async Task<(string Name, AuthStatus Status, bool IsSuper)> LockState(Guid id)
+    {
+        var specification = AdminUsers();
+        specification.Id = id;
+        var admin = await _users.GetBySpec(specification, user => new
+        {
+            user.FirstName,
+            user.LastName,
+            user.AuthStatus,
+            IsSuper = user.IsSuper || (user.Role != null && user.Role.IsSuper)
+        }) ?? throw new NotFoundException("Admin user", id);
+
+        var name = string.Join(" ", new[] { admin.FirstName, admin.LastName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        return (name, admin.AuthStatus, admin.IsSuper);
+    }
+
     public static readonly TimeSpan ResendCooldown = TimeSpan.FromMinutes(1);
 
     /// <summary>Sends a new link that works for another 7 days; earlier links stop working.</summary>

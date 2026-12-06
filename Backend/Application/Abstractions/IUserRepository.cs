@@ -36,6 +36,12 @@ public interface IUserRepository : IGenericRepository<User>
 
     Task<InvitationTokenInfo?> FindInvitationAsync(string tokenHash, CancellationToken cancellationToken = default);
 
+    /// <summary>Locks an Active user and ends their sessions; false when the user was no longer Active.</summary>
+    Task<bool> LockByAdminAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Unlocks a Locked user and clears the failed sign-in count; false when the user was not Locked.</summary>
+    Task<bool> UnlockAsync(Guid userId, CancellationToken cancellationToken = default);
+
     /// <summary>Cancels the user's open invitations and saves the new one, with anything else pending (the email).</summary>
     Task ReplaceInvitationAsync(UserActionToken invitation, CancellationToken cancellationToken = default);
 
