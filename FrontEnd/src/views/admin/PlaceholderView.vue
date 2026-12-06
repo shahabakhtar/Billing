@@ -6,7 +6,7 @@ const route = useRoute()
 </script>
 
 <template>
-  <div class="flex w-full max-w-[1240px] flex-col gap-5 px-4 pt-4 pb-8 md:px-7 md:pt-6 md:pb-10">
+  <div class="flex w-full flex-col gap-5 px-4 pt-4 pb-8 md:px-7 md:pt-6 md:pb-10">
     <h1 class="text-[22px] font-semibold tracking-[-0.015em] md:text-[26px]">
       {{ route.meta.title }}
     </h1>

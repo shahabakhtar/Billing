@@ -1,31 +1,10 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { ApiError } from '@/lib/api'
-import { api } from '@/services/http'
+import { ApiError } from '@/api/errors'
+import { initials as initialsOf } from '@/lib/format'
+import { getCurrentSession, type SessionUser, signIn, signOut } from '@/services/auth'
 
-/** The signed-in admin (`UserAuthResponse` on the server). */
-export interface SessionUser {
-  id: string
-  firstName: string
-  lastName: string
-  fullName: string
-  email: string
-  roleId?: string | null
-  roleName?: string | null
-  defaultLoginPage: string
-  color?: string
-  permissions: string[]
-}
-
-interface AuthResponse {
-  token: string
-  user: SessionUser
-}
-
-interface MeResponse {
-  id: string
-  permissions: string[]
-}
+export type { SessionUser } from '@/services/auth'
 
 interface StoredSession {
   token: string
@@ -64,11 +43,7 @@ export const useAuthStore = defineStore('auth', () => {
   const permissions = computed(() => new Set(user.value?.permissions ?? []))
   const initials = computed(() => {
     const u = user.value
-    if (!u)
-      return ''
-    const parts = [u.firstName, u.lastName].filter(Boolean)
-    const source = parts.length ? parts : (u.fullName || u.email).split(/\s+/)
-    return source.slice(0, 2).map(p => p[0]?.toUpperCase() ?? '').join('')
+    return u ? initialsOf(u.firstName, u.lastName) || initialsOf(u.fullName) || initialsOf(u.email) : ''
   })
 
   function can(permission: string) {
@@ -103,11 +78,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login(email: string, password: string, rememberMe: boolean) {
-    const response = await api.post<AuthResponse>('/api/auth/system/login', {
-      email: email.trim(),
-      password,
-      rememberMe,
-    })
+    const response = await signIn(email, password, rememberMe)
     token.value = response.token
     user.value = { ...response.user, permissions: response.user.permissions ?? [] }
     remember.value = rememberMe
@@ -119,7 +90,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function logout() {
     try {
       if (token.value)
-        await api.post('/api/auth/logout')
+        await signOut()
     }
     catch {
       // The token may already be expired or revoked; the local sign-out below is what matters.
@@ -137,7 +108,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (!token.value || !user.value)
       return
     try {
-      const me = await api.get<MeResponse>('/api/me')
+      const me = await getCurrentSession()
       if (user.value) {
         user.value = { ...user.value, permissions: me.permissions ?? [] }
         persist()

@@ -1,4 +1,4 @@
-import { createApiClient } from '@/lib/api'
+import { createApiClient } from './client'
 
 type TokenProvider = () => string | null
 type UnauthorizedHandler = () => void

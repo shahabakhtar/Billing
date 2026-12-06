@@ -1,4 +1,4 @@
-import { ApiError } from './api'
+import { ApiError } from '@/api/errors'
 
 /** Why an account is locked, as the API reports it in the `key` of a 423 `AccountLocked` error. */
 export type LockReason = 'TooManyAttempts' | 'LockedByAdmin'

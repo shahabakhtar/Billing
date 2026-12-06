@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
-import { api } from '@/services/http'
+import { checkHealth } from '@/services/system'
+import { formatLongDate } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -14,7 +15,7 @@ const apiState = ref<ApiState>('checking')
 async function checkApi() {
   apiState.value = 'checking'
   try {
-    await api.get<string>('/health')
+    await checkHealth()
     apiState.value = 'online'
   }
   catch {
@@ -24,7 +25,7 @@ async function checkApi() {
 
 onMounted(checkApi)
 
-const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())
+const today = formatLongDate(new Date())
 
 const denied = computed(() => {
   const value = route.query.denied
@@ -48,7 +49,7 @@ const statusText = { checking: 'Checking…', online: 'Online', offline: 'Offlin
 </script>
 
 <template>
-  <div class="flex w-full max-w-[1240px] flex-col gap-5 px-4 pt-4 pb-8 md:px-7 md:pt-6 md:pb-10">
+  <div class="flex w-full flex-col gap-5 px-4 pt-4 pb-8 md:px-7 md:pt-6 md:pb-10">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 class="text-[22px] font-semibold tracking-[-0.015em] md:text-[26px]">

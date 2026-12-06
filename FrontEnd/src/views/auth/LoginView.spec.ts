@@ -2,12 +2,12 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ApiError } from '@/lib/api'
+import { ApiError } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
 import LoginView from './LoginView.vue'
 
 vi.mock('@/router', () => ({ homePath: () => '/admin' }))
-vi.mock('@/services/http', () => ({ api: { post: vi.fn(), get: vi.fn() } }))
+vi.mock('@/api/http', () => ({ api: { post: vi.fn(), get: vi.fn() } }))
 
 async function mountAt(path: string) {
   const router = createRouter({

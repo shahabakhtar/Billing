@@ -1,11 +1,11 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '@/lib/api'
+import { ApiError } from '@/api/errors'
 import { useAuthStore } from './auth'
 
 const post = vi.fn()
 const get = vi.fn()
-vi.mock('@/services/http', () => ({
+vi.mock('@/api/http', () => ({
   api: {
     post: (...args: unknown[]) => post(...args),
     get: (...args: unknown[]) => get(...args),

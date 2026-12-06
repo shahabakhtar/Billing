@@ -1,6 +1,7 @@
 import { AxiosError, AxiosHeaders, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, createApiClient, toApiError } from './api'
+import { createApiClient } from './client'
+import { ApiError, toApiError } from './errors'
 
 /** A fake network layer: answers every request with the given status and body, and records the request. */
 function fakeAdapter(status: number, data: unknown) {

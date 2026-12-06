@@ -2,12 +2,12 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ApiError } from '@/lib/api'
+import { ApiError } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
 import OverviewView from './OverviewView.vue'
 
 const get = vi.fn()
-vi.mock('@/services/http', () => ({ api: { get: (...args: unknown[]) => get(...args) } }))
+vi.mock('@/api/http', () => ({ api: { get: (...args: unknown[]) => get(...args) } }))
 
 async function mountAt(path = '/') {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: OverviewView }] })

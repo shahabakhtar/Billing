@@ -4,7 +4,7 @@ import 'vue-sonner/style.css'
 import './style.css'
 import App from './App.vue'
 import { router } from './router'
-import { configureApiAuth } from './services/http'
+import { configureApiAuth } from './api/http'
 import { useAuthStore } from './stores/auth'
 
 const app = createApp(App).use(createPinia())
