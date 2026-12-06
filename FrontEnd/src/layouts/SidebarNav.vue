@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { PanelLeftClose, PanelLeftOpen } from '@lucide/vue'
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import BrandMark from '@/components/BrandMark.vue'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,7 +21,13 @@ const emit = defineEmits<{
 }>()
 
 const auth = useAuthStore()
+const route = useRoute()
 const groups = computed(() => visibleNavigation(auth.can))
+
+// Pages under an item (/admin/roles/123) keep it highlighted; Overview (/admin) only matches itself.
+function isCurrent(to: string, exact: boolean) {
+  return to === '/admin' ? exact : route.path === to || route.path.startsWith(`${to}/`)
+}
 
 function linkClass(active: boolean) {
   return [
@@ -68,7 +74,7 @@ function linkClass(active: boolean) {
         <RouterLink
           v-for="item in group.items"
           :key="item.to"
-          v-slot="{ href, navigate, isActive, isExactActive }"
+          v-slot="{ href, navigate, isExactActive }"
           :to="item.to"
           custom
         >
@@ -76,8 +82,8 @@ function linkClass(active: boolean) {
             <TooltipTrigger as-child>
               <a
                 :href="href"
-                :class="linkClass(item.to === '/admin' ? isExactActive : isActive)"
-                :aria-current="(item.to === '/admin' ? isExactActive : isActive) ? 'page' : undefined"
+                :class="linkClass(isCurrent(item.to, isExactActive))"
+                :aria-current="isCurrent(item.to, isExactActive) ? 'page' : undefined"
                 :aria-label="collapsed ? item.label : undefined"
                 @click="navigate($event); emit('navigate')"
               >

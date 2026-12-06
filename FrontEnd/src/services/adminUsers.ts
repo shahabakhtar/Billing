@@ -44,3 +44,14 @@ export type AdminUserListState = ListState<AdminUserFilters, AdminUserSort>
 export function listAdminUsers(state: AdminUserListState) {
   return api.post<PaginatedResponse<AdminUser>>('/api/admin/users/list', toPaginationRequest(state, sortColumns))
 }
+
+/** POST /api/admin/users/list filtered to one role, sorted by name. Needs `read_users`. */
+export function listAdminUsersWithRole(roleId: string, pageSize: number) {
+  return api.post<PaginatedResponse<AdminUser>>('/api/admin/users/list', {
+    pageNumber: 1,
+    pageSize,
+    filters: { roleId },
+    sortBy: sortColumns.name,
+    sortMode: 'asc',
+  })
+}

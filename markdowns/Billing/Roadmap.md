@@ -153,6 +153,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | F02a ✅ 2026-12-06 | Sign-in errors in red; Account locked screen (on a 423 from sign-in, with the two reasons) | Five wrong passwords show the Locked screen; a later try shows it again |
 | F03 ✅ 2026-12-06 | Admin users list page (T04): search, status filter, paging | The list matches the API |
 | F03a ✅ 2026-12-06 | Shared components: page, card, alert, empty state, form field, password input, avatar (photo or initials), status dot and badge with five status tones, `DataTable` (columns, sorting, loading, phone layout, opt-in row selection), filters (`FilterSelect`, opt-in `MultiFilterSelect`), `SelectionBar`, `useListPage`, `useTableColumns`; the admin users list API accepts several statuses | All pages use the shared components; Admin users looks and works as in F03 |
+| F04 ✅ 2026-12-06 | Roles and permissions pages (T09c/T09e): roles list with search and pagination; create role; view/edit role with permission picker (parent/child logic, copy from another role, select/clear all); admins with the role; delete role dialog; sidebar highlights the active section | All screens match the approved canvas designs; type-check, tests and build green |
 
 ### Model corrections (one migration each; no production data yet)
 
