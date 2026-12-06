@@ -40,4 +40,17 @@ public class AdminUsersController : BaseController
     [RequiredPermissions(Permissions.UsersCreate)]
     public Task<AdminUserDto> Create([FromBody] CreateAdminUserRequest request, CancellationToken cancellationToken)
         => _adminUsers.Create(request, cancellationToken);
+
+    [HttpPost("{id:guid}/invitation/resend")]
+    [RequiredPermissions(Permissions.UsersCreate)]
+    public Task<AdminUserDto> ResendInvitation(Guid id, CancellationToken cancellationToken)
+        => _adminUsers.ResendInvitation(id, cancellationToken);
+
+    [HttpDelete("{id:guid}/invitation")]
+    [RequiredPermissions(Permissions.UsersCreate)]
+    public async Task<IActionResult> CancelInvitation(Guid id, CancellationToken cancellationToken)
+    {
+        await _adminUsers.CancelInvitation(id, cancellationToken);
+        return Ok();
+    }
 }

@@ -96,13 +96,7 @@ public sealed class AdminUserService
         var role = await _users.FindRoleAsync(request.RoleId, Portal.System, cancellationToken)
             ?? throw new UserVisibleException("Choose one of the listed roles.", key: nameof(request.RoleId));
 
-        var inviter = await _users.GetBySpec(new UserSpecification { Id = inviterId, IgnoreQueryFilters = true }, user => new
-        {
-            user.FirstName,
-            user.LastName,
-            user.Email,
-            IsSuper = user.IsSuper || (user.Role != null && user.Role.IsSuper)
-        }) ?? throw new UnauthorizedException();
+        var inviter = await CurrentAdmin(inviterId);
 
         if (role.IsSuper && !inviter.IsSuper)
             throw new UserVisibleException($"Only a super admin can give the {role.Name} role. Choose another role.", key: nameof(request.RoleId));
@@ -126,14 +120,7 @@ public sealed class AdminUserService
         };
         var token = ActionToken.Issue(user, UserActionTokenPurpose.Invitation, ActionToken.InvitationLifetime, inviterId);
 
-        var inviterName = string.Join(" ", new[] { inviter.FirstName, inviter.LastName }.Where(name => !string.IsNullOrWhiteSpace(name)));
-        await _emails.QueueAsync(user.Email, user.FullName, new AdminInvitationEmail(
-            FirstName: user.FirstName,
-            InviterName: string.IsNullOrEmpty(inviterName) ? inviter.Email : inviterName,
-            RoleName: role.Name,
-            Note: string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim(),
-            AcceptLink: _portal.AcceptInvitationLink(token),
-            ExpiresInDays: (int)ActionToken.InvitationLifetime.TotalDays));
+        await QueueInvitationEmail(user.Email, user.FirstName, user.FullName, inviter.Name, role.Name, request.Note, token);
 
         // Saves the user and the queued email in one transaction; the unique index catches a parallel invite of the same email.
         if (!await _users.TryAddAsync(user, cancellationToken))
@@ -141,6 +128,73 @@ public sealed class AdminUserService
 
         return await Get(user.Id);
     }
+
+    public static readonly TimeSpan ResendCooldown = TimeSpan.FromMinutes(1);
+
+    /// <summary>Sends a new link that works for another 7 days; earlier links stop working.</summary>
+    public async Task<AdminUserDto> ResendInvitation(Guid id, CancellationToken cancellationToken = default)
+    {
+        var senderId = _currentUser.UserId ?? throw new UnauthorizedException();
+        var specification = AdminUsers();
+        specification.Id = id;
+        var invitee = await _users.GetBySpec(specification, user => new
+        {
+            user.Email,
+            user.FirstName,
+            user.LastName,
+            user.AuthStatus,
+            RoleName = user.Role != null ? user.Role.Name : string.Empty,
+            LastSentAt = user.ActionTokens
+                .Where(token => token.Purpose == UserActionTokenPurpose.Invitation)
+                .Max(token => (DateTime?)token.CreatedAt)
+        }) ?? throw new NotFoundException("Admin user", id);
+
+        var fullName = string.Join(" ", new[] { invitee.FirstName, invitee.LastName }.Where(name => !string.IsNullOrWhiteSpace(name)));
+        if (invitee.AuthStatus != AuthStatus.Invited)
+            throw new UserVisibleException($"{fullName} has already joined, so there is no invitation to resend.");
+        if (invitee.LastSentAt > DateTime.UtcNow - ResendCooldown)
+            throw new UserVisibleException("Wait a minute before sending another invitation.");
+
+        var sender = await CurrentAdmin(senderId);
+        var (invitation, token) = ActionToken.New(id, UserActionTokenPurpose.Invitation, ActionToken.InvitationLifetime, senderId);
+        await QueueInvitationEmail(invitee.Email, invitee.FirstName, fullName, sender.Name, invitee.RoleName, note: null, token);
+        await _users.ReplaceInvitationAsync(invitation, cancellationToken);
+
+        return await Get(id);
+    }
+
+    /// <summary>Withdraws an invitation by deleting the admin who never joined, so the email can be used again.</summary>
+    public async Task CancelInvitation(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (await _users.DeleteInvitedAsync(id, cancellationToken))
+            return;
+
+        var admin = await Get(id);
+        throw new UserVisibleException($"{admin.FullName} has already joined, so the invitation can't be cancelled.");
+    }
+
+    private async Task<(string Name, bool IsSuper)> CurrentAdmin(Guid id)
+    {
+        var admin = await _users.GetBySpec(new UserSpecification { Id = id, IgnoreQueryFilters = true }, user => new
+        {
+            user.FirstName,
+            user.LastName,
+            user.Email,
+            IsSuper = user.IsSuper || (user.Role != null && user.Role.IsSuper)
+        }) ?? throw new UnauthorizedException();
+
+        var name = string.Join(" ", new[] { admin.FirstName, admin.LastName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        return (string.IsNullOrEmpty(name) ? admin.Email : name, admin.IsSuper);
+    }
+
+    private Task QueueInvitationEmail(string email, string firstName, string fullName, string inviterName, string roleName, string? note, string token)
+        => _emails.QueueAsync(email, fullName, new AdminInvitationEmail(
+            FirstName: firstName,
+            InviterName: inviterName,
+            RoleName: roleName,
+            Note: string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            AcceptLink: _portal.AcceptInvitationLink(token),
+            ExpiresInDays: (int)ActionToken.InvitationLifetime.TotalDays));
 
     private Task<bool> EmailInUse(string email) => _users.AnyBySpec(new UserSpecification
     {

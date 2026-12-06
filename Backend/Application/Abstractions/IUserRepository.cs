@@ -33,6 +33,12 @@ public interface IUserRepository : IGenericRepository<User>
 
     Task<InvitationTokenInfo?> FindInvitationAsync(string tokenHash, CancellationToken cancellationToken = default);
 
+    /// <summary>Cancels the user's open invitations and saves the new one, with anything else pending (the email).</summary>
+    Task ReplaceInvitationAsync(UserActionToken invitation, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a System-portal user only while Invited; false when there was none.</summary>
+    Task<bool> DeleteInvitedAsync(Guid userId, CancellationToken cancellationToken = default);
+
     /// <summary>Returns false, changing nothing, when the token is no longer open or the user is no longer Invited.</summary>
     Task<bool> AcceptInvitationAsync(Guid tokenId, Guid userId, string passwordHash, CancellationToken cancellationToken = default);
 }

@@ -27,19 +27,26 @@ public static class ActionToken
     /// <summary>A new open token for the user; returns the plain code to put in the email.</summary>
     public static string Issue(User user, UserActionTokenPurpose purpose, TimeSpan lifetime, Guid? createdBy)
     {
+        var (entity, token) = New(user.Id, purpose, lifetime, createdBy);
+        user.ActionTokens.Add(entity);
+        return token;
+    }
+
+    /// <summary>A new open token entity and the plain code to put in the email.</summary>
+    public static (UserActionToken Entity, string Token) New(Guid userId, UserActionTokenPurpose purpose, TimeSpan lifetime, Guid? createdBy)
+    {
         var (token, hash) = Create();
         var now = DateTime.UtcNow;
-        user.ActionTokens.Add(new UserActionToken
+        return (new UserActionToken
         {
             Id = Guid.NewGuid(),
-            UserId = user.Id,
+            UserId = userId,
             Purpose = purpose,
             TokenHash = hash,
             ExpiresAt = now.Add(lifetime),
             CreatedAt = now,
             CreatedBy = createdBy
-        });
-        return token;
+        }, token);
     }
 
     private static string Base64UrlEncode(byte[] bytes)

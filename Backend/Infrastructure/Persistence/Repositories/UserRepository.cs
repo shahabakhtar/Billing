@@ -195,6 +195,31 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task ReplaceInvitationAsync(UserActionToken invitation, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await _context.UserActionTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.UserId == invitation.UserId
+                && token.Purpose == UserActionTokenPurpose.Invitation
+                && token.UsedAt == null
+                && token.RevokedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, invitation.CreatedAt), cancellationToken);
+        _context.UserActionTokens.Add(invitation);
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<bool> DeleteInvitedAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        // Tokens and login history go with the user (cascading foreign keys).
+        var deleted = await _context.Users
+            .IgnoreQueryFilters()
+            .Where(user => user.Id == userId && user.Portal == Portal.System && user.AuthStatus == AuthStatus.Invited)
+            .ExecuteDeleteAsync(cancellationToken);
+        return deleted == 1;
+    }
+
     public async Task<bool> AcceptInvitationAsync(Guid tokenId, Guid userId, string passwordHash, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
