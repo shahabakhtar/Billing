@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DataColumn } from '@/components/data/columns'
 import type { AdminUserSort } from '@/services/adminUsers'
-import { RefreshCw } from '@lucide/vue'
+import { Plus, RefreshCw } from '@lucide/vue'
 import { computed } from 'vue'
 import ColumnsMenu from '@/components/data/ColumnsMenu.vue'
 import DataPagination from '@/components/data/DataPagination.vue'
@@ -12,7 +12,6 @@ import StatusDot from '@/components/display/StatusDot.vue'
 import UserIdentity from '@/components/display/UserIdentity.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
-import PageContainer from '@/components/page/PageContainer.vue'
 import PageHeader from '@/components/page/PageHeader.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -21,10 +20,13 @@ import { useListPage } from '@/composables/useListPage'
 import { useTableColumns } from '@/composables/useTableColumns'
 import { formatRecent } from '@/lib/format'
 import { listAdminUsers } from '@/services/adminUsers'
+import { Permissions } from '@/lib/permissions'
 import { useAuthStore } from '@/stores/auth'
+import { RouterLink } from 'vue-router'
 import { adminUserListQuery, pageSizes, statusNote, statusOptions, statusTone } from './listQuery'
 
 const auth = useAuthStore()
+const canCreate = computed(() => auth.can(Permissions.UsersCreate))
 const list = useListPage(adminUserListQuery, listAdminUsers)
 const { state, searchText, items, totalItems, totalPages, hasFilters, loading, loaded, error } = list
 
@@ -54,11 +56,19 @@ const rows = computed(() => items.value.map(user => ({
 </script>
 
 <template>
-  <PageContainer>
-    <PageHeader
+  <PageHeader
       title="Admin users"
       description="People who can sign in to this admin portal. New admins get an email invitation and set their own password."
-    />
+    >
+      <template v-if="canCreate" #actions>
+        <Button as-child>
+          <RouterLink :to="{ name: 'admin-user-create' }" data-test="create-admin">
+            <Plus aria-hidden="true" />
+            Create admin
+          </RouterLink>
+        </Button>
+      </template>
+    </PageHeader>
 
     <Card aria-label="Admin users list">
       <!-- Toolbar -->
@@ -102,14 +112,16 @@ const rows = computed(() => items.value.map(user => ({
         @sort="list.sortBy"
       >
         <template #cell-name="{ row }">
-          <UserIdentity
-            :name="row.name"
-            :email="row.email"
-            :first-name="row.firstName"
-            :last-name="row.lastName"
-            :avatar="row.avatar"
-            :you="row.isYou"
-          />
+          <RouterLink :to="{ name: 'admin-user', params: { id: row.id } }" class="outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+            <UserIdentity
+              :name="row.name"
+              :email="row.email"
+              :first-name="row.firstName"
+              :last-name="row.lastName"
+              :avatar="row.avatar"
+              :you="row.isYou"
+            />
+          </RouterLink>
         </template>
         <template #cell-status="{ row }">
           <div class="flex flex-col gap-0.5">
@@ -174,5 +186,4 @@ const rows = computed(() => items.value.map(user => ({
         @update:size="size => list.update({ size })"
       />
     </Card>
-  </PageContainer>
 </template>

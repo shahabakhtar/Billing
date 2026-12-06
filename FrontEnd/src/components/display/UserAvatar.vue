@@ -12,9 +12,9 @@ const props = withDefaults(defineProps<{
   firstName?: string | null
   lastName?: string | null
   email?: string | null
-  size?: 'sm' | 'md'
-  /** Filled with the primary colour, as for the signed-in admin in the user menu. */
+  size?: 'sm' | 'md' | 'lg'
   strong?: boolean
+  color?: string | null
 }>(), { src: '', firstName: '', lastName: '', email: '', size: 'md' })
 
 const letters = computed(() => initials(props.firstName, props.lastName) || initials(props.email))
@@ -31,9 +31,10 @@ const showImage = computed(() => !!props.src?.trim() && !failed.value)
   <span
     :class="[
       'flex shrink-0 items-center justify-center overflow-hidden rounded-full border font-semibold',
-      size === 'md' ? 'size-[34px] text-xs' : 'size-7 text-[11px]',
-      strong ? 'border-primary bg-primary text-primary-foreground' : 'bg-muted text-foreground',
+      size === 'lg' ? 'size-16 text-xl' : size === 'md' ? 'size-[34px] text-xs' : 'size-7 text-[11px]',
+      strong ? 'border-primary bg-primary text-primary-foreground' : color ? 'border-transparent text-white' : 'bg-muted text-foreground',
     ]"
+    :style="color && !strong ? { background: color } : {}"
     aria-hidden="true"
   >
     <img

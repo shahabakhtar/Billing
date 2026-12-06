@@ -76,3 +76,16 @@ export function updateRole(id: string, request: SaveRoleRequest) {
 export function deleteRole(id: string) {
   return api.delete<unknown>(`/api/admin/roles/${encodeURIComponent(id)}`)
 }
+
+/** Minimal role info for pickers (`RoleOptionDto`). */
+export interface RoleOption {
+  id: string
+  name: string
+  description: string
+  isSuper: boolean
+}
+
+/** POST /api/admin/roles/lookup — all roles, sorted by name, for a role picker. Needs `read_users` or `read_roles`. */
+export function lookupRoles() {
+  return api.post<RoleOption[]>('/api/admin/roles/lookup', {})
+}

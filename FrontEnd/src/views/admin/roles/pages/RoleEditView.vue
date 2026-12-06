@@ -8,7 +8,6 @@ import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
 import FormField from '@/components/form/FormField.vue'
-import PageContainer from '@/components/page/PageContainer.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -244,8 +243,7 @@ async function afterDelete() {
 </script>
 
 <template>
-  <PageContainer>
-    <RouterLink :to="{ name: 'roles' }" class="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground">
+  <RouterLink :to="{ name: 'roles' }" class="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground">
       <ChevronLeft class="size-3.5" aria-hidden="true" />
       Back to roles
     </RouterLink>
@@ -454,5 +452,4 @@ async function afterDelete() {
     </template>
 
     <DeleteRoleDialog :role="confirmingDelete ? role : null" @cancel="confirmingDelete = false" @deleted="afterDelete" />
-  </PageContainer>
 </template>

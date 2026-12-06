@@ -31,6 +31,7 @@ function user(overrides: Partial<AdminUser> = {}): AdminUser {
     roleName: 'Finance Manager',
     isSuper: false,
     lastLogin: null,
+    inviteExpiresAt: null,
     ...overrides,
   }
 }
@@ -42,7 +43,10 @@ function page(items: AdminUser[], totalItems = items.length, totalPages = Math.m
 async function mountAt(path = '/admin/users') {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/admin/users', name: 'admin-users', component: AdminUsersView }],
+    routes: [
+      { path: '/admin/users', name: 'admin-users', component: AdminUsersView },
+      { path: '/admin/users/:id', name: 'admin-user', component: { render: () => null } },
+    ],
   })
   await router.push(path)
   await router.isReady()

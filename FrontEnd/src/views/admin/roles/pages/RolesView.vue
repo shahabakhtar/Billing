@@ -9,7 +9,6 @@ import DataTable from '@/components/data/DataTable.vue'
 import SearchInput from '@/components/data/SearchInput.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
-import PageContainer from '@/components/page/PageContainer.vue'
 import PageHeader from '@/components/page/PageHeader.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -95,8 +94,7 @@ function afterDelete() {
 </script>
 
 <template>
-  <PageContainer>
-    <PageHeader
+  <PageHeader
       title="Roles and permissions"
       description="A role is a named set of permissions. Every admin has one role. Changes apply on their next click, without signing anyone out."
     >
@@ -223,5 +221,4 @@ function afterDelete() {
     </Card>
 
     <DeleteRoleDialog :role="deleting" @cancel="deleting = null" @deleted="afterDelete" />
-  </PageContainer>
 </template>

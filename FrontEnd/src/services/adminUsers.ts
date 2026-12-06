@@ -26,6 +26,8 @@ export interface AdminUser {
   roleName: string | null
   isSuper: boolean
   lastLogin: string | null
+  /** Set only while status is Invited. */
+  inviteExpiresAt: string | null
 }
 
 /** The filters the admin user list accepts (`AdminUserService.GetList` on the server). */
@@ -54,4 +56,75 @@ export function listAdminUsersWithRole(roleId: string, pageSize: number) {
     sortBy: sortColumns.name,
     sortMode: 'asc',
   })
+}
+
+/** GET /api/admin/users/{id}. Needs `read_users`. */
+export function getAdminUser(id: string) {
+  return api.get<AdminUser>(`/api/admin/users/${id}`)
+}
+
+export interface UpdateAdminUserRequest {
+  firstName: string
+  lastName: string
+  email: string
+  phoneNumber?: string
+  title?: string
+  timeZone?: string
+  color?: string
+}
+
+/** PUT /api/admin/users/{id}. Needs `update_users`. */
+export function updateAdminUser(id: string, request: UpdateAdminUserRequest) {
+  return api.put<AdminUser>(`/api/admin/users/${id}`, request)
+}
+
+/** POST /api/admin/users/{id}/lock. Needs `update_users`. */
+export function lockAdminUser(id: string) {
+  return api.post<AdminUser>(`/api/admin/users/${id}/lock`)
+}
+
+/** POST /api/admin/users/{id}/unlock. Needs `update_users`. */
+export function unlockAdminUser(id: string) {
+  return api.post<AdminUser>(`/api/admin/users/${id}/unlock`)
+}
+
+/** DELETE /api/admin/users/{id}. Needs `delete_users`. */
+export function deleteAdminUser(id: string) {
+  return api.delete(`/api/admin/users/${id}`)
+}
+
+/** POST /api/admin/users/{id}/invitation/resend. Needs `create_users`. */
+export function resendInvitation(id: string) {
+  return api.post<AdminUser>(`/api/admin/users/${id}/invitation/resend`)
+}
+
+/** DELETE /api/admin/users/{id}/invitation. Needs `create_users`. */
+export function cancelInvitation(id: string) {
+  return api.delete(`/api/admin/users/${id}/invitation`)
+}
+
+/** PUT /api/admin/users/{id}/role. Needs `update_users`. */
+export function changeAdminRole(id: string, roleId: string) {
+  return api.put<AdminUser>(`/api/admin/users/${id}/role`, { roleId })
+}
+
+export interface CreateAdminUserRequest {
+  firstName: string
+  lastName?: string
+  email: string
+  roleId: string
+  title?: string
+  phoneNumber?: string
+  timeZone?: string
+  note?: string
+}
+
+/** POST /api/admin/users. Needs `create_users`. Sends an invitation email. */
+export function createAdminUser(request: CreateAdminUserRequest) {
+  return api.post<AdminUser>('/api/admin/users', request)
+}
+
+/** GET /api/admin/users/email-taken. Needs `create_users` or `read_users`. */
+export function emailTaken(email: string) {
+  return api.get<{ taken: boolean }>('/api/admin/users/email-taken', { params: { email } })
 }

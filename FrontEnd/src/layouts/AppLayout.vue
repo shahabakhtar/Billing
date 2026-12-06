@@ -2,6 +2,7 @@
 import { useLocalStorage } from '@vueuse/core'
 import { ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
+import PageContainer from '@/components/page/PageContainer.vue'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import AppTopbar from './AppTopbar.vue'
 import SidebarNav from './SidebarNav.vue'
@@ -43,7 +44,9 @@ watch(() => route.fullPath, () => {
     <div class="flex min-w-0 flex-1 flex-col bg-card md:my-2 md:mr-2 md:rounded-2xl md:border">
       <AppTopbar @open-nav="navOpen = true" />
       <main class="flex-1">
-        <RouterView />
+        <PageContainer>
+          <RouterView :key="route.name as string" />
+        </PageContainer>
       </main>
     </div>
   </div>
