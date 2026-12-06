@@ -38,6 +38,11 @@ public static class Permissions
     public const string UsersUpdate = "update_users";
     public const string UsersDelete = "delete_users";
 
+    public const string RolesRead = "read_roles";
+    public const string RolesCreate = "create_roles";
+    public const string RolesUpdate = "update_roles";
+    public const string RolesDelete = "delete_roles";
+
     public static Permission[] PermissionSet() =>
     [
         Item(PlansRead, "Plans", "Read", "Read Plans"),
@@ -52,7 +57,11 @@ public static class Permissions
         Item(UsersRead, "Users", "Read", "Read Users"),
         Item(UsersCreate, "Users", "Create", "Create Users", UsersRead),
         Item(UsersUpdate, "Users", "Update", "Update Users", UsersRead),
-        Item(UsersDelete, "Users", "Delete", "Delete Users", UsersRead)
+        Item(UsersDelete, "Users", "Delete", "Delete Users", UsersRead),
+        Item(RolesRead, "Roles", "Read", "Read Roles"),
+        Item(RolesCreate, "Roles", "Create", "Create Roles", RolesRead),
+        Item(RolesUpdate, "Roles", "Update", "Update Roles", RolesRead),
+        Item(RolesDelete, "Roles", "Delete", "Delete Roles", RolesRead)
     ];
 
     private static Permission Item(string name, string groupName, string shortName, string displayName, string? parent = null) => new()

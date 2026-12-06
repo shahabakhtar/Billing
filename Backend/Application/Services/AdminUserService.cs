@@ -66,10 +66,6 @@ public sealed class AdminUserService
         _portal = portal.Value;
     }
 
-    /// <summary>The roles an admin user can be given.</summary>
-    public Task<IReadOnlyList<RoleOptionDto>> GetRoles(CancellationToken cancellationToken = default)
-        => _users.GetRolesAsync(Portal.System, cancellationToken);
-
     /// <summary>
     /// Whether an email already belongs to any user, in any portal or status (deleted included), ignoring case and
     /// surrounding spaces. For checking an email field while the admin types; Create checks again on save.

@@ -280,35 +280,6 @@ public class AdminUserCreateTests
         Assert.Equal("UTC", (await FindUserAsync(EmailFor(marker))).TimeZone);
     }
 
-    [Fact]
-    public async Task Roles_ListsTheAdminPortalRoles()
-    {
-        var marker = NewMarker();
-        await SaveAsync(new Role { Id = Guid.NewGuid(), Portal = Portal.System, Name = $"Support {marker}", Code = marker, Description = "Answers customers" });
-        var client = await _factory.CreateSystemAdminClientAsync();
-
-        var response = await client.GetAsync("/api/admin/roles");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var body = await response.ReadJsonAsync();
-        var roles = body.RootElement.GetProperty("data").EnumerateArray().ToList();
-        var owner = Assert.Single(roles, role => role.GetProperty("id").GetGuid() == Roles.SystemOwnerId);
-        Assert.True(owner.GetProperty("isSuper").GetBoolean());
-        var support = Assert.Single(roles, role => role.GetProperty("name").GetString() == $"Support {marker}");
-        Assert.Equal("Answers customers", support.GetProperty("description").GetString());
-        Assert.DoesNotContain(roles, role => role.GetProperty("id").GetGuid() == Roles.ServiceOwnerId);
-    }
-
-    [Fact]
-    public async Task Roles_NeedReadUsersPermission()
-    {
-        var anonymous = await _factory.CreateClient().GetAsync("/api/admin/roles");
-        var noPermission = await (await ClientWithRoleAsync(NewMarker(), isSuper: false)).GetAsync("/api/admin/roles");
-
-        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, noPermission.StatusCode);
-    }
-
     private static string NewMarker() => $"t05{Guid.NewGuid():N}"[..16];
 
     private static string EmailFor(string marker) => $"invite.{marker}@tests.local";

@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<ICurrentTenant>(provider => provider.GetRequiredService<IHttpContextAccessor>().GetCurrentTenant());
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IAccessTokenFactory, AccessTokenFactory>();
         services.AddScoped(typeof(BaseInjector<>));
         services.AddScoped<ControllerInjector>();

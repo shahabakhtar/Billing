@@ -44,7 +44,7 @@ export const navigation: NavGroup[] = [
     title: 'Administration',
     items: [
       { label: 'Admin users', to: '/admin/users', icon: Users, permission: Permissions.UsersRead },
-      { label: 'Roles and permissions', to: '/admin/roles', icon: Shield, permission: Permissions.UsersRead },
+      { label: 'Roles and permissions', to: '/admin/roles', icon: Shield, permission: Permissions.RolesRead },
     ],
   },
 ]

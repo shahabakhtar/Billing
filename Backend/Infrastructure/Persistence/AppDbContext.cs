@@ -105,6 +105,9 @@ public class AppDbContext : DbContext
     /// <summary>The unique index that keeps emails unique, ignoring case.</summary>
     public const string UserEmailIndex = "IX_Users_Email_Lower";
 
+    public const string RoleNameLower = "NameLower";
+    public const string RoleNameIndex = "IX_Roles_Portal_Name_Lower";
+
     public DbSet<User> Users => Set<User>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserActionToken> UserActionTokens => Set<UserActionToken>();
@@ -600,10 +603,20 @@ public class AppDbContext : DbContext
                 .IsUnique()
                 .HasDatabaseName(UserEmailIndex);
         });
-        modelBuilder.Entity<Role>()
-            .HasMany(role => role.RolePermissions)
-            .WithOne(permission => permission.Role)
-            .HasForeignKey(permission => permission.RoleId);
+        modelBuilder.Entity<Role>(role =>
+        {
+            role.HasMany(entity => entity.RolePermissions)
+                .WithOne(permission => permission.Role)
+                .HasForeignKey(permission => permission.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // Role names are unique within a portal's shared roles, ignoring case (same shadow-column approach as emails).
+            role.Property<string>(RoleNameLower)
+                .HasComputedColumnSql("lower(\"Name\")", stored: true);
+            role.HasIndex(nameof(Role.Portal), RoleNameLower)
+                .IsUnique()
+                .HasFilter("\"TenantId\" IS NULL AND \"ServiceId\" IS NULL")
+                .HasDatabaseName(RoleNameIndex);
+        });
         modelBuilder.Entity<RolePermission>()
             .HasOne(permission => permission.Permission)
             .WithMany()

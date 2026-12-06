@@ -137,14 +137,6 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
         };
     }
 
-    public async Task<IReadOnlyList<RoleOptionDto>> GetRolesAsync(Portal portal, CancellationToken cancellationToken = default)
-    {
-        return await new RoleSpecification { Portal = portal, IgnoreQueryFilters = true }
-            .BuildQuery(_context.Roles)
-            .Select(RoleOption)
-            .ToListAsync(cancellationToken);
-    }
-
     public async Task<RoleOptionDto?> FindRoleAsync(Guid roleId, Portal portal, CancellationToken cancellationToken = default)
     {
         return await new RoleSpecification { Id = roleId, Portal = portal, IgnoreQueryFilters = true }

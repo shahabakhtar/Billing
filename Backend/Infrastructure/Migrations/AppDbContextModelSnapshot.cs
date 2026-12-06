@@ -1466,6 +1466,11 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("NameLower")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(\"Name\")", true);
+
                     b.Property<int>("Portal")
                         .HasColumnType("integer");
 
@@ -1476,6 +1481,11 @@ namespace Billing.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Portal", "NameLower")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Roles_Portal_Name_Lower")
+                        .HasFilter("\"TenantId\" IS NULL AND \"ServiceId\" IS NULL");
 
                     b.ToTable("Roles");
                 });

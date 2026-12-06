@@ -13,6 +13,7 @@ public static class DependencyInjection
         services.AddScoped<AdminUserService>();
         services.AddScoped<InvitationService>();
         services.AddScoped<PasswordService>();
+        services.AddScoped<RoleService>();
         return services;
     }
 }
