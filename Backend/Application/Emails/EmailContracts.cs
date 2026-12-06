@@ -1,6 +1,23 @@
 namespace Billing.Application.Emails;
 
-/// <summary>An email ready to send. Build HtmlBody with <see cref="EmailLayout"/>.</summary>
+/// <summary>
+/// The data for one kind of email, such as <see cref="AdminInvitationEmail"/>. Each model has exactly one Razor
+/// template in Infrastructure (Emails/Templates), which holds the subject and the design. Models carry plain values;
+/// the template escapes them.
+/// </summary>
+public interface IEmailModel;
+
+/// <summary>Sends templated emails. Services describe what to say with a model; they never build HTML.</summary>
+public interface IEmailService
+{
+    /// <summary>
+    /// Renders the model's template and queues the email. Like <see cref="IEmailOutbox.Queue"/>, nothing is saved
+    /// until the caller's next SaveChanges, so the email is stored in the same transaction as the business change.
+    /// </summary>
+    Task QueueAsync<TModel>(string toEmail, string toName, TModel model) where TModel : class, IEmailModel;
+}
+
+/// <summary>An email ready to send: a rendered template.</summary>
 public sealed record EmailMessage(string ToEmail, string ToName, string Subject, string HtmlBody);
 
 /// <summary>

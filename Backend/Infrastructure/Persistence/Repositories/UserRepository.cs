@@ -4,6 +4,7 @@ using Billing.Application.Specifications;
 using Billing.Core.Domain.Entities;
 using Billing.Infrastructure.Injectors;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Billing.Infrastructure.Persistence.Repositories;
 
@@ -135,6 +136,51 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
             Permissions = permissions
         };
     }
+
+    public async Task<IReadOnlyList<RoleOptionDto>> GetRolesAsync(Portal portal, CancellationToken cancellationToken = default)
+    {
+        return await new RoleSpecification { Portal = portal, IgnoreQueryFilters = true }
+            .BuildQuery(_context.Roles)
+            .Select(RoleOption)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<RoleOptionDto?> FindRoleAsync(Guid roleId, Portal portal, CancellationToken cancellationToken = default)
+    {
+        return await new RoleSpecification { Id = roleId, Portal = portal, IgnoreQueryFilters = true }
+            .BuildQuery(_context.Roles)
+            .Select(RoleOption)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default)
+    {
+        _context.Users.Add(user);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: AppDbContext.UserEmailIndex
+        })
+        {
+            // Nothing was saved; drop the new rows (the user and anything queued with it) so a later save cannot send them.
+            foreach (var entry in _context.ChangeTracker.Entries().Where(entry => entry.State == EntityState.Added).ToList())
+                entry.State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    private static readonly System.Linq.Expressions.Expression<Func<Role, RoleOptionDto>> RoleOption = role => new RoleOptionDto
+    {
+        Id = role.Id,
+        Name = role.Name,
+        Description = role.Description,
+        IsSuper = role.IsSuper
+    };
 
     private static UserLoginHistory History(User user, LoginContext context, DateTime loginTime, bool failed) => new()
     {

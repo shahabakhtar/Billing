@@ -1521,9 +1521,6 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("ChangeEmailOTP")
-                        .HasColumnType("text");
-
                     b.Property<string>("Color")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1535,17 +1532,16 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("EmailLower")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(\"Email\")", true);
+
                     b.Property<int>("FailedLoginCount")
                         .HasColumnType("integer");
 
                     b.Property<string>("FirstName")
                         .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("ForgotPasswordOTP")
-                        .HasColumnType("text");
-
-                    b.Property<string>("InvitationCode")
                         .HasColumnType("text");
 
                     b.Property<bool>("IsSuper")
@@ -1598,9 +1594,55 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EmailLower")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Users_Email_Lower");
+
                     b.HasIndex("RoleId");
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.UserActionToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Purpose")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Purpose");
+
+                    b.ToTable("UserActionTokens", (string)null);
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.UserLoginHistory", b =>
@@ -2114,6 +2156,17 @@ namespace Billing.Infrastructure.Migrations
                     b.Navigation("Role");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.UserActionToken", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.User", "User")
+                        .WithMany("ActionTokens")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.UserLoginHistory", b =>
                 {
                     b.HasOne("Billing.Core.Domain.Entities.User", "User")
@@ -2204,6 +2257,11 @@ namespace Billing.Infrastructure.Migrations
             modelBuilder.Entity("Billing.Core.Domain.Entities.Role", b =>
                 {
                     b.Navigation("RolePermissions");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.User", b =>
+                {
+                    b.Navigation("ActionTokens");
                 });
 #pragma warning restore 612, 618
         }

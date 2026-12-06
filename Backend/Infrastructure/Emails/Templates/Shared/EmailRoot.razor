@@ -1,0 +1,15 @@
+@* Rendered by EmailTemplateRenderer: gives the template the EmailContext and its model. Not used by templates. *@
+<CascadingValue Value="Context" IsFixed="true">
+  <DynamicComponent Type="Template" Parameters="Parameters" />
+</CascadingValue>
+
+@code {
+    [Parameter, EditorRequired]
+    public EmailContext Context { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Type Template { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public IDictionary<string, object> Parameters { get; set; } = default!;
+}

@@ -22,6 +22,9 @@ public sealed class AdminUserDto
     /// <summary>Set only while <see cref="Status"/> is Locked.</summary>
     public DateTime? LockedAt { get; set; }
 
+    /// <summary>When the invitation link stops working; set only while <see cref="Status"/> is Invited.</summary>
+    public DateTime? InviteExpiresAt { get; set; }
+
     public Guid? RoleId { get; set; }
     public string? RoleName { get; set; }
     public bool IsSuper { get; set; }

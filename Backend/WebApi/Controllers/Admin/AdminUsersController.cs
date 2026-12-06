@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Billing.WebApi.Controllers.Admin;
 
-/// <summary>Admin users of the billing system. The Admin namespace limits these endpoints to the System portal.</summary>
+
 [ApiController]
 [Route("api/admin/users")]
 public class AdminUsersController : BaseController
@@ -25,8 +25,19 @@ public class AdminUsersController : BaseController
     public Task<PaginatedResponse<AdminUserDto>> List([FromBody] PaginationRequest? request)
         => _adminUsers.GetList(request);
 
+    [HttpGet("email-taken")]
+    [RequiredPermissions(Permissions.UsersCreate, Permissions.UsersRead)]
+    public Task<EmailTakenDto> EmailTaken([FromQuery] string? email)
+        => _adminUsers.EmailTaken(email);
+
     [HttpGet("{id:guid}")]
     [RequiredPermissions(Permissions.UsersRead)]
     public Task<AdminUserDto> Get(Guid id)
         => _adminUsers.Get(id);
+
+    /// <summary>Invites a new admin user and emails them a link to set a password.</summary>
+    [HttpPost]
+    [RequiredPermissions(Permissions.UsersCreate)]
+    public Task<AdminUserDto> Create([FromBody] CreateAdminUserRequest request, CancellationToken cancellationToken)
+        => _adminUsers.Create(request, cancellationToken);
 }

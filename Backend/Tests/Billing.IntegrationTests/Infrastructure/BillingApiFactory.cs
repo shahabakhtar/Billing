@@ -55,7 +55,8 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
             ["EmailConfiguration:EnableSSL"] = "false",
             ["EmailConfiguration:FromEmail"] = TestSettings.SenderEmail,
             // Tests send emails themselves (EmailOutboxProcessor) so results are deterministic.
-            ["EmailOutbox:Enabled"] = "false"
+            ["EmailOutbox:Enabled"] = "false",
+            ["AdminPortal:Url"] = TestSettings.AdminPortalUrl
         }));
     }
 

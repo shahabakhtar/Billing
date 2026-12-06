@@ -167,7 +167,7 @@ public class EmailOutboxTests : IAsyncLifetime
     private static string NewAddress() => $"user-{Guid.NewGuid():N}@tests.local";
 
     private static EmailMessage NewEmail(string toEmail, string subject = "Test email") =>
-        new(toEmail, "Test User", subject, EmailLayout.Render(subject, "Preview", "<p>Hello from the tests</p>"));
+        new(toEmail, "Test User", subject, "<!DOCTYPE html><html><body><p>Hello from the tests</p></body></html>");
 
     private async Task QueueAsync(EmailMessage email)
     {

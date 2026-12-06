@@ -1,0 +1,27 @@
+@* A call-to-action button, with the link written out underneath for clients that block buttons. Only absolute http(s) links. *@
+<table role="presentation" cellspacing="0" cellpadding="0" style="margin:24px 0">
+  <tr>
+    <td style="border-radius:6px;background:#2563eb">
+      <a href="@_url" style="display:inline-block;padding:12px 24px;color:#ffffff;font-weight:600;text-decoration:none">@Label</a>
+    </td>
+  </tr>
+</table>
+<p style="font-size:12px;color:#6b7280">If the button does not work, copy this link into your browser:<br>@_url</p>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string Href { get; set; } = string.Empty;
+
+    private string _url = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        if (!Uri.TryCreate(Href, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            throw new ArgumentException("Email button links must be absolute http(s) URLs.", nameof(Href));
+
+        _url = uri.AbsoluteUri;
+    }
+}

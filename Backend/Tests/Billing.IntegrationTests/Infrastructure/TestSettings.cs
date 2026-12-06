@@ -11,4 +11,6 @@ public static class TestSettings
     public const string AdminPassword = "Tests-Admin-1";
 
     public const string SenderEmail = "noreply@tests.local";
+
+    public const string AdminPortalUrl = "https://portal.tests.local";
 }

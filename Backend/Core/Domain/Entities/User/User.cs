@@ -35,9 +35,8 @@ public class User : IEntity
     public LockReason? LockReason { get; set; }
 
     public bool IsSuper { get; set; }
-    public string? InvitationCode { get; set; }
-    public string? ForgotPasswordOTP { get; set; }
-    public string? ChangeEmailOTP { get; set; }
+    /// <summary>Single-use codes sent to this user (invitations, password resets, email changes).</summary>
+    public List<UserActionToken> ActionTokens { get; set; } = [];
 
     [NotMapped]
     public string? Token { get; set; }

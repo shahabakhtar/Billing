@@ -1,5 +1,6 @@
 using Billing.Application.Abstractions;
 using Billing.Application.Common;
+using Billing.Application.Exceptions;
 using Billing.Core.Domain.Entities;
 using Billing.WebApi.ApiHelpers;
 using Billing.WebApi.Attributes;
@@ -88,13 +89,13 @@ public class AuthAndPermissionMiddleware
         var requiredPortal = ResolveRequiredPortal(endpoint);
         if (requiredPortal != null && portal != requiredPortal)
         {
-            await WriteError(context, "Permission denied", StatusCodes.Status403Forbidden, "403 Forbidden");
+            await WriteForbidden(context);
             return;
         }
 
         if (requiredPortal is Portal.ServicePortal or Portal.ServiceClient && !ServiceMatchesRoute(context, serviceId))
         {
-            await WriteError(context, "Permission denied", StatusCodes.Status403Forbidden, "403 Forbidden");
+            await WriteForbidden(context);
             return;
         }
 
@@ -110,7 +111,7 @@ public class AuthAndPermissionMiddleware
             : required.Permissions.Any(currentUser.HasPermission);
         if (!allowed)
         {
-            await WriteError(context, "Permission denied", StatusCodes.Status403Forbidden, "403 Forbidden");
+            await WriteForbidden(context);
             return;
         }
 
@@ -172,6 +173,15 @@ public class AuthAndPermissionMiddleware
 
         var accessToken = context.Request.Query["access_token"].ToString();
         return string.IsNullOrWhiteSpace(accessToken) ? string.Empty : accessToken;
+    }
+
+    /// <summary>The same 403 body the exception handler writes for <see cref="ForbiddenException"/>.</summary>
+    private static async Task WriteForbidden(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(new ApiResponseObject(
+            new ErrorObject(ForbiddenException.DefaultMessage, "Permission denied", "ForbiddenException", false),
+            context.Request));
     }
 
     private static async Task WriteError(HttpContext context, string message, int statusCode, string title)

@@ -60,7 +60,10 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddOptions<EmailOutboxConfig>().Bind(configuration.GetSection("EmailOutbox"));
 
-       //Add Emails to the database
+        // Templated emails: services queue a model, EmailService renders its Razor template into the outbox.
+        services.AddSingleton<EmailTemplateRenderer>();
+        services.AddScoped<IEmailService, EmailService>();
+        //Add Emails to the database
         services.AddScoped<IEmailOutbox, EmailOutbox>();
         //Service used to send emails
         services.AddScoped<IEmailSender, SmtpEmailSender>();

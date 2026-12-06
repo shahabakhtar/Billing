@@ -53,6 +53,11 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next)
                 StatusCodes.Status401Unauthorized,
                 new ErrorObject(unauthorizedEx.Message, "Unauthorized", "UnauthorizedException", false)),
 
+            ForbiddenException forbiddenEx => WriteDomainErrorAsync(
+                context,
+                StatusCodes.Status403Forbidden,
+                new ErrorObject(forbiddenEx.Message, "Permission denied", "ForbiddenException", false)),
+
             ApplyChangeFailedException applyChangeEx => WriteDomainErrorAsync(
                 context,
                 StatusCodes.Status400BadRequest,
@@ -61,7 +66,7 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next)
             UserVisibleException userVisibleEx => WriteDomainErrorAsync(
                 context,
                 StatusCodes.Status400BadRequest,
-                new ErrorObject(userVisibleEx.Message, "Request Failed", "UserVisibleException", false)),
+                new ErrorObject(userVisibleEx.Message, "Request Failed", "UserVisibleException", false, key: userVisibleEx.Key)),
 
             System.ComponentModel.DataAnnotations.ValidationException dataAnnotationEx => WriteDomainErrorAsync(
                 context,

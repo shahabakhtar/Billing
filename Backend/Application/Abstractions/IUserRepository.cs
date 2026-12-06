@@ -19,4 +19,15 @@ public interface IUserRepository : IGenericRepository<User>
     Task<bool> RecordWrongPasswordAsync(User user, LoginContext context, int maxFailedAttempts, CancellationToken cancellationToken = default);
     Task DeleteLoginTokenAsync(Guid userId, string token, CancellationToken cancellationToken = default);
     Task<LoginSession?> FindActiveSessionAsync(string token, CancellationToken cancellationToken = default);
+
+    /// <summary>The roles of a portal, by name.</summary>
+    Task<IReadOnlyList<RoleOptionDto>> GetRolesAsync(Portal portal, CancellationToken cancellationToken = default);
+
+    Task<RoleOptionDto?> FindRoleAsync(Guid roleId, Portal portal, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Saves a new user together with everything else pending in this unit of work (such as a queued email).
+    /// Returns false, saving nothing, when another user already has the email in any letter case.
+    /// </summary>
+    Task<bool> TryAddAsync(User user, CancellationToken cancellationToken = default);
 }

@@ -41,6 +41,12 @@ public static class DependencyInjection
         services.AddJwtService(configuration);
         // Validated by SystemUserSeeder only when it has to create the first admin.
         services.AddOptions<SeedAdminConfig>().Bind(configuration.GetSection("SeedAdmin"));
+        services.AddOptions<AdminPortalConfig>()
+            .Bind(configuration.GetSection("AdminPortal"))
+            .Validate(
+                portal => Uri.TryCreate(portal.Url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp),
+                "AdminPortal:Url must be the admin portal's absolute http(s) address; invitation emails link to it.")
+            .ValidateOnStart();
         services.AddAuthorization();
         services.AddApiControllers();
         services.AddHealthChecks();

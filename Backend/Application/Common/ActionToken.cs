@@ -1,0 +1,47 @@
+using System.Security.Cryptography;
+using System.Text;
+using Billing.Core.Domain.Entities;
+
+namespace Billing.Application.Common;
+
+/// <summary>
+/// Single-use codes for <see cref="UserActionToken"/>. The plain code goes only into the email link; the database keeps
+/// its SHA-256, so a leaked database cannot be used to accept an invitation or reset a password.
+/// </summary>
+public static class ActionToken
+{
+    /// <summary>How long an invitation link works.</summary>
+    public static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
+
+    /// <summary>A new random code (256 bits, URL-safe) and the hash to store for it.</summary>
+    public static (string Token, string Hash) Create()
+    {
+        var token = Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        return (token, Hash(token));
+    }
+
+    /// <summary>Lower-case hex SHA-256 of the code.</summary>
+    public static string Hash(string token)
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    /// <summary>A new open token for the user; returns the plain code to put in the email.</summary>
+    public static string Issue(User user, UserActionTokenPurpose purpose, TimeSpan lifetime, Guid? createdBy)
+    {
+        var (token, hash) = Create();
+        var now = DateTime.UtcNow;
+        user.ActionTokens.Add(new UserActionToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            Purpose = purpose,
+            TokenHash = hash,
+            ExpiresAt = now.Add(lifetime),
+            CreatedAt = now,
+            CreatedBy = createdBy
+        });
+        return token;
+    }
+
+    private static string Base64UrlEncode(byte[] bytes)
+        => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+}

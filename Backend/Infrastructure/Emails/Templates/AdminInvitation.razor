@@ -1,0 +1,13 @@
+@inherits EmailTemplate<AdminInvitationEmail>
+
+<EmailLayout Title="You're invited to the Billing admin portal"
+             Preheader="@($"{Model.InviterName} invited you to the Billing admin portal")">
+  <p>Hi @Model.FirstName,</p>
+  <p>@Model.InviterName added you to the Billing admin portal as @(Model.RoleName).</p>
+  @if (!string.IsNullOrWhiteSpace(Model.Note))
+  {
+    <p style="margin:16px 0;padding:12px 16px;border-left:3px solid #d1d5db;color:#374151;white-space:pre-line">@Model.Note.Trim()</p>
+  }
+  <EmailButton Label="Set your password" Href="@Model.AcceptLink" />
+  <p>The link works once and expires in @Model.ExpiresInDays days. If it has expired, ask @Model.InviterName to send a new invitation.</p>
+</EmailLayout>
