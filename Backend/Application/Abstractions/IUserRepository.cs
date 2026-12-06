@@ -39,6 +39,12 @@ public interface IUserRepository : IGenericRepository<User>
     /// <summary>Locks an Active user and ends their sessions; false when the user was no longer Active.</summary>
     Task<bool> LockByAdminAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Marks an Active or Locked user Deleted, ends their sessions and cancels their open codes; false when the user
+    /// was in neither status.
+    /// </summary>
+    Task<bool> SoftDeleteAsync(Guid userId, Guid deletedBy, CancellationToken cancellationToken = default);
+
     /// <summary>Unlocks a Locked user and clears the failed sign-in count; false when the user was not Locked.</summary>
     Task<bool> UnlockAsync(Guid userId, CancellationToken cancellationToken = default);
 

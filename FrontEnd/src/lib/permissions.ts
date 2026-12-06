@@ -12,6 +12,7 @@ export const Permissions = {
   UsersRead: 'read_users',
   UsersCreate: 'create_users',
   UsersUpdate: 'update_users',
+  UsersDelete: 'delete_users',
 } as const
 
 export type PermissionName = (typeof Permissions)[keyof typeof Permissions]

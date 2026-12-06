@@ -35,6 +35,10 @@ public class User : IEntity
     public LockReason? LockReason { get; set; }
 
     public bool IsSuper { get; set; }
+
+    /// <summary>Set with <see cref="AuthStatus.Deleted"/>; the status is what every check uses.</summary>
+    public DateTime? DeletedAt { get; set; }
+    public Guid? DeletedBy { get; set; }
     /// <summary>Single-use codes sent to this user (invitations, password resets, email changes).</summary>
     public List<UserActionToken> ActionTokens { get; set; } = [];
 

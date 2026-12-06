@@ -36,6 +36,7 @@ public static class Permissions
     public const string UsersRead = "read_users";
     public const string UsersCreate = "create_users";
     public const string UsersUpdate = "update_users";
+    public const string UsersDelete = "delete_users";
 
     public static Permission[] PermissionSet() =>
     [
@@ -50,7 +51,8 @@ public static class Permissions
         Item(EntitlementsRead, "Entitlements", "Read", "Read Entitlements"),
         Item(UsersRead, "Users", "Read", "Read Users"),
         Item(UsersCreate, "Users", "Create", "Create Users", UsersRead),
-        Item(UsersUpdate, "Users", "Update", "Update Users", UsersRead)
+        Item(UsersUpdate, "Users", "Update", "Update Users", UsersRead),
+        Item(UsersDelete, "Users", "Delete", "Delete Users", UsersRead)
     ];
 
     private static Permission Item(string name, string groupName, string shortName, string displayName, string? parent = null) => new()

@@ -46,6 +46,14 @@ public class AdminUsersController : BaseController
     public Task<AdminUserDto> Update(Guid id, [FromBody] UpdateAdminUserRequest request, CancellationToken cancellationToken)
         => _adminUsers.Update(id, request, cancellationToken);
 
+    [HttpDelete("{id:guid}")]
+    [RequiredPermissions(Permissions.UsersDelete)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        await _adminUsers.Delete(id, cancellationToken);
+        return Ok();
+    }
+
     [HttpPost("{id:guid}/lock")]
     [RequiredPermissions(Permissions.UsersUpdate)]
     public Task<AdminUserDto> Lock(Guid id, CancellationToken cancellationToken)

@@ -222,6 +222,35 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
         return true;
     }
 
+    public async Task<bool> SoftDeleteAsync(Guid userId, Guid deletedBy, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var deleted = await _context.Users
+            .IgnoreQueryFilters()
+            .Where(user => user.Id == userId && (user.AuthStatus == AuthStatus.Active || user.AuthStatus == AuthStatus.Locked))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(user => user.AuthStatus, AuthStatus.Deleted)
+                .SetProperty(user => user.DeletedAt, now)
+                .SetProperty(user => user.DeletedBy, deletedBy)
+                .SetProperty(user => user.LockReason, (LockReason?)null)
+                .SetProperty(user => user.LockedAt, (DateTime?)null),
+                cancellationToken);
+        if (deleted != 1)
+            return false;
+
+        await _context.UserLoginTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.UserId == userId)
+            .ExecuteDeleteAsync(cancellationToken);
+        await _context.UserActionTokens
+            .IgnoreQueryFilters()
+            .Where(token => token.UserId == userId && token.UsedAt == null && token.RevokedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, now), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<bool> UnlockAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         var unlocked = await _context.Users

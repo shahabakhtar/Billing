@@ -209,6 +209,23 @@ public sealed class AdminUserService
         return await Get(id);
     }
 
+    /// <summary>Soft-deletes an admin who has joined, locked or not. The email stays taken; Owners can't be deleted.</summary>
+    public async Task Delete(Guid id, CancellationToken cancellationToken = default)
+    {
+        var deleterId = _currentUser.UserId ?? throw new UnauthorizedException();
+        if (id == deleterId)
+            throw new UserVisibleException("You can't delete yourself.");
+
+        var admin = await LockState(id);
+        if (admin.IsSuper)
+            throw new UserVisibleException($"{admin.Name} is a super admin and can't be deleted.");
+        if (admin.Status == AuthStatus.Invited)
+            throw new UserVisibleException($"{admin.Name} hasn't joined yet. Cancel the invitation instead.");
+
+        if (!await _users.SoftDeleteAsync(id, deleterId, cancellationToken))
+            throw new UserVisibleException($"{admin.Name} changed while you were deleting them. Refresh and try again.");
+    }
+
     private async Task<(string Name, AuthStatus Status, bool IsSuper)> LockState(Guid id)
     {
         var specification = AdminUsers();
