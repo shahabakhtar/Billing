@@ -12,7 +12,6 @@ public class BillingPlanPrice : IEntity
 
     public Currency Currency { get; set; }
     public decimal Amount { get; set; }
-    public decimal? ExtraSeatAmount { get; set; }
 
     public bool IsActive { get; set; } = true;
     public bool IsFeatured { get; set; }

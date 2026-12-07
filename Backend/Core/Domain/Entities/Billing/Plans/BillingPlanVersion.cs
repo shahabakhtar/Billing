@@ -2,12 +2,6 @@ using Billing.Core.Domain.Common;
 
 namespace Billing.Core.Domain.Entities.Billing;
 
-public enum SeatBillingModel
-{
-    PerSeat = 0,
-    SeatBundle = 1
-}
-
 public enum BillingPlanVersionStatus
 {
     Draft = 0,
@@ -25,10 +19,6 @@ public class BillingPlanVersion : IEntity
     public BillingPlanVersionStatus Status { get; set; }
     public bool IsCurrent { get; set; }
 
-    public SeatBillingModel SeatBillingModel { get; set; }
-    public int IncludedSeats { get; set; }
-    public int MinimumSeats { get; set; }
-    public int? AdditionalSeats { get; set; }
     public int TrialDays { get; set; }
 
     public DateTime CreatedAt { get; set; }
