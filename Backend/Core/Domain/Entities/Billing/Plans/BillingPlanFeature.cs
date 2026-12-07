@@ -2,6 +2,13 @@ using Billing.Core.Domain.Common;
 
 namespace Billing.Core.Domain.Entities.Billing;
 
+/// <summary>Only changes the labels on screen (Minimum users vs Included users); both are billed from Quantity.</summary>
+public enum SeatBillingModel
+{
+    PerSeat = 0,
+    SeatBundle = 1
+}
+
 public class BillingPlanFeature : IEntity
 {
     public Guid Id { get; set; }
@@ -13,5 +20,8 @@ public class BillingPlanFeature : IEntity
 
     public bool IsEnabled { get; set; }
     public int? Quantity { get; set; }
-    public bool IsAdjustable { get; set; }
+    public int MaxAdditionalQuantity { get; set; }
+    public int AdditionalQuantityStep { get; set; } = 1;
+    /// <summary>Set only on the users feature.</summary>
+    public SeatBillingModel? SeatBillingModel { get; set; }
 }

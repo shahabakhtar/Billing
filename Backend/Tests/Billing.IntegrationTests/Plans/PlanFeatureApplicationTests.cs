@@ -41,13 +41,63 @@ public class PlanFeatureApplicationTests
             SaveFeatureAsync(planApplicationId, Applications.SuitesId, suitesFeatureId));
     }
 
+    [Fact]
+    public async Task EveryApplication_HasItsUsersFeatureSeeded()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var applicationsWithUsers = await context.ApplicationFeatures
+            .Where(feature => feature.Code == ApplicationFeatures.UsersCode && feature.Kind == FeatureKind.Quota && feature.IsMandatory)
+            .Select(feature => feature.ApplicationId)
+            .ToListAsync();
+
+        Assert.Equal(
+            new[] { Applications.SuitesId, Applications.TimeLinksId, Applications.MattermostId }.Order(),
+            applicationsWithUsers.Order());
+    }
+
+    [Fact]
+    public async Task UsersFeature_WithMinimumAndExtrasInSteps_IsSaved()
+    {
+        var planApplicationId = await SeedPlanApplicationAsync(Applications.SuitesId);
+
+        await SaveFeatureAsync(planApplicationId, Applications.SuitesId, ApplicationFeatures.SuitesUsersId, feature =>
+        {
+            feature.Quantity = 10;
+            feature.MaxAdditionalQuantity = 10;
+            feature.AdditionalQuantityStep = 2;
+            feature.SeatBillingModel = SeatBillingModel.PerSeat;
+        });
+    }
+
+    [Theory]
+    [InlineData(10, 0)]
+    [InlineData(10, 3)]
+    [InlineData(-2, 1)]
+    public async Task ExtrasThatAreNegativeOrNotAMultipleOfTheStep_AreRefusedByTheDatabase(int maxAdditional, int step)
+    {
+        var planApplicationId = await SeedPlanApplicationAsync(Applications.SuitesId);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            SaveFeatureAsync(planApplicationId, Applications.SuitesId, ApplicationFeatures.SuitesUsersId, feature =>
+            {
+                feature.MaxAdditionalQuantity = maxAdditional;
+                feature.AdditionalQuantityStep = step;
+            }));
+    }
+
     private async Task<(Guid PlanApplicationId, Guid SuitesFeatureId)> SeedTimeLinksPlanApplicationAndSuitesFeatureAsync()
     {
         var suitesFeatureId = await SeedFeatureAsync(Applications.SuitesId);
+        return (await SeedPlanApplicationAsync(Applications.TimeLinksId), suitesFeatureId);
+    }
 
+    private async Task<Guid> SeedPlanApplicationAsync(Guid applicationId)
+    {
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var planApplication = new BillingPlanApplication { Id = Guid.NewGuid(), ApplicationId = Applications.TimeLinksId };
+        var planApplication = new BillingPlanApplication { Id = Guid.NewGuid(), ApplicationId = applicationId };
         context.BillingPlans.Add(new BillingPlan
         {
             Id = Guid.NewGuid(),
@@ -66,7 +116,7 @@ public class PlanFeatureApplicationTests
             ]
         });
         await context.SaveChangesAsync();
-        return (planApplication.Id, suitesFeatureId);
+        return planApplication.Id;
     }
 
     private async Task<Guid> SeedFeatureAsync(Guid applicationId)
@@ -86,11 +136,12 @@ public class PlanFeatureApplicationTests
         return feature.Id;
     }
 
-    private async Task SaveFeatureAsync(Guid planApplicationId, Guid applicationId, Guid applicationFeatureId)
+    private async Task SaveFeatureAsync(
+        Guid planApplicationId, Guid applicationId, Guid applicationFeatureId, Action<BillingPlanFeature>? configure = null)
     {
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        context.BillingPlanFeatures.Add(new BillingPlanFeature
+        var feature = new BillingPlanFeature
         {
             Id = Guid.NewGuid(),
             BillingPlanApplicationId = planApplicationId,
@@ -98,7 +149,9 @@ public class PlanFeatureApplicationTests
             ApplicationFeatureId = applicationFeatureId,
             IsEnabled = true,
             Quantity = 10
-        });
+        };
+        configure?.Invoke(feature);
+        context.BillingPlanFeatures.Add(feature);
         await context.SaveChangesAsync();
     }
 }

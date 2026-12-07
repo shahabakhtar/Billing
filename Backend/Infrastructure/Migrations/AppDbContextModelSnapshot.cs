@@ -74,6 +74,9 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsMandatory")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
 
@@ -442,6 +445,9 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("AdditionalQuantityStep")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("ApplicationFeatureId")
                         .HasColumnType("uuid");
 
@@ -451,13 +457,16 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid>("BillingPlanApplicationId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("IsAdjustable")
-                        .HasColumnType("boolean");
-
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("MaxAdditionalQuantity")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SeatBillingModel")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
@@ -469,7 +478,14 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("BillingPlanApplicationId", "ApplicationId");
 
-                    b.ToTable("BillingPlanFeatures");
+                    b.ToTable("BillingPlanFeatures", t =>
+                        {
+                            t.HasCheckConstraint("CK_BillingPlanFeatures_AdditionalQuantityStep", "\"AdditionalQuantityStep\" >= 1");
+
+                            t.HasCheckConstraint("CK_BillingPlanFeatures_MaxAdditionalQuantity", "\"MaxAdditionalQuantity\" >= 0 AND \"MaxAdditionalQuantity\" % \"AdditionalQuantityStep\" = 0");
+
+                            t.HasCheckConstraint("CK_BillingPlanFeatures_Quantity", "\"Quantity\" IS NULL OR \"Quantity\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanPresentation", b =>
@@ -614,10 +630,6 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<DateTime?>("DeactivatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<decimal?>("ExtraSeatAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -694,23 +706,14 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<int?>("AdditionalSeats")
-                        .HasColumnType("integer");
-
                     b.Property<Guid>("BillingPlanId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("IncludedSeats")
-                        .HasColumnType("integer");
-
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("boolean");
-
-                    b.Property<int>("MinimumSeats")
-                        .HasColumnType("integer");
 
                     b.Property<DateTime?>("PublishedAt")
                         .HasColumnType("timestamp with time zone");
@@ -722,9 +725,6 @@ namespace Billing.Infrastructure.Migrations
                         .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("bytea");
-
-                    b.Property<int>("SeatBillingModel")
-                        .HasColumnType("integer");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");

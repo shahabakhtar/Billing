@@ -286,6 +286,15 @@ public class AppDbContext : DbContext
             .HasIndex(feature => new { feature.BillingPlanApplicationId, feature.ApplicationFeatureId })
             .IsUnique();
         modelBuilder.Entity<BillingPlanFeature>()
+            .ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_BillingPlanFeatures_Quantity", "\"Quantity\" IS NULL OR \"Quantity\" >= 0");
+                table.HasCheckConstraint("CK_BillingPlanFeatures_AdditionalQuantityStep", "\"AdditionalQuantityStep\" >= 1");
+                table.HasCheckConstraint(
+                    "CK_BillingPlanFeatures_MaxAdditionalQuantity",
+                    "\"MaxAdditionalQuantity\" >= 0 AND \"MaxAdditionalQuantity\" % \"AdditionalQuantityStep\" = 0");
+            });
+        modelBuilder.Entity<BillingPlanFeature>()
             .HasOne(feature => feature.ApplicationFeature)
             .WithMany()
             .HasForeignKey(feature => new { feature.ApplicationFeatureId, feature.ApplicationId })
@@ -297,9 +306,6 @@ public class AppDbContext : DbContext
             .HasFilter("\"IsActive\" = TRUE");
         modelBuilder.Entity<BillingPlanPrice>()
             .Property(price => price.Amount)
-            .HasPrecision(18, 2);
-        modelBuilder.Entity<BillingPlanPrice>()
-            .Property(price => price.ExtraSeatAmount)
             .HasPrecision(18, 2);
         modelBuilder.Entity<BillingPlanPrice>()
             .HasOne(price => price.Region)
