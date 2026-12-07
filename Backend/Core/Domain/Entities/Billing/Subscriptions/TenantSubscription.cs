@@ -51,5 +51,5 @@ public class TenantSubscription : IEntity, ITenant
     public List<TenantFeatureAdjustment> FeatureAdjustments { get; set; } = [];
     public List<BillingInvoice> Invoices { get; set; } = [];
 
-    public byte[] RowVersion { get; set; } = [];
+    public uint Version { get; set; }
 }

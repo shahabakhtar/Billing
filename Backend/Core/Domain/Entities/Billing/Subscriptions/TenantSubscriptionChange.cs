@@ -43,5 +43,5 @@ public class TenantSubscriptionChange : IEntity, ITenant
     public Guid? BillingInvoiceId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint Version { get; set; }
 }
