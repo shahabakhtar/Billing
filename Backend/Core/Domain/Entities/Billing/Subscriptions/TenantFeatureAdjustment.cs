@@ -16,8 +16,8 @@ public class TenantFeatureAdjustment : IEntity, ITenant
     public Guid TenantSubscriptionId { get; set; }
     public TenantSubscription Subscription { get; set; } = null!;
 
-    public Guid BillingFeatureId { get; set; }
-    public BillingFeature Feature { get; set; } = null!;
+    public Guid ApplicationFeatureId { get; set; }
+    public ApplicationFeature ApplicationFeature { get; set; } = null!;
 
     public int Quantity { get; set; }
     public decimal UnitPriceSnapshot { get; set; }
