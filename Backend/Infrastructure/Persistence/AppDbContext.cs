@@ -54,7 +54,6 @@ public class AppDbContext : DbContext
 
     #region Plans
 
-    public DbSet<BillingFeature> BillingFeatures => Set<BillingFeature>();
     public DbSet<BillingPlan> BillingPlans => Set<BillingPlan>();
     public DbSet<BillingPlanVersion> BillingPlanVersions => Set<BillingPlanVersion>();
     public DbSet<BillingPlanFeature> BillingPlanFeatures => Set<BillingPlanFeature>();
@@ -230,9 +229,6 @@ public class AppDbContext : DbContext
 
         #region Plans
 
-        modelBuilder.Entity<BillingFeature>()
-            .HasIndex(feature => feature.Code)
-            .IsUnique();
         modelBuilder.Entity<BillingPlan>()
             .HasIndex(plan => plan.Code)
             .IsUnique();
@@ -311,7 +307,7 @@ public class AppDbContext : DbContext
             .HasForeignKey(gateway => gateway.BillingGatewayId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingPlanPriceFeatureExtra>()
-            .HasIndex(extra => new { extra.BillingPlanPriceId, extra.BillingFeatureId })
+            .HasIndex(extra => new { extra.BillingPlanPriceId, extra.BillingPlanFeatureId })
             .IsUnique();
         modelBuilder.Entity<BillingPlanPriceFeatureExtra>()
             .Property(extra => extra.ExtraUnitAmount)
@@ -322,9 +318,9 @@ public class AppDbContext : DbContext
             .HasForeignKey(extra => extra.BillingPlanPriceId)
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<BillingPlanPriceFeatureExtra>()
-            .HasOne<BillingFeature>()
+            .HasOne(extra => extra.PlanFeature)
             .WithMany()
-            .HasForeignKey(extra => extra.BillingFeatureId)
+            .HasForeignKey(extra => extra.BillingPlanFeatureId)
             .OnDelete(DeleteBehavior.Restrict);
 
         #endregion
@@ -405,7 +401,7 @@ public class AppDbContext : DbContext
             .HasForeignKey(subscription => subscription.ReplacedSubscriptionId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TenantFeatureAdjustment>()
-            .HasIndex(adjustment => new { adjustment.TenantSubscriptionId, adjustment.BillingFeatureId, adjustment.Status });
+            .HasIndex(adjustment => new { adjustment.TenantSubscriptionId, adjustment.ApplicationFeatureId, adjustment.Status });
         modelBuilder.Entity<TenantFeatureAdjustment>()
             .Property(adjustment => adjustment.RowVersion)
             .IsConcurrencyToken();
@@ -424,9 +420,9 @@ public class AppDbContext : DbContext
             .HasForeignKey(adjustment => adjustment.TenantSubscriptionId)
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<TenantFeatureAdjustment>()
-            .HasOne(adjustment => adjustment.Feature)
+            .HasOne(adjustment => adjustment.ApplicationFeature)
             .WithMany()
-            .HasForeignKey(adjustment => adjustment.BillingFeatureId)
+            .HasForeignKey(adjustment => adjustment.ApplicationFeatureId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TenantFeatureAdjustment>()
             .HasOne(adjustment => adjustment.BillingPlanPrice)
@@ -484,12 +480,12 @@ public class AppDbContext : DbContext
             .HasForeignKey(change => change.BillingInvoiceId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TenantFeatureOverride>()
-            .HasIndex(overrideRow => new { overrideRow.TenantId, overrideRow.BillingFeatureId })
+            .HasIndex(overrideRow => new { overrideRow.TenantId, overrideRow.ApplicationFeatureId })
             .IsUnique();
         modelBuilder.Entity<TenantFeatureOverride>()
-            .HasOne(overrideRow => overrideRow.BillingFeature)
+            .HasOne(overrideRow => overrideRow.ApplicationFeature)
             .WithMany()
-            .HasForeignKey(overrideRow => overrideRow.BillingFeatureId)
+            .HasForeignKey(overrideRow => overrideRow.ApplicationFeatureId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<UsageCounter>()
             .HasIndex(counter => new { counter.TenantId, counter.FeatureCode, counter.PeriodStart })

@@ -17,7 +17,14 @@ The old `tasks/00`–`15` files describe Suite360 and are kept for reference onl
   - **System users** (`Portal.System`, no organization) are the admins of this billing application. They log in, build plans and create other admin users.
   - **Organization users** belong to one organization and are shared across applications.
 - `UserApplicationAccount (UserId, ApplicationId, ExternalUserId, IsActive, CreatedAt)` records each application's user id. Unique `(ApplicationId, ExternalUserId)` and `(UserId, ApplicationId)`. No column per application.
-- A person who uses several applications counts as **one seat**.
+- ~~A person who uses several applications counts as one seat.~~ Superseded 2026-12-07: **users are separate per application for now.** Each application in a plan has its own `users` feature and limit; a person who uses Suites and TimeLinks takes a seat in each. Shared users (one pool for the plan) may be added later as a per-plan choice; the structure allows it (a shared feature under a Platform application).
+- **Plans are bundles** (decided 2026-12-07): a plan contains one, two or three applications. There is no à la carte.
+- **Every move between plans is a plan change**, with no upgrade/downgrade distinction. It applies **immediately, with no refund**: the customer pays the new plan's full price first; a new period starts on the payment date; unused days of the old plan are lost.
+- Data of an application dropped by a plan change is kept and hidden, and returns if a later plan includes that application. The subscription stays active, but the organization's users **cannot sign in to an application that is not in their subscription**.
+- Not paying: data is kept; users see only the billing page once access is suspended (no active subscription).
+- Closing an organization on request: data is kept until a retention period (or kept indefinitely; to be decided). Separate feature, not designed yet.
+- Possible later: a separate credit (e.g. a credit note) for the unused days of the old plan. It is never prorated into the new plan's price.
+- Switching between plans with different applications is a plan change: the new subscription's snapshot lists the new applications; access to an application the organization leaves is closed but its data is kept. The fit check covers only the applications in the new plan.
 - An admin user's email is unique **including soft-deleted users** (decided 2026-12-05). A deleted admin's email cannot be used to create another admin, which avoids two records for the same person. Bringing such a person back needs a "restore deleted admin" task (not planned yet).
 
 ### Organizations
@@ -170,7 +177,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 ### Parked
 
-- Scope of extra purchases (one seat price for the whole organization vs per plan-application feature), and the application that owns the shared `users` feature.
+- Shared users across applications (decided 2026-12-07: separate per application for now).
 - Partial payments.
 - Plan-change notifications by email.
 - All notifications (invoice issued, reminders, overdue, restricted/suspended, plan changes) are built **after billing is complete** (decided 2026-12-07).
@@ -269,7 +276,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | # | Task |
 |---|---|
 | T10 ✅ 2026-12-07 | Interval moves to `BillingPlan`, `Quarterly` removed, active-price uniqueness becomes (version, region). Done: `BillingInterval` is `Monthly = 0`, `Yearly = 1`; migration `MovePlanIntervalToPlan`. |
-| T11 | Remove `BillingFeature`; adjustments, overrides and extras point at `ApplicationFeature` or `BillingPlanFeature` |
+| T11 ✅ 2026-12-07 | Remove `BillingFeature`; adjustments, overrides and extras point at `ApplicationFeature` or `BillingPlanFeature`. Done: extra prices → `BillingPlanFeatureId`; purchased extras (`TenantFeatureAdjustment`) and free overrides (`TenantFeatureOverride`) → `ApplicationFeatureId`; `FeatureKind` (Boolean, Quota) replaces `BillingFeatureKind`, `Metered` removed (no usage-based pricing); migration `RemoveBillingFeature`. |
 | T12 | `BillingPlanApplication` and `BillingPlanLine`; features and lines move under the plan application |
 | T13 | Seats become the `users` feature (`Quantity`, `MaxAdditionalQuantity`, `SeatBillingModel`); version seat columns removed |
 | T14 | `xmin` concurrency replaces `RowVersion` |
