@@ -278,7 +278,7 @@ public class AppDbContext : DbContext
             .Property(feature => feature.ExtraUnitAmount)
             .HasPrecision(18, 2);
         modelBuilder.Entity<BillingPlanPrice>()
-            .HasIndex(price => new { price.BillingPlanVersionId, price.BillingRegionId, price.Interval })
+            .HasIndex(price => new { price.BillingPlanVersionId, price.BillingRegionId })
             .IsUnique()
             .HasFilter("\"IsActive\" = TRUE");
         modelBuilder.Entity<BillingPlanPrice>()

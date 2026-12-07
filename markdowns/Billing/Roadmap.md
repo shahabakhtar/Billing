@@ -268,7 +268,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 
 | # | Task |
 |---|---|
-| T10 | Interval moves to `BillingPlan`, `Quarterly` removed, active-price uniqueness becomes (version, region) |
+| T10 ✅ 2026-12-07 | Interval moves to `BillingPlan`, `Quarterly` removed, active-price uniqueness becomes (version, region). Done: `BillingInterval` is `Monthly = 0`, `Yearly = 1`; migration `MovePlanIntervalToPlan`. |
 | T11 | Remove `BillingFeature`; adjustments, overrides and extras point at `ApplicationFeature` or `BillingPlanFeature` |
 | T12 | `BillingPlanApplication` and `BillingPlanLine`; features and lines move under the plan application |
 | T13 | Seats become the `users` feature (`Quantity`, `MaxAdditionalQuantity`, `SeatBillingModel`); version seat columns removed |
