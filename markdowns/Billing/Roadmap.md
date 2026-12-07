@@ -86,6 +86,74 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **Cash gateway** = offline payment (bank transfer or cash in hand). The admin records it manually: amount, date, method, reference or receipt number, notes, attachment, and who recorded it.
 - `PartiallyPaid` exists. For now the admin must record the **full** amount; partial payments come later.
 
+### Mid-period purchases (decided 2026-12-07)
+
+- Extra seats and priced extra features bought during a period are **paid before they are granted**.
+- Each purchase gets its own invoice. The extra applies only once that invoice is Paid.
+- Prorated by the days left in the period **on the day the invoice is issued**. Paying late does not recalculate it: the extra still ends with the subscription period, and the days lost are the customer's.
+- An extras invoice still unpaid when the period ends expires, and nothing is granted.
+- The next renewal invoice charges the extras at full price.
+- Units are bought in steps of 1, up to `MaxAdditionalQuantity` (e.g. minimum 10 seats, up to 10 extra).
+- Removing extras takes effect at the next renewal, with no refund for the current period.
+- While a renewal invoice is still unpaid, extras are not sold separately: they are added to that invoice, which is cancelled and reissued as one full invoice (the old number stays, marked Cancelled).
+
+### Plan changes and usage (decided 2026-12-07)
+
+- An organization cannot move to a plan whose limits (`Quantity` + `MaxAdditionalQuantity`) are below what it uses now: users in use, and the quantity in use of each feature.
+- The plan picker shows which limits don't fit (for example "You have 18 users; this plan allows at most 15").
+- Adding or removing units during a period is allowed while it fits the subscription's current plan; changes apply at the next renewal.
+- **At renewal every quantity feature is checked**, not only users: e.g. the number of projects in use must fit the current plan's projects limit (`Quantity` + `MaxAdditionalQuantity`).
+- Users in use = **active** users only; deleted or deactivated users never count, at renewal or in the entitlement check.
+- **At renewal** the renewal invoice is calculated from usage at that moment against the current plan. Example: plan now 15 users + up to 10 extra, customer has 20 → charge the plan (15) plus 5 extra seats.
+- If usage is above the current plan's limit at renewal (plan now 10 + 5 extra, customer has 20), the subscription cannot renew on that plan. The customer is told to upgrade (shown in the portal; email once notifications exist).
+- In that case no renewal invoice is issued. The customer is told the plan no longer fits their usage and must change plan; the subscription goes through the non-payment stages until they do.
+- Any increase of a countable feature during the period (a user activated or reactivated, a project or board created or restored) is checked first. If it goes past the current limit, the customer can buy extras within `MaxAdditionalQuantity` for this period (paid before granted); beyond that, they must change plan (flow to be decided).
+- **Plan edit warning (decided 2026-12-07):** before saving, the draft is checked against current subscriptions on the plan (`POST /api/admin/plans/{id}/impact`, nothing saved). The confirmation shows how many subscriptions get the change at renewal, which ones won't fit the new limits (with counts), price changes, and **on/off features being switched off** that those organizations have today. The admin confirms or cancels. Needs usage counts (T35).
+
+### Region (decided 2026-12-07)
+
+- Every organization is given a country when it is created. Its region comes from that country; if the country has no region, the default region is used.
+- The IP country is used only when there is no organization country yet (the public pricing page before signing up).
+- The region is stored on the subscription; later charges follow the organization's country.
+- An organization may change its country after subscribing; the new region applies from the next renewal. (Known loophole, accepted for now.)
+
+### Non-payment (decided 2026-12-07; day counts are settings)
+
+| When | Subscription | Access |
+|---|---|---|
+| 7 days before renewal | Renewal invoice issued | Full |
+| Renewal date, unpaid | Invoice Overdue, subscription PastDue | Full, with an overdue banner |
+| +7 days | Restricted | Read-only: no new users or records |
+| +30 days | Suspended | Billing page only |
+| +90 days | Canceled, invoice Expired | None; data kept for a retention period |
+
+- Paying at any stage makes the invoice Paid, the subscription Active and access full, immediately; the period does not move.
+- The day counts are settings (global for now).
+- **Access state lives on the subscription**, not the invoice. The entitlement endpoint returns it (Full, Restricted, Suspended, Canceled) and every product enforces it.
+- An admin can set the access state by hand (with a reason recorded), and can cancel an invoice and issue a new one. The old invoice keeps its number and becomes Cancelled.
+- A daily job moves subscriptions and invoices through the stages.
+- No new renewal invoice is issued while a subscription has an unpaid one, so an absent customer never owes months they did not use.
+- **Grace belongs to the billing period, not the invoice.** A period's due date is fixed when its first invoice is issued. A replacement invoice keeps that due date, and the stages are counted from it, so reissuing an invoice never restarts the grace period.
+- An admin can give more time only through an explicit **Extend due date** action, with a reason, recorded in the history and counted per customer.
+- Paying late: the invoice becomes Paid and the subscription Active. The new period starts on **payment date − grace days used (at most 7)** and ends by the normal same-date rule.
+- After cancellation, coming back starts a **new subscription** from that day on the current plan; the expired invoice stays as a record and is not collected.
+
+### Invoice status and the subscription
+
+| Invoice | Meaning | Effect on subscription |
+|---|---|---|
+| Open | Issued, not yet due | None (first invoice: subscription Pending) |
+| Overdue | Past due date, unpaid | PastDue → Restricted → Suspended → Canceled, counted from the period's due date |
+| Paid | Full amount recorded | Active, full access; extras granted |
+| Expired | Unpaid at the final stage, or extras invoice unpaid at period end | Renewal: subscription Canceled. Extras: nothing granted |
+| Cancelled | Replaced by a new invoice | None; the replacement keeps the due date |
+| Voided | Issued by mistake; nothing owed, nothing replaces it | None |
+| PartiallyPaid | Not used yet | None |
+
+### Invoice numbering
+
+- Each invoice gets a number when it is issued, from a database-backed counter, safe when two invoices are issued at once. Numbers have no gaps; voided and cancelled invoices keep theirs. Format (decided 2026-12-07): one counter for all invoices, `INV-{year}-{000123}`, restarting at 1 each year (`INV-2027-000001`).
+
 ### Statuses and invoice lines
 
 - **Subscription status:** Pending, Trialing, Active, PastDue, Canceled, Superseded. Only Trialing, Active and PastDue can be current.
@@ -105,6 +173,46 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - Scope of extra purchases (one seat price for the whole organization vs per plan-application feature), and the application that owns the shared `users` feature.
 - Partial payments.
 - Plan-change notifications by email.
+- All notifications (invoice issued, reminders, overdue, restricted/suspended, plan changes) are built **after billing is complete** (decided 2026-12-07).
+- Customer-chosen "cancel at end of period".
+- Products keep a short-lived cache of entitlements (decided 2026-12-07).
+
+### Feature usage (built at the end; discuss the design with the owner first, based on the state of billing at that time)
+
+Decided 2026-12-07:
+- Limits are per application: Suites projects and TimeLinks projects are separate `BillingPlanFeature` rows with their own quantities.
+- **Over the limit:** only new creation is blocked; existing data is never deleted or hidden. Nothing is charged mid-period automatically. Instead, creating an item over the limit shows a prompt to buy extras; the extras invoice includes the items already over the limit.
+- **When billing is down:** products check against their last cached limits and keep their own usage counts in a structure like billing's; they sync to billing when it is back. Overage found on sync is handled like any other overage.
+
+Ask the owner before building:
+- Two requests adding the last free slot at the same moment (check-and-reserve or not).
+- What counts as "in use" per feature (archived, in trash, invited-not-accepted).
+- Limits during a trial.
+- Which product reports a feature shared by several products.
+- Usage history (daily snapshots) — wanted later, not now.
+
+Proposed design:
+
+- Billing keeps a **current count per organization per countable feature** (one row each, a running total, not an event log).
+- Products report the new count when they create, archive or delete a countable item; billing asks for a full recount once a day to correct drift.
+- Users are counted by billing itself (active users only).
+- Before adding an item, a product asks billing whether it fits; the answer is yes, or no with the reason and the options (buy extras up to N, or change plan).
+- Each renewal invoice stores the counts it was calculated from.
+- Not usage-based pricing: nothing is charged per action.
+
+### Safeguards (decided 2026-12-07)
+
+- Each cash payment has a **unique receipt/reference number**; a duplicate is refused.
+- Separate admin permissions for recording payments, changing a subscription's access state, cancelling or voiding invoices, and extending due dates.
+- **One trial per organization and per owner email.**
+
+### Disabling a feature (decided 2026-12-07)
+
+- An admin can disable and re-enable an `ApplicationFeature` for every organization at once: `IsDisabled`, `DisabledReason` (enum), `DisabledMessage`, optional `DisabledUntil`, and who/when.
+- `DisabledReason`: `Maintenance` (planned work), `Incident` (broken or outage), `Security` (vulnerability being fixed), `Deprecated` (being retired), `Other` (message required).
+- Product entitlement cache: about 5 minutes; final value decided in T38.
+- It does **not** change plans, subscription copies or invoices. The entitlement endpoint returns the feature as entitled but unavailable, with the message, and products hide or disable it.
+- No automatic credit; an admin may add a manual credit for a long outage.
 
 ## 2. Task rules
 
@@ -185,7 +293,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|
 | T23 | Regions and billing countries |
 | T24 | Gateways and region gateways |
-| T25 | Application features (read and seed per application) |
+| T25 | Application features (read and seed per application); disable/enable a feature with a reason |
 | T26 | Plan create and edit: basics, interval, version 1 |
 | T27 | Plan applications, features and lines |
 | T28 | Plan prices per region, gateways and feature extras |
@@ -205,8 +313,8 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|
 | T33 | Create a subscription with its snapshot |
 | T34 | Renewal rebuilds the snapshot |
-| T35 | Entitlement service (limits from the snapshot plus active extras) |
-| T36 | Seat enforcement when creating an organization user |
+| T35 | Entitlement service (limits from the snapshot plus active extras); feature usage counts per organization |
+| T36 | Limit check before any increase: creating or reactivating a user, and products asking before adding a countable item; offers extras within the limit |
 | T37 | Service-to-service authentication for applications |
 | T38 | Entitlement endpoint for applications (each product enforces module features against it) |
 
@@ -217,9 +325,21 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T39 | Invoice numbering |
 | T40 | First invoice on subscription create (cash path) |
 | T41 | Record cash payment (full amount only); Paid activates the subscription |
-| T42 | Daily lifecycle job: Overdue, Expired, PastDue |
-| T43 | Renewal invoice |
+| T42 | Daily lifecycle job: Overdue, Expired, PastDue, Restricted, Suspended, Canceled (non-payment rules above; safe to run twice) |
+| T43 | Renewal invoice, issued ahead of the renewal date |
+| T44 | Mid-period purchase of extra seats and features: extras invoice prorated from its issue date, granted only when Paid, expires at period end if unpaid |
+| T45 | Admin actions: set a subscription's access state by hand (with reason); cancel an invoice and issue a replacement that keeps the due date; extend a due date (with reason) |
+| T46 | Plan change check: block plans whose limits are below current usage and list the mismatches |
+| T46a | Plan edit impact warning: affected subscriptions, those that won't fit, features switched off, price changes |
+
+### Notifications (after T43 and the rest of billing are complete)
+
+| # | Task |
+|---|---|
+| T47 | Invoice notifications: invoice issued, payment received |
+| T48 | Payment reminders before and after the due date; restricted and suspended notices |
+| T49 | Plan-change notices |
 
 ### Later (to be broken down when reached)
 
-Card checkout (Stripe, then Polar) and webhooks; mid-period extra purchases; upgrades and scheduled downgrades; plan-change notices; organization billing portal API; Vue frontend; external product linking (paused).
+Card checkout (Stripe, then Polar) and webhooks; upgrades and scheduled downgrades; plan-change notices; organization billing portal API; Vue frontend; external product linking (paused).
