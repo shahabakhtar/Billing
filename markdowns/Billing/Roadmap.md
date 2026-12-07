@@ -45,8 +45,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
      ├─ BillingPlanApplication  ApplicationId, SortOrder
      │   ├─ BillingPlanFeature  ApplicationFeatureId, IsEnabled, Quantity,
      │   │                      MaxAdditionalQuantity, IsAdjustable, SeatBillingModel (users only)
-     │   ├─ BillingPlanLine     Text, IsHighlighted, SortOrder        bullet points per application
-     │   └─ BillingPlanPresentation (kept)
+     │   └─ BillingPlanPresentation   pricing-card content per application
      └─ BillingPlanPrice        Region, Currency, Amount, IsActive    one active per region
          ├─ BillingPlanPriceGateway
          └─ BillingPlanPriceFeatureExtra   BillingPlanFeatureId, ExtraUnitAmount
@@ -277,7 +276,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|
 | T10 ✅ 2026-12-07 | Interval moves to `BillingPlan`, `Quarterly` removed, active-price uniqueness becomes (version, region). Done: `BillingInterval` is `Monthly = 0`, `Yearly = 1`; migration `MovePlanIntervalToPlan`. |
 | T11 ✅ 2026-12-07 | Remove `BillingFeature`; adjustments, overrides and extras point at `ApplicationFeature` or `BillingPlanFeature`. Done: extra prices → `BillingPlanFeatureId`; purchased extras (`TenantFeatureAdjustment`) and free overrides (`TenantFeatureOverride`) → `ApplicationFeatureId`; `FeatureKind` (Boolean, Quota) replaces `BillingFeatureKind`, `Metered` removed (no usage-based pricing); migration `RemoveBillingFeature`. |
-| T12 | `BillingPlanApplication` and `BillingPlanLine`; features and lines move under the plan application |
+| T12 ✅ 2026-12-07 | `BillingPlanApplication`; features move under the plan application. Done: `BillingPlanApplication` (version, application, sort order; an application once per version); `BillingPlanFeature` and `BillingPlanPresentation` hang under it. **No `BillingPlanLine`**: pricing-card content uses `BillingPlanPresentation` (decided 2026-12-07). `BillingPlanFeature.ExtraUnitAmount` removed; extra prices live only per region. A plan feature must belong to its plan application's application, **enforced by the database**: `BillingPlanFeature.ApplicationId` with composite foreign keys to `BillingPlanApplication (Id, ApplicationId)` and `ApplicationFeature (Id, ApplicationId)`. Migration `AddPlanApplications`. |
 | T13 | Seats become the `users` feature (`Quantity`, `MaxAdditionalQuantity`, `SeatBillingModel`); version seat columns removed |
 | T14 | `xmin` concurrency replaces `RowVersion` |
 | T15 | Restricted deletes and the `SaveChanges` guard for money records |

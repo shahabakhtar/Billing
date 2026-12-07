@@ -56,6 +56,7 @@ public class AppDbContext : DbContext
 
     public DbSet<BillingPlan> BillingPlans => Set<BillingPlan>();
     public DbSet<BillingPlanVersion> BillingPlanVersions => Set<BillingPlanVersion>();
+    public DbSet<BillingPlanApplication> BillingPlanApplications => Set<BillingPlanApplication>();
     public DbSet<BillingPlanFeature> BillingPlanFeatures => Set<BillingPlanFeature>();
     public DbSet<BillingPlanPrice> BillingPlanPrices => Set<BillingPlanPrice>();
     public DbSet<BillingPlanPriceGateway> BillingPlanPriceGateways => Set<BillingPlanPriceGateway>();
@@ -253,9 +254,28 @@ public class AppDbContext : DbContext
             .HasForeignKey(version => version.ReplacedVersionId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingPlanVersion>()
-            .HasMany(version => version.Features)
-            .WithOne(feature => feature.Version)
-            .HasForeignKey(feature => feature.BillingPlanVersionId)
+            .HasMany(version => version.Applications)
+            .WithOne(planApplication => planApplication.Version)
+            .HasForeignKey(planApplication => planApplication.BillingPlanVersionId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<BillingPlanApplication>()
+            .HasIndex(planApplication => new { planApplication.BillingPlanVersionId, planApplication.ApplicationId })
+            .IsUnique();
+        modelBuilder.Entity<BillingPlanApplication>()
+            .HasOne(planApplication => planApplication.Application)
+            .WithMany()
+            .HasForeignKey(planApplication => planApplication.ApplicationId)
+            .OnDelete(DeleteBehavior.Restrict);
+        // A plan feature carries its ApplicationId so both composite keys below force it to match the plan application.
+        modelBuilder.Entity<BillingPlanApplication>()
+            .HasAlternateKey(planApplication => new { planApplication.Id, planApplication.ApplicationId });
+        modelBuilder.Entity<ApplicationFeature>()
+            .HasAlternateKey(feature => new { feature.Id, feature.ApplicationId });
+        modelBuilder.Entity<BillingPlanApplication>()
+            .HasMany(planApplication => planApplication.Features)
+            .WithOne(feature => feature.PlanApplication)
+            .HasForeignKey(feature => new { feature.BillingPlanApplicationId, feature.ApplicationId })
+            .HasPrincipalKey(planApplication => new { planApplication.Id, planApplication.ApplicationId })
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<BillingPlanVersion>()
             .HasMany(version => version.Prices)
@@ -263,16 +283,14 @@ public class AppDbContext : DbContext
             .HasForeignKey(price => price.BillingPlanVersionId)
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<BillingPlanFeature>()
-            .HasIndex(feature => new { feature.BillingPlanVersionId, feature.ApplicationFeatureId })
+            .HasIndex(feature => new { feature.BillingPlanApplicationId, feature.ApplicationFeatureId })
             .IsUnique();
         modelBuilder.Entity<BillingPlanFeature>()
             .HasOne(feature => feature.ApplicationFeature)
             .WithMany()
-            .HasForeignKey(feature => feature.ApplicationFeatureId)
+            .HasForeignKey(feature => new { feature.ApplicationFeatureId, feature.ApplicationId })
+            .HasPrincipalKey(applicationFeature => new { applicationFeature.Id, applicationFeature.ApplicationId })
             .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<BillingPlanFeature>()
-            .Property(feature => feature.ExtraUnitAmount)
-            .HasPrecision(18, 2);
         modelBuilder.Entity<BillingPlanPrice>()
             .HasIndex(price => new { price.BillingPlanVersionId, price.BillingRegionId })
             .IsUnique()
@@ -331,15 +349,10 @@ public class AppDbContext : DbContext
             .Property(presentation => presentation.RowVersion)
             .IsConcurrencyToken();
         modelBuilder.Entity<BillingPlanPresentation>()
-            .HasOne(presentation => presentation.BillingPlanVersion)
-            .WithMany(version => version.Presentations)
-            .HasForeignKey(presentation => presentation.BillingPlanVersionId)
+            .HasOne(presentation => presentation.PlanApplication)
+            .WithMany(planApplication => planApplication.Presentations)
+            .HasForeignKey(presentation => presentation.BillingPlanApplicationId)
             .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<BillingPlanPresentation>()
-            .HasOne(presentation => presentation.Application)
-            .WithMany()
-            .HasForeignKey(presentation => presentation.ApplicationId)
-            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingPlanPresentation>()
             .HasMany(presentation => presentation.Sections)
             .WithOne(section => section.Presentation)

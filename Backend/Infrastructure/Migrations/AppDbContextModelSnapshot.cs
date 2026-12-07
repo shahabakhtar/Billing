@@ -411,6 +411,31 @@ namespace Billing.Infrastructure.Migrations
                     b.ToTable("BillingPlans");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BillingPlanVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("BillingPlanVersionId", "ApplicationId")
+                        .IsUnique();
+
+                    b.ToTable("BillingPlanApplications");
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanFeature", b =>
                 {
                     b.Property<Guid>("Id")
@@ -420,12 +445,11 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid>("ApplicationFeatureId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("BillingPlanVersionId")
+                    b.Property<Guid>("ApplicationId")
                         .HasColumnType("uuid");
 
-                    b.Property<decimal?>("ExtraUnitAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
+                    b.Property<Guid>("BillingPlanApplicationId")
+                        .HasColumnType("uuid");
 
                     b.Property<bool>("IsAdjustable")
                         .HasColumnType("boolean");
@@ -438,10 +462,12 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ApplicationFeatureId");
+                    b.HasIndex("ApplicationFeatureId", "ApplicationId");
 
-                    b.HasIndex("BillingPlanVersionId", "ApplicationFeatureId")
+                    b.HasIndex("BillingPlanApplicationId", "ApplicationFeatureId")
                         .IsUnique();
+
+                    b.HasIndex("BillingPlanApplicationId", "ApplicationId");
 
                     b.ToTable("BillingPlanFeatures");
                 });
@@ -452,10 +478,7 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("ApplicationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("BillingPlanVersionId")
+                    b.Property<Guid>("BillingPlanApplicationId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Description")
@@ -478,9 +501,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ApplicationId");
-
-                    b.HasIndex("BillingPlanVersionId");
+                    b.HasIndex("BillingPlanApplicationId");
 
                     b.ToTable("BillingPlanPresentations");
                 });
@@ -1782,26 +1803,7 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanFeature", b =>
-                {
-                    b.HasOne("Billing.Core.Domain.Entities.ApplicationFeature", "ApplicationFeature")
-                        .WithMany()
-                        .HasForeignKey("ApplicationFeatureId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanVersion", "Version")
-                        .WithMany("Features")
-                        .HasForeignKey("BillingPlanVersionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("ApplicationFeature");
-
-                    b.Navigation("Version");
-                });
-
-            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanPresentation", b =>
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanApplication", b =>
                 {
                     b.HasOne("Billing.Core.Domain.Entities.Application", "Application")
                         .WithMany()
@@ -1809,15 +1811,47 @@ namespace Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanVersion", "BillingPlanVersion")
-                        .WithMany("Presentations")
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanVersion", "Version")
+                        .WithMany("Applications")
                         .HasForeignKey("BillingPlanVersionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Application");
 
-                    b.Navigation("BillingPlanVersion");
+                    b.Navigation("Version");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanFeature", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.ApplicationFeature", "ApplicationFeature")
+                        .WithMany()
+                        .HasForeignKey("ApplicationFeatureId", "ApplicationId")
+                        .HasPrincipalKey("Id", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanApplication", "PlanApplication")
+                        .WithMany("Features")
+                        .HasForeignKey("BillingPlanApplicationId", "ApplicationId")
+                        .HasPrincipalKey("Id", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ApplicationFeature");
+
+                    b.Navigation("PlanApplication");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanPresentation", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanApplication", "PlanApplication")
+                        .WithMany("Presentations")
+                        .HasForeignKey("BillingPlanApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PlanApplication");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanPresentationItem", b =>
@@ -2178,6 +2212,13 @@ namespace Billing.Infrastructure.Migrations
                     b.Navigation("Versions");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanApplication", b =>
+                {
+                    b.Navigation("Features");
+
+                    b.Navigation("Presentations");
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanPresentation", b =>
                 {
                     b.Navigation("Sections");
@@ -2200,9 +2241,7 @@ namespace Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanVersion", b =>
                 {
-                    b.Navigation("Features");
-
-                    b.Navigation("Presentations");
+                    b.Navigation("Applications");
 
                     b.Navigation("Prices");
                 });
