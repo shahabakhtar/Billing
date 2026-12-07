@@ -426,6 +426,9 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("Interval")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -633,9 +636,6 @@ namespace Billing.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
-                    b.Property<int>("Interval")
-                        .HasColumnType("integer");
-
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -651,7 +651,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("ReplacedPriceId");
 
-                    b.HasIndex("BillingPlanVersionId", "BillingRegionId", "Interval")
+                    b.HasIndex("BillingPlanVersionId", "BillingRegionId")
                         .IsUnique()
                         .HasFilter("\"IsActive\" = TRUE");
 
