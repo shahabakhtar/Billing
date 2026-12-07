@@ -36,9 +36,8 @@ public class BillingPlanVersion : IEntity
     public Guid? ReplacedVersionId { get; set; }
     public BillingPlanVersion? ReplacedVersion { get; set; }
 
-    public List<BillingPlanFeature> Features { get; set; } = [];
+    public List<BillingPlanApplication> Applications { get; set; } = [];
     public List<BillingPlanPrice> Prices { get; set; } = [];
-    public List<BillingPlanPresentation> Presentations { get; set; } = [];
 
     public byte[] RowVersion { get; set; } = [];
 }
