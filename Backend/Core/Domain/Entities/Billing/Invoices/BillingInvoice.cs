@@ -55,5 +55,5 @@ public class BillingInvoice : IEntity, ITenant
     public string ExternalInvoiceId { get; set; } = string.Empty;
 
     public List<BillingInvoiceLine> Lines { get; set; } = [];
-    public byte[] RowVersion { get; set; } = [];
+    public uint Version { get; set; }
 }

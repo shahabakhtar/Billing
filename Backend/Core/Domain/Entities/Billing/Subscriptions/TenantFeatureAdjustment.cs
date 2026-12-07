@@ -37,5 +37,5 @@ public class TenantFeatureAdjustment : IEntity, ITenant
 
     public DateTime CreatedAt { get; set; }
     public DateTime? CanceledAt { get; set; }
-    public byte[] RowVersion { get; set; } = [];
+    public uint Version { get; set; }
 }

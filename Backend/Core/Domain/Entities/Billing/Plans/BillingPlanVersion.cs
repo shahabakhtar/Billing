@@ -29,5 +29,5 @@ public class BillingPlanVersion : IEntity
     public List<BillingPlanApplication> Applications { get; set; } = [];
     public List<BillingPlanPrice> Prices { get; set; } = [];
 
-    public byte[] RowVersion { get; set; } = [];
+    public uint Version { get; set; }
 }

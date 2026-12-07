@@ -246,8 +246,8 @@ public class AppDbContext : DbContext
             .IsUnique()
             .HasFilter("\"IsCurrent\" = TRUE");
         modelBuilder.Entity<BillingPlanVersion>()
-            .Property(version => version.RowVersion)
-            .IsConcurrencyToken();
+            .Property(version => version.Version)
+            .IsRowVersion();
         modelBuilder.Entity<BillingPlanVersion>()
             .HasOne(version => version.ReplacedVersion)
             .WithMany()
@@ -352,8 +352,8 @@ public class AppDbContext : DbContext
         #region Presentation
 
         modelBuilder.Entity<BillingPlanPresentation>()
-            .Property(presentation => presentation.RowVersion)
-            .IsConcurrencyToken();
+            .Property(presentation => presentation.Version)
+            .IsRowVersion();
         modelBuilder.Entity<BillingPlanPresentation>()
             .HasOne(presentation => presentation.PlanApplication)
             .WithMany(planApplication => planApplication.Presentations)
@@ -397,8 +397,8 @@ public class AppDbContext : DbContext
             .IsUnique()
             .HasFilter("\"IsCurrent\" = TRUE");
         modelBuilder.Entity<TenantSubscription>()
-            .Property(subscription => subscription.RowVersion)
-            .IsConcurrencyToken();
+            .Property(subscription => subscription.Version)
+            .IsRowVersion();
         modelBuilder.Entity<TenantSubscription>()
             .HasOne(subscription => subscription.BillingPlanVersion)
             .WithMany()
@@ -422,8 +422,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<TenantFeatureAdjustment>()
             .HasIndex(adjustment => new { adjustment.TenantSubscriptionId, adjustment.ApplicationFeatureId, adjustment.Status });
         modelBuilder.Entity<TenantFeatureAdjustment>()
-            .Property(adjustment => adjustment.RowVersion)
-            .IsConcurrencyToken();
+            .Property(adjustment => adjustment.Version)
+            .IsRowVersion();
         modelBuilder.Entity<TenantFeatureAdjustment>()
             .Property(adjustment => adjustment.UnitPriceSnapshot)
             .HasPrecision(18, 2);
@@ -456,8 +456,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<TenantSubscriptionChange>()
             .HasIndex(change => new { change.TenantId, change.Status });
         modelBuilder.Entity<TenantSubscriptionChange>()
-            .Property(change => change.RowVersion)
-            .IsConcurrencyToken();
+            .Property(change => change.Version)
+            .IsRowVersion();
         modelBuilder.Entity<TenantSubscriptionChange>()
             .Property(change => change.CurrentPlanPriceSnapshot)
             .HasPrecision(18, 2);
@@ -518,8 +518,8 @@ public class AppDbContext : DbContext
             .HasIndex(invoice => invoice.Number)
             .IsUnique();
         modelBuilder.Entity<BillingInvoice>()
-            .Property(invoice => invoice.RowVersion)
-            .IsConcurrencyToken();
+            .Property(invoice => invoice.Version)
+            .IsRowVersion();
         modelBuilder.Entity<BillingInvoice>().Property(invoice => invoice.BaseAmount).HasPrecision(18, 2);
         modelBuilder.Entity<BillingInvoice>().Property(invoice => invoice.ExtraSeatAmountSnapshot).HasPrecision(18, 2);
         modelBuilder.Entity<BillingInvoice>().Property(invoice => invoice.Subtotal).HasPrecision(18, 2);

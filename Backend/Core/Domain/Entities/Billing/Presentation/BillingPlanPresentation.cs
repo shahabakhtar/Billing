@@ -11,8 +11,7 @@ public class BillingPlanPresentation : IEntity
     public string? Description { get; set; }
     /// <summary>Bump when config shapes change.</summary>
     public int SchemaVersion { get; set; } = 1;
-    /// <summary>Optimistic concurrency for the editor.</summary>
-    public byte[] RowVersion { get; set; } = default!;
+    public uint Version { get; set; }
 
     public BillingPlanApplication PlanApplication { get; set; } = default!;
     public List<BillingPlanPresentationSection> Sections { get; set; } = new();
