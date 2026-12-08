@@ -21,7 +21,7 @@ The old `tasks/00`–`15` files describe Suite360 and are kept for reference onl
 - **Plans are bundles** (decided 2026-12-07): a plan contains one, two or three applications. There is no à la carte.
 - **Every move between plans is a plan change**, with no upgrade/downgrade distinction. It applies **immediately, with no refund**: the customer pays the new plan's full price first; a new period starts on the payment date; unused days of the old plan are lost.
 - Data of an application dropped by a plan change is kept and hidden, and returns if a later plan includes that application. The subscription stays active, but the organization's users **cannot sign in to an application that is not in their subscription**.
-- Not paying: data is kept; users see only the billing page once access is suspended (no active subscription).
+- Not paying: data is kept; once grace ends the subscription is Canceled and users see only the billing page.
 - Closing an organization on request: data is kept until a retention period (or kept indefinitely; to be decided). Separate feature, not designed yet.
 - Possible later: a separate credit (e.g. a credit note) for the unused days of the old plan. It is never prorated into the new plan's price.
 - Switching between plans with different applications is a plan change: the new subscription's snapshot lists the new applications; access to an application the organization leaves is closed but its data is kept. The fit check covers only the applications in the new plan.
@@ -123,35 +123,35 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - The region is stored on the subscription; later charges follow the organization's country.
 - An organization may change its country after subscribing; the new region applies from the next renewal. (Known loophole, accepted for now.)
 
-### Non-payment (decided 2026-12-07; day counts are settings)
+### Non-payment (revised 2026-12-08; day counts are settings)
 
-| When | Subscription | Access |
-|---|---|---|
-| 7 days before renewal | Renewal invoice issued | Full |
-| Renewal date, unpaid | Invoice Overdue, subscription PastDue | Full, with an overdue banner |
-| +7 days | Restricted | Read-only: no new users or records |
-| +30 days | Suspended | Billing page only |
-| +90 days | Canceled, invoice Expired | None; data kept for a retention period |
+| When | Invoice | Subscription | Access |
+|---|---|---|---|
+| 7 days before renewal | Renewal invoice issued, Open, due on the renewal date | Active | Full |
+| Renewal date, unpaid | Overdue | PastDue (grace) | Full, with an overdue banner |
+| Grace ends (+7 days), unpaid | Expired | **Canceled** | None: signing in to any application leads to the billing page |
 
-- Paying at any stage makes the invoice Paid, the subscription Active and access full, immediately; the period does not move.
+- Paying during grace makes the invoice Paid and the subscription Active; the period does not move.
+- After cancellation the customer **chooses a plan again** on the billing page. That creates a new subscription and a First invoice that must be **paid immediately** (no due date, no grace). Access returns once it is paid; the new period starts on the **payment date**. The grace days used are not charged.
+- **Due dates and grace exist only for renewal invoices.** Invoices created by choosing a plan (First, PlanChange) and Extras invoices are paid before anything is granted.
+- Data is kept after cancellation; the subscription is Canceled but nothing is deleted.
 - The day counts are settings (global for now).
-- **Access state lives on the subscription**, not the invoice. The entitlement endpoint returns it (Full, Restricted, Suspended, Canceled) and every product enforces it.
+- **Access state lives on the subscription**, not the invoice. The entitlement endpoint returns it (Full, or none with the reason) and every product enforces it.
 - An admin can set the access state by hand (with a reason recorded), and can cancel an invoice and issue a new one. The old invoice keeps its number and becomes Cancelled.
 - A daily job moves subscriptions and invoices through the stages.
 - No new renewal invoice is issued while a subscription has an unpaid one, so an absent customer never owes months they did not use.
-- **Grace belongs to the billing period, not the invoice.** A period's due date is fixed when its first invoice is issued. A replacement invoice keeps that due date, and the stages are counted from it, so reissuing an invoice never restarts the grace period.
+- **Grace belongs to the billing period, not the invoice.** A period's due date is fixed when its first invoice is issued. A replacement invoice keeps that due date, so reissuing an invoice never restarts the grace period.
 - An admin can give more time only through an explicit **Extend due date** action, with a reason, recorded in the history and counted per customer.
-- Paying late: the invoice becomes Paid and the subscription Active. The new period starts on **payment date − grace days used (at most 7)** and ends by the normal same-date rule.
-- After cancellation, coming back starts a **new subscription** from that day on the current plan; the expired invoice stays as a record and is not collected.
+- The expired renewal invoice stays as a record and is not collected.
 
 ### Invoice status and the subscription
 
 | Invoice | Meaning | Effect on subscription |
 |---|---|---|
 | Open | Issued, not yet due | None (first invoice: subscription Pending) |
-| Overdue | Past due date, unpaid | PastDue → Restricted → Suspended → Canceled, counted from the period's due date |
+| Overdue | Renewal invoice past its due date, unpaid | PastDue (grace, full access) |
 | Paid | Full amount recorded | Active, full access; extras granted |
-| Expired | Unpaid at the final stage, or extras invoice unpaid at period end | Renewal: subscription Canceled. Extras: nothing granted |
+| Expired | Renewal unpaid when grace ends, or extras invoice unpaid at period end | Renewal: subscription Canceled. Extras: nothing granted |
 | Cancelled | Replaced by a new invoice | None; the replacement keeps the due date |
 | Voided | Issued by mistake; nothing owed, nothing replaces it | None |
 | PartiallyPaid | Not used yet | None |
@@ -159,6 +159,20 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 ### Invoice numbering
 
 - Each invoice gets a number when it is issued, from a database-backed counter, safe when two invoices are issued at once. Numbers have no gaps; voided and cancelled invoices keep theirs. Format (decided 2026-12-07): one counter for all invoices, `INV-{year}-{000123}`, restarting at 1 each year (`INV-2027-000001`).
+
+### Invoice structure (decided 2026-12-08, built in T18)
+
+- **No tax.** `TaxAmount`, `TaxLabel` and the `Tax` line type are removed.
+- **Statuses:** Open, Overdue, PartiallyPaid, Paid, Expired, Voided, Cancelled. Voiding and cancelling record when, who and why.
+- **Kinds:** First (new subscription), Renewal, Extras (mid-period purchase), PlanChange, Manual.
+- **Numbering:** unique `Number`; a yearly counter table (year, last number) issues `INV-{year}-{000001}` safely under concurrency.
+- **Header** keeps totals and snapshots only; the seat columns are removed (seats are lines).
+- **Lines:** `ApplicationId`, `ApplicationFeatureId`, `PeriodStart`, `PeriodEnd`, `SortOrder` added.
+- **Replacement chain:** `ReplacesInvoiceId`; a replacement bills the same period and copies the due date (required), so reissuing never restarts grace. Only one Open invoice per chain. Due-date extensions go to a history table (old date, new date, reason, who, when).
+- **On the invoice:** our company's name and address (from configuration) and the payer's name and address **copied from the organization at issue time**, so later changes to the organization never alter an issued invoice.
+- **Cash payment:** method, unique receipt/reference number, notes, attachment, recorded by. At most one Succeeded payment per invoice; amount and currency equal the invoice's.
+- **Payment attachment:** stored under `wwwroot` for now, moved to S3 later. **Discuss the code pattern with the owner before building it.**
+- Currency decimal places: not decided yet.
 
 ### Statuses and invoice lines
 
@@ -179,7 +193,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - Shared users across applications (decided 2026-12-07: separate per application for now).
 - Partial payments.
 - Plan-change notifications by email.
-- All notifications (invoice issued, reminders, overdue, restricted/suspended, plan changes) are built **after billing is complete** (decided 2026-12-07).
+- All notifications (invoice issued, reminders, overdue, subscription canceled, plan changes) are built **after billing is complete** (decided 2026-12-07).
 - Customer-chosen "cancel at end of period".
 - Products keep a short-lived cache of entitlements (decided 2026-12-07).
 
@@ -331,7 +345,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T39 | Invoice numbering |
 | T40 | First invoice on subscription create (cash path) |
 | T41 | Record cash payment (full amount only); Paid activates the subscription |
-| T42 | Daily lifecycle job: Overdue, Expired, PastDue, Restricted, Suspended, Canceled (non-payment rules above; safe to run twice) |
+| T42 | Daily lifecycle job: renewal invoice Overdue and subscription PastDue on the due date; when grace ends, invoice Expired and subscription Canceled (non-payment rules above; safe to run twice) |
 | T43 | Renewal invoice, issued ahead of the renewal date |
 | T44 | Mid-period purchase of extra seats and features: extras invoice prorated from its issue date, granted only when Paid, expires at period end if unpaid |
 | T45 | Admin actions: set a subscription's access state by hand (with reason); cancel an invoice and issue a replacement that keeps the due date; extend a due date (with reason) |
@@ -343,7 +357,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | # | Task |
 |---|---|
 | T47 | Invoice notifications: invoice issued, payment received |
-| T48 | Payment reminders before and after the due date; restricted and suspended notices |
+| T48 | Payment reminders before and after the due date; grace-ending and subscription-canceled notices |
 | T49 | Plan-change notices |
 
 ### Later (to be broken down when reached)
