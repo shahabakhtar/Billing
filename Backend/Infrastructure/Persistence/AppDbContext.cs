@@ -90,6 +90,8 @@ public class AppDbContext : DbContext
     public DbSet<BillingInvoice> BillingInvoices => Set<BillingInvoice>();
     public DbSet<BillingInvoiceLine> BillingInvoiceLines => Set<BillingInvoiceLine>();
     public DbSet<BillingInvoicePayment> BillingInvoicePayments => Set<BillingInvoicePayment>();
+    public DbSet<InvoiceNumberCounter> InvoiceNumberCounters => Set<InvoiceNumberCounter>();
+    public DbSet<InvoiceDueDateExtension> InvoiceDueDateExtensions => Set<InvoiceDueDateExtension>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
 
     #endregion
@@ -551,10 +553,10 @@ public class AppDbContext : DbContext
             {
                 table.HasCheckConstraint("CK_BillingInvoices_Total", "\"Total\" >= 0");
                 table.HasCheckConstraint("CK_BillingInvoices_Period", "\"PeriodEnd\" >= \"PeriodStart\"");
-                // Only renewal invoices carry a due date (grace applies to renewals only).
+                // An extension moves the due date by at most 7 days.
                 table.HasCheckConstraint(
                     "CK_BillingInvoices_DueOn",
-                    $"(\"Kind\" = {(int)InvoiceKind.Renewal}) = (\"DueOn\" IS NOT NULL)");
+                    "\"DueOn\" >= \"OriginalDueOn\" AND \"DueOn\" <= \"OriginalDueOn\" + 7");
                 // Plan version and price are set together; only Manual invoices may have neither.
                 table.HasCheckConstraint(
                     "CK_BillingInvoices_Plan",
@@ -612,6 +614,44 @@ public class AppDbContext : DbContext
             .HasForeignKey(line => line.TenantFeatureAdjustmentId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingInvoicePayment>().Property(payment => payment.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<BillingInvoicePayment>()
+            .ToTable(table => table.HasCheckConstraint("CK_BillingInvoicePayments_Amount", "\"Amount\" >= 0"));
+        modelBuilder.Entity<BillingInvoicePayment>()
+            .HasIndex(payment => payment.BillingInvoiceId)
+            .IsUnique()
+            .HasFilter($"\"Status\" = {(int)PaymentStatus.Succeeded}")
+            .HasDatabaseName("IX_BillingInvoicePayments_OneSucceeded");
+        modelBuilder.Entity<BillingInvoicePayment>()
+            .HasIndex(payment => new { payment.BillingGatewayId, payment.ExternalPaymentId })
+            .IsUnique()
+            .HasFilter("\"ExternalPaymentId\" IS NOT NULL");
+        modelBuilder.Entity<BillingInvoicePayment>().Property(payment => payment.ExternalPaymentId).HasMaxLength(200);
+        modelBuilder.Entity<BillingInvoicePayment>().Property(payment => payment.Notes).HasMaxLength(2000);
+        modelBuilder.Entity<BillingInvoicePayment>().Property(payment => payment.AttachmentPath).HasMaxLength(500);
+        modelBuilder.Entity<InvoiceNumberCounter>()
+            .ToTable(table => table.HasCheckConstraint("CK_InvoiceNumberCounters_LastNumber", "\"LastNumber\" >= 0"));
+        modelBuilder.Entity<InvoiceDueDateExtension>()
+            .HasIndex(extension => new { extension.TenantSubscriptionId, extension.PeriodStart })
+            .IsUnique();
+        modelBuilder.Entity<InvoiceDueDateExtension>()
+            .ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_InvoiceDueDateExtensions_Days",
+                    "\"NewDueOn\" - \"OldDueOn\" BETWEEN 1 AND 7");
+                table.HasCheckConstraint("CK_InvoiceDueDateExtensions_Reason", "btrim(\"Reason\") <> ''");
+            });
+        modelBuilder.Entity<InvoiceDueDateExtension>().Property(extension => extension.Reason).HasMaxLength(1000);
+        modelBuilder.Entity<InvoiceDueDateExtension>()
+            .HasOne<BillingInvoice>()
+            .WithMany()
+            .HasForeignKey(extension => extension.BillingInvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<InvoiceDueDateExtension>()
+            .HasOne<TenantSubscription>()
+            .WithMany()
+            .HasForeignKey(extension => extension.TenantSubscriptionId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingInvoicePayment>()
             .HasOne<BillingInvoice>()
             .WithMany()
