@@ -35,6 +35,8 @@ public class AppDbContext : DbContext
     public DbSet<OrganizationDetail> OrganizationDetails => Set<OrganizationDetail>();
     public DbSet<OrganizationSettings> OrganizationSettings => Set<OrganizationSettings>();
     public DbSet<OrganizationApplication> OrganizationApplications => Set<OrganizationApplication>();
+    public DbSet<Address> Addresses => Set<Address>();
+    public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
 
     #endregion
 
@@ -182,6 +184,22 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(detail => detail.OwnerUserId)
             .OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity<OrganizationDetail>()
+            .HasOne(detail => detail.Address)
+            .WithMany()
+            .HasForeignKey(detail => detail.AddressId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CompanyProfile>()
+            .HasOne(profile => profile.Address)
+            .WithMany()
+            .HasForeignKey(profile => profile.AddressId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Address>().Property(address => address.CountryCode).HasMaxLength(2);
+        modelBuilder.Entity<Address>()
+            .HasOne(address => address.Country)
+            .WithMany()
+            .HasForeignKey(address => address.CountryCode)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<OrganizationDetail>()
             .HasOne(detail => detail.BillingCountry)
             .WithMany()
@@ -527,11 +545,27 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<BillingInvoice>()
             .Property(invoice => invoice.Version)
             .IsRowVersion();
-        modelBuilder.Entity<BillingInvoice>().Property(invoice => invoice.BaseAmount).HasPrecision(18, 2);
-        modelBuilder.Entity<BillingInvoice>().Property(invoice => invoice.ExtraSeatAmountSnapshot).HasPrecision(18, 2);
-        modelBuilder.Entity<BillingInvoice>().Property(invoice => invoice.Subtotal).HasPrecision(18, 2);
-        modelBuilder.Entity<BillingInvoice>().Property(invoice => invoice.TaxAmount).HasPrecision(18, 2);
         modelBuilder.Entity<BillingInvoice>().Property(invoice => invoice.Total).HasPrecision(18, 2);
+        modelBuilder.Entity<BillingInvoice>()
+            .ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_BillingInvoices_Total", "\"Total\" >= 0");
+                table.HasCheckConstraint("CK_BillingInvoices_Period", "\"PeriodEnd\" >= \"PeriodStart\"");
+                // Only renewal invoices carry a due date (grace applies to renewals only).
+                table.HasCheckConstraint(
+                    "CK_BillingInvoices_DueOn",
+                    $"(\"Kind\" = {(int)InvoiceKind.Renewal}) = (\"DueOn\" IS NOT NULL)");
+                // Plan version and price are set together; only Manual invoices may have neither.
+                table.HasCheckConstraint(
+                    "CK_BillingInvoices_Plan",
+                    "(\"BillingPlanVersionId\" IS NULL) = (\"BillingPlanPriceId\" IS NULL)"
+                    + $" AND (\"BillingPlanVersionId\" IS NOT NULL OR \"Kind\" = {(int)InvoiceKind.Manual})");
+            });
+        modelBuilder.Entity<BillingInvoice>()
+            .HasOne(invoice => invoice.ReplacesInvoice)
+            .WithOne()
+            .HasForeignKey<BillingInvoice>(invoice => invoice.ReplacesInvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingInvoice>()
             .HasOne<TenantSubscription>()
             .WithMany(subscription => subscription.Invoices)
@@ -554,6 +588,24 @@ public class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingInvoiceLine>().Property(line => line.UnitAmount).HasPrecision(18, 2);
         modelBuilder.Entity<BillingInvoiceLine>().Property(line => line.LineTotal).HasPrecision(18, 2);
+        modelBuilder.Entity<BillingInvoiceLine>()
+            .ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_BillingInvoiceLines_Quantity", "\"Quantity\" > 0");
+                table.HasCheckConstraint("CK_BillingInvoiceLines_LineTotal", "\"LineTotal\" = \"Quantity\" * \"UnitAmount\"");
+            });
+        modelBuilder.Entity<BillingInvoiceLine>()
+            .HasIndex(line => new { line.BillingInvoiceId, line.SortOrder });
+        modelBuilder.Entity<BillingInvoiceLine>()
+            .HasOne<ProductApplication>()
+            .WithMany()
+            .HasForeignKey(line => line.ApplicationId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<BillingInvoiceLine>()
+            .HasOne<ApplicationFeature>()
+            .WithMany()
+            .HasForeignKey(line => line.ApplicationFeatureId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingInvoiceLine>()
             .HasOne<TenantFeatureAdjustment>()
             .WithMany()
