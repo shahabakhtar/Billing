@@ -97,7 +97,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - Extra seats and priced extra features bought during a period are **paid before they are granted**.
 - Each purchase gets its own invoice. The extra applies only once that invoice is Paid.
 - Prorated by the days left in the period **on the day the invoice is issued**. Paying late does not recalculate it: the extra still ends with the subscription period, and the days lost are the customer's.
-- An extras invoice still unpaid when the period ends expires, and nothing is granted.
+- An extras invoice still unpaid 1 day after issue expires, and nothing is granted (see "Extras invoices are short-lived").
 - The next renewal invoice charges the extras at full price.
 - Units are bought in steps of 1, up to `MaxAdditionalQuantity` (e.g. minimum 10 seats, up to 10 extra).
 - Removing extras takes effect at the next renewal, with no refund for the current period.
@@ -115,6 +115,17 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - In that case no renewal invoice is issued. The customer is told the plan no longer fits their usage and must change plan; the subscription goes through the non-payment stages until they do.
 - Any increase of a countable feature during the period (a user activated or reactivated, a project or board created or restored) is checked first. If it goes past the current limit, the customer can buy extras within `MaxAdditionalQuantity` for this period (paid before granted); beyond that, they must change plan (flow to be decided).
 - **Plan edit warning (decided 2026-12-07):** before saving, the draft is checked against current subscriptions on the plan (`POST /api/admin/plans/{id}/impact`, nothing saved). The confirmation shows how many subscriptions get the change at renewal, which ones won't fit the new limits (with counts), price changes, and **on/off features being switched off** that those organizations have today. The admin confirms or cancels. Needs usage counts (T35).
+
+### Invoice calculation from usage (decided 2026-12-09)
+
+- **Every invoice that bills a plan** (First, Renewal, PlanChange) is calculated from usage at the moment it is issued, for every **quantity** feature of the plan (on/off features are never billed by count).
+- For each quantity feature: `included` = the plan's `Quantity`; `extra` = usage above it, rounded **up** to the feature's `AdditionalQuantityStep`; `extra` may not exceed `MaxAdditionalQuantity` (otherwise the plan does not fit and cannot be chosen or renewed).
+- Lines: one **Plan** line at the plan price (covers every included quantity), then one **ExtraUnits** line per feature with extras: quantity = extra units, unit amount = the feature's extra price (`BillingPlanPriceFeatureExtra`), with `ApplicationId` and `ApplicationFeatureId` set.
+- Example: users included 20, max extra 10, in use 30 → Plan line + "10 extra users × extra price".
+- Packs are confirmed: with a step of 5, using 3 over the limit bills 5 (the nearest full pack).
+- **The First invoice can include extras the customer chooses** when picking the plan (in whole packs, within `MaxAdditionalQuantity`), added as ExtraUnits lines at the full price (no proration, since the cycle starts then). Without a choice, a new organization's usage is 0, so only the Plan line.
+- Extras invoices (mid-cycle purchases) bill only the units bought, prorated from the issue date. The units are granted only when the invoice is paid.
+- **Extras invoices are short-lived (decided 2026-12-09, option C):** due on the issue date and **Expired after 1 day unpaid** (a setting). The amount is never recalculated; to buy, the customer starts again and gets a fresh invoice with fresh proration. This stops a customer paying days later for days they could not use.
 
 ### Region (decided 2026-12-07)
 
@@ -180,7 +191,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 | Open | Issued, due date not passed | Renewal: Grace. First with trial: Trialing. First/PlanChange: Pending |
 | Overdue | Past its due date, unpaid, still payable until the interval ends | Renewal: PastDue. First/PlanChange: stays Pending |
 | Paid | Full amount recorded | Active; paid after the due date restarts the cycle on the payment date; extras granted |
-| Expired | Unpaid when the interval ends; no longer payable | Subscription Canceled; no new invoice from the system. Extras: nothing granted |
+| Expired | Unpaid when the interval ends; no longer payable | Subscription Canceled; no new invoice from the system. Extras: nothing granted (expires 1 day after issue) |
 | Cancelled | Replaced by a new invoice, or its subscription was superseded by a plan change | None |
 | Voided | Issued by mistake; nothing owed, nothing replaces it | None |
 | PartiallyPaid | Not used yet | None |
@@ -379,7 +390,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T41 | Record cash payment (full amount only); Paid activates the subscription |
 | T42 | Daily lifecycle job: renewal invoice Overdue and subscription PastDue on the due date; when grace ends, invoice Expired and subscription Canceled (non-payment rules above; safe to run twice) |
 | T43 | Renewal invoice, issued ahead of the renewal date |
-| T44 | Mid-period purchase of extra seats and features: extras invoice prorated from its issue date, granted only when Paid, expires at period end if unpaid |
+| T44 | Mid-period purchase of extra seats and features: extras invoice prorated from its issue date, granted only when Paid, expires 1 day after issue if unpaid |
 | T45 | Admin actions: set a subscription's access state by hand (with reason); cancel an invoice and issue a replacement that keeps the due date; extend a due date (with reason) |
 | T46 | Plan change check: block plans whose limits are below current usage and list the mismatches |
 | T46a | Plan edit impact warning: affected subscriptions, those that won't fit, features switched off, price changes |
