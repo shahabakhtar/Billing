@@ -19,7 +19,7 @@ The old `tasks/00`–`15` files describe Suite360 and are kept for reference onl
 - `UserApplicationAccount (UserId, ApplicationId, ExternalUserId, IsActive, CreatedAt)` records each application's user id. Unique `(ApplicationId, ExternalUserId)` and `(UserId, ApplicationId)`. No column per application.
 - ~~A person who uses several applications counts as one seat.~~ Superseded 2026-12-07: **users are separate per application for now.** Each application in a plan has its own `users` feature and limit; a person who uses Suites and TimeLinks takes a seat in each. Shared users (one pool for the plan) may be added later as a per-plan choice; the structure allows it (a shared feature under a Platform application).
 - **Plans are bundles** (decided 2026-12-07): a plan contains one, two or three applications. There is no à la carte.
-- **Every move between plans is a plan change**, with no upgrade/downgrade distinction. It applies **immediately, with no refund**: the customer pays the new plan's full price first; a new period starts on the payment date; unused days of the old plan are lost.
+- **Every move between plans is a plan change**, with no upgrade/downgrade distinction. It applies **immediately, with no refund**: the old subscription ends, a new Pending subscription starts on the change date at the new plan's full price, and unused days of the old plan are lost (see "Changing plan").
 - Data of an application dropped by a plan change is kept and hidden, and returns if a later plan includes that application. The subscription stays active, but the organization's users **cannot sign in to an application that is not in their subscription**.
 - Not paying: data is kept; once grace ends the subscription is Canceled and users see only the billing page.
 - Closing an organization on request: data is kept until a retention period (or kept indefinitely; to be decided). Separate feature, not designed yet.
@@ -121,38 +121,67 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - Every organization is given a country when it is created. Its region comes from that country; if the country has no region, the default region is used.
 - The IP country is used only when there is no organization country yet (the public pricing page before signing up).
 - The region is stored on the subscription; later charges follow the organization's country.
-- An organization may change its country after subscribing; the new region applies from the next renewal. (Known loophole, accepted for now.)
+- An organization may change its country after subscribing. Renewals keep the subscription's price; the new country's price applies only when the plan is changed (decided 2026-12-08). (Known loophole, accepted for now.)
 
-### Non-payment (revised 2026-12-08; day counts are settings)
+### Renewal and non-payment (final, decided 2026-12-08 by the owner; day counts are settings)
 
-| When | Invoice | Subscription | Access |
-|---|---|---|---|
-| 7 days before renewal | Renewal invoice issued, Open, due on the renewal date | Active | Full |
-| Renewal date, unpaid | Overdue | PastDue (grace) | Full, with an overdue banner |
-| Grace ends (+7 days), unpaid | Expired | **Canceled** | None: signing in to any application leads to the billing page |
-
-- Paying during grace makes the invoice Paid and the subscription Active; the period does not move.
-- After cancellation the customer **chooses a plan again** on the billing page. That creates a new subscription and a First invoice that must be **paid immediately** (no due date, no grace). Access returns once it is paid; the new period starts on the **payment date**. The grace days used are not charged.
-- **Due dates and grace exist only for renewal invoices.** Invoices created by choosing a plan (First, PlanChange) and Extras invoices are paid before anything is granted.
+- **Renewal** = the same plan repeating for another billing cycle after a cycle that was already used. Anything else (first plan, plan change, return after cancellation) is not a renewal.
+- When a cycle ends, the system issues the **renewal invoice** for the same plan and price. It is **due 7 days after issue**; these 7 days are the **grace period**. During grace the subscription status is **Grace** (active, with the renewal unpaid); paying returns it to Active.
+- **Paid on or before the due date:** the cycle is unchanged (it started when the previous one ended).
+- **Due date passes unpaid:** the invoice is Overdue and the subscription PastDue. The invoice **can still be paid until the cycle (interval) ends**.
+- **Paid after the due date:** the subscription becomes Active and the **cycle restarts on the payment date**, running one full interval from that day.
+- **Cycle ends unpaid:** the invoice is Expired and can no longer be paid; the subscription is Canceled. **The system never issues another invoice** for it; only an admin can issue one by hand.
+- What a PastDue (or Pending) subscription may use is decided by each application; billing only reports the status.
 - Data is kept after cancellation; the subscription is Canceled but nothing is deleted.
 - The day counts are settings (global for now).
-- **Access state lives on the subscription**, not the invoice. The entitlement endpoint returns it (Full, or none with the reason) and every product enforces it.
+- **The subscription status is what products act on.** The entitlement endpoint returns it and each product decides what each status allows.
 - An admin can set the access state by hand (with a reason recorded), and can cancel an invoice and issue a new one. The old invoice keeps its number and becomes Cancelled.
 - A daily job moves subscriptions and invoices through the stages.
 - No new renewal invoice is issued while a subscription has an unpaid one, so an absent customer never owes months they did not use.
 - **Grace belongs to the billing period, not the invoice.** A period's due date is fixed when its first invoice is issued. A replacement invoice keeps that due date, so reissuing an invoice never restarts the grace period.
 - An admin can give more time only through an explicit **Extend due date** action, with a reason, recorded in the history and counted per customer.
+- **Extension limits (decided 2026-12-08):** only renewal invoices; at most **one extension per billing period**, of at most **7 days**, only with the extend-due-date permission, and only while **today ≤ due date**. Once the due date has passed, no extension. The invoice keeps `OriginalDueOn`; the limit counts per subscription period, so reissuing an invoice cannot give a second extension.
+- **Plan change during grace** is allowed for now. The old subscription ends at the change, and its unpaid renewal invoice is Cancelled with the reason "Subscription changed".
+
+### Changing plan (decided 2026-12-08)
+
+- The customer or an admin can change the plan. Both follow **the same flow as assigning a plan for the first time**, with no separate logic.
+- A change **ends the current subscription immediately** (status Superseded; never renewed) and creates a **new subscription on the new plan, status Pending**, with a PlanChange invoice. The organization is on the new plan from that moment.
+- Open invoices of the superseded subscription are **Cancelled immediately** with the reason "Subscription changed" and can no longer be paid.
+- The PlanChange invoice is **due on the day it is issued; there is no grace**. After that day it is Overdue but **still payable until the interval ends** (issue date + one interval of the new plan).
+- **When it is paid** (admin recording cash, or a successful card payment) the subscription becomes Active and its **cycle starts on the payment date**, running one full interval. Until then the subscription stays Pending.
+- **Interval ends unpaid:** the invoice is Expired and the subscription Canceled. **The system issues no further invoice**; only an admin can.
+- Full price, no proration; unused days of the old plan are lost.
+- `Pending` and `Superseded` already exist on `SubscriptionStatus`; T18c adds **`Grace`**, adds `TrialUsedAt` to the organization and the `TrialDays` 0–365 check.
+- Subscription status flow: Trialing → (Pending if the trial ends unpaid) → Active → Grace (renewal issued) → PastDue (due date passed) → Canceled (interval ended unpaid); Superseded on a plan change.
+- T18b changes the T18a check so `DueOn` is set on every invoice (renewal: issue + 7 days; First with a trial: the trial end date; every other kind: the issue date).
+- **Fit check:** a plan whose limits are below current usage cannot be chosen (for example 15 active users and a 10-user plan). The customer must reduce usage first. Admins get no override.
+- Monthly to yearly (or the reverse) is an ordinary plan change, since the interval belongs to the plan.
+- **Zero-price plans:** the invoice is issued for 0 and marked Paid automatically, so the subscription becomes Active at once. A payment of 0 is allowed.
+- **Price and region:** a plan change takes the price for the organization's current country. A renewal keeps the plan and price of the subscription being renewed; a country change does not affect it.
+- **Audit:** every change records who made it (customer or admin) and when. A reason is required when an admin makes it.
 - The expired renewal invoice stays as a record and is not collected.
+
+### Trial (decided 2026-12-08)
+
+- Choosing a plan with trial days creates the subscription as **Trialing** and issues its invoice at once. After sign-up and plan selection the frontend sends the customer straight to their dashboard.
+- **Paying during the trial ends the trial that day**; the subscription becomes Active and the cycle starts on the payment date.
+- **One trial per organization and per owner email.** The organization records it (`TrialUsedAt`, set when a trial starts). The owner-email check looks for any organization of that owner with `TrialUsedAt` set.
+- During the trial the subscription is **Trialing**. The First invoice is issued at sign-up and **due on the trial end date**.
+- **Trial ends unpaid:** the invoice becomes Overdue and the subscription Pending. The invoice stays payable until one interval after the trial end, then Expired (same as a plan change).
+- Trial days may exceed the interval (e.g. 60 days on a monthly plan); the payable window counts from the trial end. `TrialDays` is limited to 0–365 by a database check (T18c).
+- The invoice price is fixed at issue, so a price change during a long trial does not affect it.
+- After any late payment the cycle runs one full interval from the payment date (paid on the 20th → to the 20th of next month).
 
 ### Invoice status and the subscription
 
 | Invoice | Meaning | Effect on subscription |
 |---|---|---|
-| Open | Issued, not yet due | None (first invoice: subscription Pending) |
-| Overdue | Renewal invoice past its due date, unpaid | PastDue (grace, full access) |
-| Paid | Full amount recorded | Active, full access; extras granted |
-| Expired | Renewal unpaid when grace ends, or extras invoice unpaid at period end | Renewal: subscription Canceled. Extras: nothing granted |
-| Cancelled | Replaced by a new invoice | None; the replacement keeps the due date |
+| Open | Issued, due date not passed | Renewal: Grace. First with trial: Trialing. First/PlanChange: Pending |
+| Overdue | Past its due date, unpaid, still payable until the interval ends | Renewal: PastDue. First/PlanChange: stays Pending |
+| Paid | Full amount recorded | Active; paid after the due date restarts the cycle on the payment date; extras granted |
+| Expired | Unpaid when the interval ends; no longer payable | Subscription Canceled; no new invoice from the system. Extras: nothing granted |
+| Cancelled | Replaced by a new invoice, or its subscription was superseded by a plan change | None |
 | Voided | Issued by mistake; nothing owed, nothing replaces it | None |
 | PartiallyPaid | Not used yet | None |
 
@@ -176,7 +205,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 ### Statuses and invoice lines
 
-- **Subscription status:** Pending, Trialing, Active, PastDue, Canceled, Superseded. Only Trialing, Active and PastDue can be current.
+- **Subscription status:** Pending, Trialing, Active, Grace, PastDue, Canceled, Superseded. Trialing, Pending, Active, Grace and PastDue can be current.
 - **Invoice status:** Open, Overdue, PartiallyPaid, Paid, Expired, Voided, Cancelled.
 - **Invoice line:** `LineType` (Plan, ExtraSeats, ExtraFeature, UpgradeCharge, UpgradeCredit, Manual), `ApplicationId?`, `ApplicationFeatureId?`, Description (copied at issue), Quantity, UnitAmount, LineTotal, PeriodStart, PeriodEnd, `TenantFeatureAdjustmentId?`, SortOrder.
 
@@ -297,7 +326,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T16 ✅ 2026-12-08 | `OrganizationApplication` replaces the per-application organization columns. Done: one row per organization per product (`ExternalOrganizationId` as text, up to 100 characters, so any id format fits; `ProvisionedAt`); unique (organization, application) and (application, external id); the three old columns removed. `IsActive` with `DeactivatedAt`, `DeactivatedBy`, `DeactivationReason`: an admin can block one organization from one product. **The link can only take access away, never grant it**: an organization may use an application only if the application is active, the subscription includes it and is not Canceled, the link is active, and the feature is not disabled (checked by the entitlement endpoint, T38). Not tenant-filtered, because products look it up by their own id. Who creates the link (billing calls the product, or the product reports its id) is decided in T31. Migration `AddOrganizationApplications`. |
 | T17 ✅ 2026-12-08 | `UserApplicationAccount`. Done: an organization user's account in each product (`ExternalUserId` as text, up to 100 characters, not empty; `CreatedAt`; `IsActive`, `DeactivatedAt`, nullable `DeactivatedBy`). Unique (user, application) and (application, external id). Active accounts are that application's seats (users are separate per application). Inactive accounts are kept, never deleted. System admins never get accounts — enforced by the service, not the database. Products report accounts in T32. Migration `AddUserApplicationAccounts`. |
 | T18a ✅ 2026-12-08 | Done as below, plus `CompanyProfile` (our company as seller: name, legal name, registration number, email, phone, website, address; one row edited by admins, not configuration). Plan version and price are set together. Every kind must link to its plan, except **Manual**, which may link to a plan (a charge related to it) or have none (e.g. a setup fee) — enforced by the database. Database checks: total ≥ 0, period end ≥ start, due date present exactly on Renewal invoices, an invoice replaced at most once, line total = quantity × unit amount, quantity > 0. Migration `InvoiceStructure`. Scope: `Address` table (line 1, line 2, city, state, postal code, country) linked from `OrganizationDetail`; invoice header (statuses, kinds, no tax, seat columns removed, unique number, due date on renewals only, replacement chain, voided/cancelled trail, seller and payer copied as text at issue); invoice lines (application, feature, period, sort order, description; `LineTotal = Quantity × UnitAmount`); periods and due dates as `DateOnly` |
-| T18b | `InvoiceNumberCounter` (year, last number); `InvoiceDueDateExtension` history; payment cash fields (method, unique reference number, notes, attachment path, recorded by; one Succeeded payment per invoice; `Refunded` removed); unique webhook event per gateway |
+| T18b | `InvoiceNumberCounter` (year, last number); `InvoiceDueDateExtension` history (one per subscription period, 1–7 days later than the old date, `OriginalDueOn` on the invoice); payment cash fields (method, unique reference number, notes, attachment path, recorded by; one Succeeded payment per invoice; `Refunded` removed); unique webhook event per gateway |
 | T18c | Subscription cleanup (`BilledSeats` and `CancelAtPeriodEnd` removed); subscription change becomes a single `PlanChange` type without proration columns |
 | T19 | Subscription snapshot tables |
 
