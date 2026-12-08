@@ -4,13 +4,9 @@ namespace Billing.Core.Domain.Entities.Billing;
 
 public enum InvoiceLineType
 {
-    BasePlan = 0,
-    ExtraQuota = 1,
-    UpgradeNewProrated = 2,
-    UpgradeCredit = 3,
-    CarryoverCredit = 4,
-    Tax = 5,
-    Other = 6
+    Plan = 0,
+    ExtraUnits = 1,
+    Manual = 2
 }
 
 public class BillingInvoiceLine : IEntity, ITenant, IFinancialRecord
@@ -19,9 +15,14 @@ public class BillingInvoiceLine : IEntity, ITenant, IFinancialRecord
     public Guid TenantId { get; set; }
     public Guid BillingInvoiceId { get; set; }
     public InvoiceLineType LineType { get; set; }
-    public string? Description { get; set; }
+    public Guid? ApplicationId { get; set; }
+    public Guid? ApplicationFeatureId { get; set; }
+    public string Description { get; set; } = string.Empty;
     public int Quantity { get; set; }
     public decimal UnitAmount { get; set; }
     public decimal LineTotal { get; set; }
+    public DateOnly? PeriodStart { get; set; }
+    public DateOnly? PeriodEnd { get; set; }
+    public int SortOrder { get; set; }
     public Guid? TenantFeatureAdjustmentId { get; set; }
 }

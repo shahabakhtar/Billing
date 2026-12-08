@@ -22,6 +22,40 @@ namespace Billing.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Address", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("Line1")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Line2")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PostalCode")
+                        .HasColumnType("text");
+
+                    b.Property<string>("State")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CountryCode");
+
+                    b.ToTable("Addresses");
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Application", b =>
                 {
                     b.Property<Guid>("Id")
@@ -177,35 +211,27 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<decimal>("BaseAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
-                    b.Property<int>("BilledSeatsSnapshot")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid>("BillingPlanPriceId")
+                    b.Property<Guid?>("BillingPlanPriceId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("BillingPlanVersionId")
+                    b.Property<Guid?>("BillingPlanVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CancelledBy")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Currency")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime?>("DueAt")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<DateOnly?>("DueOn")
+                        .HasColumnType("date");
 
                     b.Property<string>("ExternalInvoiceId")
                         .IsRequired()
                         .HasColumnType("text");
-
-                    b.Property<decimal?>("ExtraSeatAmountSnapshot")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
-                    b.Property<int>("ExtraSeatCount")
-                        .HasColumnType("integer");
 
                     b.Property<int>("IntervalSnapshot")
                         .HasColumnType("integer");
@@ -223,11 +249,23 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("PeriodEnd")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<string>("PayerAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
 
-                    b.Property<DateTime>("PeriodStart")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<string>("PayerEmail")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PayerName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("PeriodEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date");
 
                     b.Property<string>("PlanNameSnapshot")
                         .IsRequired()
@@ -237,21 +275,25 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("SeatBillingModelSnapshot")
-                        .HasColumnType("integer");
+                    b.Property<Guid?>("ReplacesInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SellerAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SellerEmail")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SellerName")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
-                    b.Property<decimal>("Subtotal")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
-                    b.Property<decimal>("TaxAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
-                    b.Property<string>("TaxLabel")
+                    b.Property<string>("StatusReason")
                         .HasColumnType("text");
 
                     b.Property<Guid>("TenantId")
@@ -273,6 +315,12 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<int>("VersionNumberSnapshot")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("VoidedBy")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BillingPlanPriceId");
@@ -282,9 +330,21 @@ namespace Billing.Infrastructure.Migrations
                     b.HasIndex("Number")
                         .IsUnique();
 
+                    b.HasIndex("ReplacesInvoiceId")
+                        .IsUnique();
+
                     b.HasIndex("TenantSubscriptionId");
 
-                    b.ToTable("BillingInvoices");
+                    b.ToTable("BillingInvoices", t =>
+                        {
+                            t.HasCheckConstraint("CK_BillingInvoices_DueOn", "(\"Kind\" = 1) = (\"DueOn\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_BillingInvoices_Period", "\"PeriodEnd\" >= \"PeriodStart\"");
+
+                            t.HasCheckConstraint("CK_BillingInvoices_Plan", "(\"BillingPlanVersionId\" IS NULL) = (\"BillingPlanPriceId\" IS NULL) AND (\"BillingPlanVersionId\" IS NOT NULL OR \"Kind\" = 4)");
+
+                            t.HasCheckConstraint("CK_BillingInvoices_Total", "\"Total\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingInvoiceLine", b =>
@@ -293,10 +353,17 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ApplicationFeatureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("BillingInvoiceId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Description")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<decimal>("LineTotal")
@@ -306,7 +373,16 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<int>("LineType")
                         .HasColumnType("integer");
 
+                    b.Property<DateOnly?>("PeriodEnd")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("PeriodStart")
+                        .HasColumnType("date");
+
                     b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
                         .HasColumnType("integer");
 
                     b.Property<Guid?>("TenantFeatureAdjustmentId")
@@ -321,11 +397,20 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BillingInvoiceId");
+                    b.HasIndex("ApplicationFeatureId");
+
+                    b.HasIndex("ApplicationId");
 
                     b.HasIndex("TenantFeatureAdjustmentId");
 
-                    b.ToTable("BillingInvoiceLines");
+                    b.HasIndex("BillingInvoiceId", "SortOrder");
+
+                    b.ToTable("BillingInvoiceLines", t =>
+                        {
+                            t.HasCheckConstraint("CK_BillingInvoiceLines_LineTotal", "\"LineTotal\" = \"Quantity\" * \"UnitAmount\"");
+
+                            t.HasCheckConstraint("CK_BillingInvoiceLines_Quantity", "\"Quantity\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingInvoicePayment", b =>
@@ -936,6 +1021,9 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AddressId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("BillingCountryId")
                         .HasColumnType("uuid");
 
@@ -974,6 +1062,8 @@ namespace Billing.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AddressId");
 
                     b.HasIndex("BillingCountryId");
 
@@ -1344,6 +1434,52 @@ namespace Billing.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("UsageCounters");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.CompanyProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AddressId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("LegalName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RegistrationNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Website")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AddressId");
+
+                    b.ToTable("CompanyProfiles");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Country", b =>
@@ -1803,6 +1939,16 @@ namespace Billing.Infrastructure.Migrations
                     b.ToTable("UserLoginTokens");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Address", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Country", "Country")
+                        .WithMany()
+                        .HasForeignKey("CountryCode")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Country");
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.ApplicationFeature", b =>
                 {
                     b.HasOne("Billing.Core.Domain.Entities.Application", "Application")
@@ -1834,24 +1980,39 @@ namespace Billing.Infrastructure.Migrations
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", null)
                         .WithMany()
                         .HasForeignKey("BillingPlanPriceId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanVersion", null)
                         .WithMany()
                         .HasForeignKey("BillingPlanVersionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingInvoice", "ReplacesInvoice")
+                        .WithOne()
+                        .HasForeignKey("Billing.Core.Domain.Entities.Billing.BillingInvoice", "ReplacesInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Billing.Core.Domain.Entities.Billing.TenantSubscription", null)
                         .WithMany("Invoices")
                         .HasForeignKey("TenantSubscriptionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ReplacesInvoice");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingInvoiceLine", b =>
                 {
+                    b.HasOne("Billing.Core.Domain.Entities.ApplicationFeature", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationFeatureId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Billing.Core.Domain.Entities.Application", null)
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingInvoice", null)
                         .WithMany("Lines")
                         .HasForeignKey("BillingInvoiceId")
@@ -2085,6 +2246,11 @@ namespace Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.OrganizationDetail", b =>
                 {
+                    b.HasOne("Billing.Core.Domain.Entities.Address", "Address")
+                        .WithMany()
+                        .HasForeignKey("AddressId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingCountry", "BillingCountry")
                         .WithMany()
                         .HasForeignKey("BillingCountryId")
@@ -2100,6 +2266,8 @@ namespace Billing.Infrastructure.Migrations
                         .HasForeignKey("Billing.Core.Domain.Entities.Billing.OrganizationDetail", "TenantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Address");
 
                     b.Navigation("BillingCountry");
 
@@ -2224,6 +2392,16 @@ namespace Billing.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("ToSubscriptionId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.CompanyProfile", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Address", "Address")
+                        .WithMany()
+                        .HasForeignKey("AddressId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Address");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Permission", b =>

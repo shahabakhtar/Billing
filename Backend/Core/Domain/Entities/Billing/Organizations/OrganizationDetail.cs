@@ -18,6 +18,9 @@ public class OrganizationDetail : IEntity, ITenant
     public string PhoneNumber { get; set; } = string.Empty;
     public string Website { get; set; } = string.Empty;
 
+    public Guid? AddressId { get; set; }
+    public Address? Address { get; set; }
+
     public Guid? BillingCountryId { get; set; }
     public BillingCountry? BillingCountry { get; set; }
 
