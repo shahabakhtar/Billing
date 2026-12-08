@@ -86,7 +86,7 @@ public class AppDbContext : DbContext
 
     public DbSet<BillingInvoice> BillingInvoices => Set<BillingInvoice>();
     public DbSet<BillingInvoiceLine> BillingInvoiceLines => Set<BillingInvoiceLine>();
-    public DbSet<BillingPayment> BillingPayments => Set<BillingPayment>();
+    public DbSet<BillingInvoicePayment> BillingInvoicePayments => Set<BillingInvoicePayment>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
 
     #endregion
@@ -437,7 +437,7 @@ public class AppDbContext : DbContext
             .HasOne(adjustment => adjustment.Subscription)
             .WithMany(subscription => subscription.FeatureAdjustments)
             .HasForeignKey(adjustment => adjustment.TenantSubscriptionId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TenantFeatureAdjustment>()
             .HasOne(adjustment => adjustment.ApplicationFeature)
             .WithMany()
@@ -544,7 +544,7 @@ public class AppDbContext : DbContext
             .HasMany(invoice => invoice.Lines)
             .WithOne()
             .HasForeignKey(line => line.BillingInvoiceId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingInvoiceLine>().Property(line => line.UnitAmount).HasPrecision(18, 2);
         modelBuilder.Entity<BillingInvoiceLine>().Property(line => line.LineTotal).HasPrecision(18, 2);
         modelBuilder.Entity<BillingInvoiceLine>()
@@ -552,13 +552,13 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(line => line.TenantFeatureAdjustmentId)
             .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<BillingPayment>().Property(payment => payment.Amount).HasPrecision(18, 2);
-        modelBuilder.Entity<BillingPayment>()
+        modelBuilder.Entity<BillingInvoicePayment>().Property(payment => payment.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<BillingInvoicePayment>()
             .HasOne<BillingInvoice>()
             .WithMany()
             .HasForeignKey(payment => payment.BillingInvoiceId)
-            .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<BillingPayment>()
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<BillingInvoicePayment>()
             .HasOne<BillingGateway>()
             .WithMany()
             .HasForeignKey(payment => payment.BillingGatewayId)
@@ -654,6 +654,7 @@ public class AppDbContext : DbContext
 
     public override int SaveChanges()
     {
+        RefuseFinancialRecordDeletes();
         SetTenant();
         SetAuditFields();
         return base.SaveChanges();
@@ -661,9 +662,19 @@ public class AppDbContext : DbContext
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        RefuseFinancialRecordDeletes();
         SetTenant();
         SetAuditFields();
         return base.SaveChangesAsync(cancellationToken);
+    }
+
+    private void RefuseFinancialRecordDeletes()
+    {
+        var deleted = ChangeTracker.Entries<IFinancialRecord>()
+            .FirstOrDefault(entry => entry.State == EntityState.Deleted);
+        if (deleted is not null)
+            throw new InvalidOperationException(
+                $"{deleted.Entity.GetType().Name} is a financial record and is never deleted; change its status instead.");
     }
 
     private void ApplyFilter<TEntity>(ModelBuilder modelBuilder) where TEntity : class

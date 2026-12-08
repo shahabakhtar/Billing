@@ -9,7 +9,7 @@ public enum FeatureAdjustmentStatus
     Canceled = 2
 }
 
-public class TenantFeatureAdjustment : IEntity, ITenant
+public class TenantFeatureAdjustment : IEntity, ITenant, IFinancialRecord
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

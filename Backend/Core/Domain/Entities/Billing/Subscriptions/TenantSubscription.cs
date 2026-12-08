@@ -12,7 +12,7 @@ public enum SubscriptionStatus
     Pending = 5
 }
 
-public class TenantSubscription : IEntity, ITenant
+public class TenantSubscription : IEntity, ITenant, IFinancialRecord
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

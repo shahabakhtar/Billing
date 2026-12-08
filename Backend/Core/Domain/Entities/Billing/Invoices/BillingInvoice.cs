@@ -19,7 +19,7 @@ public enum InvoiceStatus
     Uncollectible = 4
 }
 
-public class BillingInvoice : IEntity, ITenant
+public class BillingInvoice : IEntity, ITenant, IFinancialRecord
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

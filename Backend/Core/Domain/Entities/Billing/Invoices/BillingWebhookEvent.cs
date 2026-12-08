@@ -2,7 +2,7 @@ using Billing.Core.Domain.Common;
 
 namespace Billing.Core.Domain.Entities.Billing;
 
-public class BillingWebhookEvent : IEntity
+public class BillingWebhookEvent : IEntity, IFinancialRecord
 {
     public Guid Id { get; set; }
     public string GatewayCode { get; set; } = string.Empty;
