@@ -328,7 +328,7 @@ namespace Billing.Infrastructure.Migrations
                     b.ToTable("BillingInvoiceLines");
                 });
 
-            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPayment", b =>
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingInvoicePayment", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -371,7 +371,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("BillingInvoiceId");
 
-                    b.ToTable("BillingPayments");
+                    b.ToTable("BillingInvoicePayments");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlan", b =>
@@ -1786,7 +1786,7 @@ namespace Billing.Infrastructure.Migrations
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingInvoice", null)
                         .WithMany("Lines")
                         .HasForeignKey("BillingInvoiceId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Billing.Core.Domain.Entities.Billing.TenantFeatureAdjustment", null)
@@ -1795,7 +1795,7 @@ namespace Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
-            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPayment", b =>
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingInvoicePayment", b =>
                 {
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingGateway", null)
                         .WithMany()
@@ -1805,7 +1805,7 @@ namespace Billing.Infrastructure.Migrations
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingInvoice", null)
                         .WithMany()
                         .HasForeignKey("BillingInvoiceId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -2053,7 +2053,7 @@ namespace Billing.Infrastructure.Migrations
                     b.HasOne("Billing.Core.Domain.Entities.Billing.TenantSubscription", "Subscription")
                         .WithMany("FeatureAdjustments")
                         .HasForeignKey("TenantSubscriptionId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("ApplicationFeature");

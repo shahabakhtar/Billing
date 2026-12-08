@@ -16,7 +16,7 @@ public enum SubscriptionChangeStatus
     Canceled = 3
 }
 
-public class TenantSubscriptionChange : IEntity, ITenant
+public class TenantSubscriptionChange : IEntity, ITenant, IFinancialRecord
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

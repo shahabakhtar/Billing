@@ -13,7 +13,7 @@ public enum InvoiceLineType
     Other = 6
 }
 
-public class BillingInvoiceLine : IEntity, ITenant
+public class BillingInvoiceLine : IEntity, ITenant, IFinancialRecord
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

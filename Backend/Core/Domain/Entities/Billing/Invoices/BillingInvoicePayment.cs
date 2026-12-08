@@ -10,7 +10,7 @@ public enum PaymentStatus
     Refunded = 3
 }
 
-public class BillingPayment : IEntity, ITenant
+public class BillingInvoicePayment : IEntity, ITenant, IFinancialRecord
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
