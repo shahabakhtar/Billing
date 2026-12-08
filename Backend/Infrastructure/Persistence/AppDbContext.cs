@@ -110,6 +110,7 @@ public class AppDbContext : DbContext
     public const string RoleNameIndex = "IX_Roles_Portal_Name_Lower";
 
     public DbSet<User> Users => Set<User>();
+    public DbSet<UserApplicationAccount> UserApplicationAccounts => Set<UserApplicationAccount>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserActionToken> UserActionTokens => Set<UserActionToken>();
     public DbSet<Permission> Permissions => Set<Permission>();
@@ -612,6 +613,22 @@ public class AppDbContext : DbContext
                 .WithMany(user => user.ActionTokens)
                 .HasForeignKey(entity => entity.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<UserApplicationAccount>(account =>
+        {
+            account.HasOne(entity => entity.User)
+                .WithMany()
+                .HasForeignKey(entity => entity.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            account.HasOne(entity => entity.Application)
+                .WithMany()
+                .HasForeignKey(entity => entity.ApplicationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            account.Property(entity => entity.ExternalUserId).HasMaxLength(100);
+            account.HasIndex(entity => new { entity.UserId, entity.ApplicationId }).IsUnique();
+            account.HasIndex(entity => new { entity.ApplicationId, entity.ExternalUserId }).IsUnique();
+            account.ToTable(table => table.HasCheckConstraint(
+                "CK_UserApplicationAccounts_ExternalUserId", "length(\"ExternalUserId\") > 0"));
         });
         modelBuilder.Entity<User>(user =>
         {

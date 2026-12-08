@@ -1675,6 +1675,49 @@ namespace Billing.Infrastructure.Migrations
                     b.ToTable("UserActionTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.UserApplicationAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeactivatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeactivatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalUserId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId", "ExternalUserId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "ApplicationId")
+                        .IsUnique();
+
+                    b.ToTable("UserApplicationAccounts", t =>
+                        {
+                            t.HasCheckConstraint("CK_UserApplicationAccounts_ExternalUserId", "length(\"ExternalUserId\") > 0");
+                        });
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.UserLoginHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2227,6 +2270,25 @@ namespace Billing.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.UserApplicationAccount", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Billing.Core.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Application");
 
                     b.Navigation("User");
                 });
