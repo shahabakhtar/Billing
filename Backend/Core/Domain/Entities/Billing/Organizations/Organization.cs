@@ -13,10 +13,7 @@ public class Organization : IEntity
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 
-    public Guid? SuitesOrganizationId { get; set; }
-    public Guid? TimeLinksOrganizationId { get; set; }
-    public Guid? MattermostOrganizationId { get; set; }
-
     public OrganizationDetail? Detail { get; set; }
     public OrganizationSettings? Settings { get; set; }
+    public List<OrganizationApplication> Applications { get; set; } = [];
 }

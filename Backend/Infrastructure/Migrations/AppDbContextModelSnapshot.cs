@@ -864,9 +864,6 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<Guid?>("MattermostOrganizationId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
@@ -875,33 +872,62 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<Guid?>("SuitesOrganizationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("TimeLinksOrganizationId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MattermostOrganizationId")
-                        .IsUnique()
-                        .HasFilter("\"MattermostOrganizationId\" IS NOT NULL");
-
                     b.HasIndex("Slug")
                         .IsUnique();
 
-                    b.HasIndex("SuitesOrganizationId")
-                        .IsUnique()
-                        .HasFilter("\"SuitesOrganizationId\" IS NOT NULL");
-
-                    b.HasIndex("TimeLinksOrganizationId")
-                        .IsUnique()
-                        .HasFilter("\"TimeLinksOrganizationId\" IS NOT NULL");
-
                     b.ToTable("Organizations");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.OrganizationApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeactivatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeactivatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeactivationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ExternalOrganizationId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ProvisionedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId", "ExternalOrganizationId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "ApplicationId")
+                        .IsUnique();
+
+                    b.ToTable("OrganizationApplications", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrganizationApplications_ExternalOrganizationId", "length(\"ExternalOrganizationId\") > 0");
+                        });
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.OrganizationDetail", b =>
@@ -1995,6 +2021,25 @@ namespace Billing.Infrastructure.Migrations
                     b.Navigation("Region");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.OrganizationApplication", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.Organization", "Organization")
+                        .WithMany("Applications")
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+
+                    b.Navigation("Organization");
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.OrganizationDetail", b =>
                 {
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingCountry", "BillingCountry")
@@ -2261,6 +2306,8 @@ namespace Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.Organization", b =>
                 {
+                    b.Navigation("Applications");
+
                     b.Navigation("Detail");
 
                     b.Navigation("Settings");

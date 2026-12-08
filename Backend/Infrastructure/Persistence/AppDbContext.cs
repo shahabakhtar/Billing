@@ -34,6 +34,7 @@ public class AppDbContext : DbContext
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<OrganizationDetail> OrganizationDetails => Set<OrganizationDetail>();
     public DbSet<OrganizationSettings> OrganizationSettings => Set<OrganizationSettings>();
+    public DbSet<OrganizationApplication> OrganizationApplications => Set<OrganizationApplication>();
 
     #endregion
 
@@ -148,18 +149,23 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Organization>()
             .HasIndex(organization => organization.Slug)
             .IsUnique();
-        modelBuilder.Entity<Organization>()
-            .HasIndex(organization => organization.SuitesOrganizationId)
-            .IsUnique()
-            .HasFilter("\"SuitesOrganizationId\" IS NOT NULL");
-        modelBuilder.Entity<Organization>()
-            .HasIndex(organization => organization.TimeLinksOrganizationId)
-            .IsUnique()
-            .HasFilter("\"TimeLinksOrganizationId\" IS NOT NULL");
-        modelBuilder.Entity<Organization>()
-            .HasIndex(organization => organization.MattermostOrganizationId)
-            .IsUnique()
-            .HasFilter("\"MattermostOrganizationId\" IS NOT NULL");
+        modelBuilder.Entity<OrganizationApplication>(link =>
+        {
+            link.HasOne(entity => entity.Organization)
+                .WithMany(organization => organization.Applications)
+                .HasForeignKey(entity => entity.OrganizationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            link.HasOne(entity => entity.Application)
+                .WithMany()
+                .HasForeignKey(entity => entity.ApplicationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            link.Property(entity => entity.ExternalOrganizationId).HasMaxLength(100);
+            link.Property(entity => entity.DeactivationReason).HasMaxLength(500);
+            link.HasIndex(entity => new { entity.OrganizationId, entity.ApplicationId }).IsUnique();
+            link.HasIndex(entity => new { entity.ApplicationId, entity.ExternalOrganizationId }).IsUnique();
+            link.ToTable(table => table.HasCheckConstraint(
+                "CK_OrganizationApplications_ExternalOrganizationId", "length(\"ExternalOrganizationId\") > 0"));
+        });
         modelBuilder.Entity<Organization>()
             .HasOne(organization => organization.Detail)
             .WithOne(detail => detail.Organization)
