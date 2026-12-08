@@ -8,6 +8,8 @@ export const Permissions = {
   SubscriptionsUpdate: 'update_subscriptions',
   InvoicesRead: 'read_invoices',
   InvoicesCreate: 'create_invoices',
+  PaymentsRecord: 'record_payments',
+  InvoicesExtendDueDate: 'extend_invoice_due_date',
   EntitlementsRead: 'read_entitlements',
   UsersRead: 'read_users',
   UsersCreate: 'create_users',

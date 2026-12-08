@@ -20,8 +20,8 @@ public class InvoiceStructureTests
     [Fact]
     public async Task ARenewalInvoice_WithLines_IsSaved_AndKeepsItsCopiedDetails()
     {
-        var subscription = await SeedSubscriptionAsync();
-        var invoice = NewInvoice(subscription, InvoiceKind.Renewal, dueOn: new DateOnly(2027, 1, 1));
+        var subscription = await SeedSubscriptionAsync(_factory);
+        var invoice = NewInvoice(subscription, InvoiceKind.Renewal);
         invoice.Lines =
         [
             Line(subscription.TenantId, InvoiceLineType.Plan, 1, 5000m, 0),
@@ -40,15 +40,20 @@ public class InvoiceStructureTests
     }
 
     [Theory]
-    [InlineData(InvoiceKind.Renewal, false)]
-    [InlineData(InvoiceKind.First, true)]
-    [InlineData(InvoiceKind.Extras, true)]
-    public async Task DueDate_IsRequiredOnRenewals_AndRefusedOnOtherKinds(InvoiceKind kind, bool withDueDate)
+    [InlineData(0, true)]
+    [InlineData(7, true)]
+    [InlineData(8, false)]
+    [InlineData(-1, false)]
+    public async Task TheDueDate_MovesAtMostSevenDaysFromTheOriginal(int days, bool allowed)
     {
-        var subscription = await SeedSubscriptionAsync();
-        var invoice = NewInvoice(subscription, kind, withDueDate ? new DateOnly(2027, 1, 1) : null);
+        var subscription = await SeedSubscriptionAsync(_factory);
+        var invoice = NewInvoice(subscription, InvoiceKind.Renewal);
+        invoice.DueOn = invoice.OriginalDueOn.AddDays(days);
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(invoice));
+        if (allowed)
+            await SaveAsync(invoice);
+        else
+            await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(invoice));
     }
 
     [Theory]
@@ -56,8 +61,8 @@ public class InvoiceStructureTests
     [InlineData(false)]
     public async Task AManualInvoice_MayHaveAPlanOrNone(bool withPlan)
     {
-        var subscription = await SeedSubscriptionAsync();
-        var invoice = NewInvoice(subscription, InvoiceKind.Manual, null);
+        var subscription = await SeedSubscriptionAsync(_factory);
+        var invoice = NewInvoice(subscription, InvoiceKind.Manual);
         if (!withPlan)
         {
             invoice.BillingPlanVersionId = null;
@@ -73,8 +78,8 @@ public class InvoiceStructureTests
     [InlineData(InvoiceKind.PlanChange)]
     public async Task OtherKinds_WithoutAPlan_AreRefused(InvoiceKind kind)
     {
-        var subscription = await SeedSubscriptionAsync();
-        var invoice = NewInvoice(subscription, kind, null);
+        var subscription = await SeedSubscriptionAsync(_factory);
+        var invoice = NewInvoice(subscription, kind);
         invoice.BillingPlanVersionId = null;
         invoice.BillingPlanPriceId = null;
 
@@ -84,8 +89,8 @@ public class InvoiceStructureTests
     [Fact]
     public async Task APlanVersionWithoutItsPrice_IsRefused()
     {
-        var subscription = await SeedSubscriptionAsync();
-        var invoice = NewInvoice(subscription, InvoiceKind.Manual, null);
+        var subscription = await SeedSubscriptionAsync(_factory);
+        var invoice = NewInvoice(subscription, InvoiceKind.Manual);
         invoice.BillingPlanPriceId = null;
 
         await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(invoice));
@@ -94,8 +99,8 @@ public class InvoiceStructureTests
     [Fact]
     public async Task ALineWhoseTotalIsNotQuantityTimesUnit_IsRefused()
     {
-        var subscription = await SeedSubscriptionAsync();
-        var invoice = NewInvoice(subscription, InvoiceKind.First, null);
+        var subscription = await SeedSubscriptionAsync(_factory);
+        var invoice = NewInvoice(subscription, InvoiceKind.First);
         var line = Line(subscription.TenantId, InvoiceLineType.Plan, 2, 100m, 0);
         line.LineTotal = 150m;
         invoice.Lines = [line];
@@ -106,15 +111,15 @@ public class InvoiceStructureTests
     [Fact]
     public async Task AnInvoice_CanBeReplacedOnlyOnce()
     {
-        var subscription = await SeedSubscriptionAsync();
-        var original = NewInvoice(subscription, InvoiceKind.Renewal, new DateOnly(2027, 1, 1));
+        var subscription = await SeedSubscriptionAsync(_factory);
+        var original = NewInvoice(subscription, InvoiceKind.Renewal);
         await SaveAsync(original);
 
-        var replacement = NewInvoice(subscription, InvoiceKind.Renewal, original.DueOn);
+        var replacement = NewInvoice(subscription, InvoiceKind.Renewal);
         replacement.ReplacesInvoiceId = original.Id;
         await SaveAsync(replacement);
 
-        var second = NewInvoice(subscription, InvoiceKind.Renewal, original.DueOn);
+        var second = NewInvoice(subscription, InvoiceKind.Renewal);
         second.ReplacesInvoiceId = original.Id;
         await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(second));
     }
@@ -122,11 +127,11 @@ public class InvoiceStructureTests
     [Fact]
     public async Task InvoiceNumbers_AreUnique()
     {
-        var subscription = await SeedSubscriptionAsync();
-        var first = NewInvoice(subscription, InvoiceKind.First, null);
+        var subscription = await SeedSubscriptionAsync(_factory);
+        var first = NewInvoice(subscription, InvoiceKind.First);
         await SaveAsync(first);
 
-        var duplicate = NewInvoice(subscription, InvoiceKind.First, null);
+        var duplicate = NewInvoice(subscription, InvoiceKind.First);
         duplicate.Number = first.Number;
         await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(duplicate));
     }
@@ -142,7 +147,7 @@ public class InvoiceStructureTests
         await context.SaveChangesAsync();
     }
 
-    private static BillingInvoice NewInvoice(TenantSubscription subscription, InvoiceKind kind, DateOnly? dueOn) => new()
+    internal static BillingInvoice NewInvoice(TenantSubscription subscription, InvoiceKind kind) => new()
     {
         Id = Guid.NewGuid(),
         TenantId = subscription.TenantId,
@@ -163,7 +168,8 @@ public class InvoiceStructureTests
         PeriodStart = new DateOnly(2027, 1, 1),
         PeriodEnd = new DateOnly(2027, 2, 1),
         IssuedAt = DateTime.UtcNow,
-        DueOn = dueOn
+        DueOn = new DateOnly(2027, 1, 1),
+        OriginalDueOn = new DateOnly(2027, 1, 1)
     };
 
     private static BillingInvoiceLine Line(
@@ -190,9 +196,9 @@ public class InvoiceStructureTests
         await context.SaveChangesAsync();
     }
 
-    private async Task<TenantSubscription> SeedSubscriptionAsync()
+    internal static async Task<TenantSubscription> SeedSubscriptionAsync(BillingApiFactory factory)
     {
-        using var scope = _factory.Services.CreateScope();
+        using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var region = new BillingRegion { Id = Guid.NewGuid(), Code = $"R{Guid.NewGuid():N}"[..10], Name = "Test", Currency = Currency.PKR };
         var price = new BillingPlanPrice { Id = Guid.NewGuid(), Region = region, Currency = Currency.PKR, Amount = 5000m, CreatedAt = DateTime.UtcNow };

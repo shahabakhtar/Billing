@@ -30,6 +30,8 @@ public static class Permissions
 
     public const string InvoicesRead = "read_invoices";
     public const string InvoicesCreate = "create_invoices";
+    public const string PaymentsRecord = "record_payments";
+    public const string InvoicesExtendDueDate = "extend_invoice_due_date";
 
     public const string EntitlementsRead = "read_entitlements";
 
@@ -53,6 +55,8 @@ public static class Permissions
         Item(SubscriptionsUpdate, "Subscriptions", "Update", "Update Subscriptions", SubscriptionsRead),
         Item(InvoicesRead, "Invoices", "Read", "Read Invoices"),
         Item(InvoicesCreate, "Invoices", "Create", "Create Invoices", InvoicesRead),
+        Item(PaymentsRecord, "Invoices", "Record payments", "Record Payments", InvoicesRead),
+        Item(InvoicesExtendDueDate, "Invoices", "Extend due date", "Extend Invoice Due Date", InvoicesRead),
         Item(EntitlementsRead, "Entitlements", "Read", "Read Entitlements"),
         Item(UsersRead, "Users", "Read", "Read Users"),
         Item(UsersCreate, "Users", "Create", "Create Users", UsersRead),
