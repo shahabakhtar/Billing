@@ -4,12 +4,20 @@ namespace Billing.Core.Domain.Entities.Billing;
 
 public enum SubscriptionStatus
 {
+    /// <summary>In its trial. The First invoice is due on the trial end date; paying ends the trial that day and starts the cycle.</summary>
     Trialing = 0,
+    /// <summary>Paid for the current cycle.</summary>
     Active = 1,
+    /// <summary>The renewal invoice's due date passed unpaid. Still payable until the interval ends; paying restarts the cycle on the payment date.</summary>
     PastDue = 2,
+    /// <summary>The interval ended unpaid. Never current again; the system issues no new invoice, and data is kept.</summary>
     Canceled = 3,
+    /// <summary>Replaced by a plan change. Never renewed or current again; its open invoices are Cancelled.</summary>
     Superseded = 4,
-    Pending = 5
+    /// <summary>A new plan (plan change, or a trial ended unpaid) whose invoice is not paid yet. Payable until the interval ends, then Canceled.</summary>
+    Pending = 5,
+    /// <summary>A renewal invoice is issued and within its 7-day due period. Still active; paying returns it to Active.</summary>
+    Grace = 6
 }
 
 public class TenantSubscription : IEntity, ITenant, IFinancialRecord
@@ -28,16 +36,14 @@ public class TenantSubscription : IEntity, ITenant, IFinancialRecord
 
     public bool IsCurrent { get; set; }
     public SubscriptionStatus Status { get; set; }
-    public int BilledSeats { get; set; }
 
     public DateTime StartedAt { get; set; }
     public DateTime? EndedAt { get; set; }
 
-    public DateTime CurrentPeriodStart { get; set; }
-    public DateTime CurrentPeriodEnd { get; set; }
+    public DateOnly CurrentPeriodStart { get; set; }
+    public DateOnly CurrentPeriodEnd { get; set; }
     public DateTime? TrialEndsAt { get; set; }
     public DateTime? CanceledAt { get; set; }
-    public bool CancelAtPeriodEnd { get; set; }
 
     public Guid? ReplacedSubscriptionId { get; set; }
     public TenantSubscription? ReplacedSubscription { get; set; }

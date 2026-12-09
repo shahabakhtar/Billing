@@ -12,6 +12,8 @@ public class Organization : IEntity
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    /// <summary>Set when the organization starts its one trial.</summary>
+    public DateTime? TrialUsedAt { get; set; }
 
     public OrganizationDetail? Detail { get; set; }
     public OrganizationSettings? Settings { get; set; }
