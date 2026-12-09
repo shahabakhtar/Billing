@@ -114,6 +114,19 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **Cash gateway** = offline payment (bank transfer or cash in hand). The admin records it manually: amount, date, method, reference or receipt number, notes, attachment, and who recorded it.
 - `PartiallyPaid` exists. For now the admin must record the **full** amount; partial payments come later.
 
+### Gateways (decided 2026-12-09)
+
+- Gateways (Cash, Polar, Stripe) are defined in code and are **read-only** in the admin portal; a gateway can only be switched off in code.
+- **Merchant of record** = the legal seller: on the card statement, responsible for sales tax/VAT and chargebacks. Polar is one; Stripe is a payment processor (we are the seller) and Cash is us. Stripe's flag was corrected to false.
+- **Cash is attached to every region** automatically (new regions on create, existing ones at startup) and can never be detached or disabled. Admins with `record_payments` can always record cash.
+- A region lists its gateways in **checkout order**. A gateway used by **any plan price in the region** (active or not) **cannot be detached, only disabled**. A gateway switched off in code cannot be newly attached; existing links stay and checkout hides it.
+- A plan price may list **no online gateway**: Cash is always allowed. The regions list warns **"No online gateway"** or **"No active online gateway"**.
+- **Disable check (warning only, never blocks):** before disabling, the admin sees payments in progress on that gateway in the region, unpaid invoices in the region, renewals due in the next **14 days** (a setting later) and whether it is the region's **last online gateway**.
+- **An invoice is not tied to a gateway:** the customer is offered the gateways enabled for their region at the moment they pay. With no online gateway, the invoice page says online payment is unavailable and to contact us to pay in cash.
+- **Gateway confirmations are always processed:** a payment started before a gateway was disabled (or switched off in code) is still completed by the gateway's webhook. Region settings only decide what new checkouts offer.
+- **Checkouts are one-off payments of the invoice amount** (no gateway-managed subscriptions or plan products), so a price that changes at renewal needs nothing synced to the gateway. Automatic card charging is not used for now; if added later, disabling a gateway must account for it.
+- **Known gap:** gateways do not list supported currencies yet, so a gateway can be attached to a region whose currency it cannot charge (e.g. Polar, USD only). To add later.
+
 ### Mid-period purchases (decided 2026-12-07)
 
 - Extra seats and priced extra features bought during a period are **paid before they are granted**.
@@ -153,8 +166,10 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 - Every organization is given a country when it is created. Its region comes from that country; if the country has no region, the default region is used.
 - The IP country is used only when there is no organization country yet (the public pricing page before signing up).
-- The region is stored on the subscription; later charges follow the organization's country.
-- An organization may change its country after subscribing. Renewals keep the subscription's price; the new country's price applies only when the plan is changed (decided 2026-12-08). (Known loophole, accepted for now.)
+- The region is stored on the subscription's price copy (`SubscriptionPlanPrice`), and the subscription records the country (`CountryCode`) the price was taken for.
+- An organization may change its country after subscribing. The running subscription is not affected; the next renewal or plan change takes the new country's price (decided 2026-12-09, replacing the 2026-12-08 rule).
+- **Countries point to `Country` (decided 2026-12-09):** `OrganizationDetail.CountryCode` and `TenantSubscription.CountryCode` point straight to the world country list. `BillingCountry` is only the mapping country → region: a country is in **at most one** region (unique); a country in no region, or in an inactive region, uses the **default region**.
+- **Region rules:** exactly one default region, and it is active; the first region created becomes the default; another region becomes default only by marking it so (the old one is cleared). The currency is locked once any plan is priced in the region. Regions are never deleted, only deactivated; deactivating moves their countries to the default region for new subscriptions and renewals.
 
 ### Renewal and non-payment (final, decided 2026-12-08 by the owner; day counts are settings)
 
@@ -263,6 +278,8 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - All notifications (invoice issued, reminders, overdue, subscription canceled, plan changes) are built **after billing is complete** (decided 2026-12-07).
 - Customer-chosen "cancel at end of period".
 - Products keep a short-lived cache of entitlements (decided 2026-12-07).
+- **Open problem, solve at the end (recorded 2026-12-09): removing a country from a region can quietly end subscriptions.** The organization falls back to the default region; if its plan has no active price there, the next renewal finds no price and, by the non-renewal rule, the subscription is Canceled at the end of its cycle. A solution is still to be found.
+- **Country removal warning, wired at the end (decided 2026-12-09).** `RegionService.GetCountryRemovalImpact` and its repository method are built but not exposed: organizations in the country, their current subscriptions, renewals in the next 14 days, the fallback (default) region and its currency, and how many subscriptions would not renew because their plan has no price in the fallback region. Once everything else is developed, an endpoint calls it and the screen shows it in a dialog before removing. Warn only: the admin may still remove the country.
 
 ### Feature usage (built at the end; discuss the design with the owner first, based on the state of billing at that time)
 
@@ -381,8 +398,10 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 
 | # | Task |
 |---|---|
-| T23 | Regions and billing countries |
-| T24 | Gateways and region gateways |
+| T23a | Regions backend: `BillingCountry` becomes country → region mapping (unique country); `OrganizationDetail` and `TenantSubscription` get `CountryCode` → `Country`; one active default region (database rules); `read_regions` / `create_regions` / `update_regions`; endpoints `api/admin/regions` (lookup, list, details, create, update; countries added one at a time with `POST regions/{id}/countries`, removed with `DELETE regions/{id}/countries/{code}`, and moved from any region in one step with `PUT regions/{id}/countries/{code}` (no gap in the default region); a country already in another region is refused, naming that region, and a unique index backs this) and `countries/lookup`; `RegionService.ResolveForCountry` (active region, else default) |
+| T23b | Regions screens: design on the canvas for approval (list, region form, country picker) |
+| T23c | Regions screens in Vue, after the design is approved |
+| T24 | Gateways and region gateways: `GET api/admin/gateways` (read-only); one gateway at a time: attach `POST regions/{id}/gateways` (switched-off or already attached refused), detach `DELETE regions/{id}/gateways/{gatewayId}` (Cash and gateways used by plan prices refused), enable or disable `PUT regions/{id}/gateways/{gatewayId}` (Cash cannot be disabled), checkout order `PUT regions/{id}/gateways/order` (every attached gateway once); `GET api/admin/regions/{id}/gateways/{gatewayId}/impact` (disable warning); region details and list show gateways and online-gateway warnings; Cash attached to every region; Stripe not a merchant of record |
 | T25 | Application features (read and seed per application); disable/enable a feature with a reason |
 | T26 | Plan create and edit: basics, interval, version 1 |
 | T27 | Plan applications, features and lines |

@@ -32,7 +32,7 @@ public static class BillingGateways
             Code = Stripe,
             Name = "Stripe",
             SupportsSeats = true,
-            IsMerchantOfRecord = true,
+            IsMerchantOfRecord = false,
             SupportsSubscriptions = true,
             IsActive = true,
         },

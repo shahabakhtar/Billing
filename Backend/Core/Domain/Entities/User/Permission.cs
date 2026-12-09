@@ -24,6 +24,10 @@ public static class Permissions
     public const string PlansCreate = "create_plans";
     public const string PlansUpdate = "update_plans";
 
+    public const string RegionsRead = "read_regions";
+    public const string RegionsCreate = "create_regions";
+    public const string RegionsUpdate = "update_regions";
+
     public const string SubscriptionsRead = "read_subscriptions";
     public const string SubscriptionsCreate = "create_subscriptions";
     public const string SubscriptionsUpdate = "update_subscriptions";
@@ -50,6 +54,9 @@ public static class Permissions
         Item(PlansRead, "Plans", "Read", "Read Plans"),
         Item(PlansCreate, "Plans", "Create", "Create Plans", PlansRead),
         Item(PlansUpdate, "Plans", "Update", "Update Plans", PlansRead),
+        Item(RegionsRead, "Regions", "Read", "Read Regions"),
+        Item(RegionsCreate, "Regions", "Create", "Create Regions", RegionsRead),
+        Item(RegionsUpdate, "Regions", "Update", "Update Regions", RegionsRead),
         Item(SubscriptionsRead, "Subscriptions", "Read", "Read Subscriptions"),
         Item(SubscriptionsCreate, "Subscriptions", "Create", "Create Subscriptions", SubscriptionsRead),
         Item(SubscriptionsUpdate, "Subscriptions", "Update", "Update Subscriptions", SubscriptionsRead),

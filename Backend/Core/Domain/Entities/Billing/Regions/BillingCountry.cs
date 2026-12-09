@@ -1,15 +1,13 @@
 using Billing.Core.Domain.Common;
-using Billing.Core.Domain.Entities;
 
 namespace Billing.Core.Domain.Entities.Billing;
 
+/// <summary>Places a country in a region. A country is in at most one region; countries in none use the default region.</summary>
 public class BillingCountry : IEntity
 {
     public Guid Id { get; set; }
     public Guid BillingRegionId { get; set; }
-    public string Code { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public string? CountryCode { get; set; }
-    public Country? Country { get; set; }
-    public bool IsActive { get; set; } = true;
+    public BillingRegion Region { get; set; } = null!;
+    public string CountryCode { get; set; } = string.Empty;
+    public Country Country { get; set; } = null!;
 }

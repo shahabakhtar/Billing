@@ -217,6 +217,7 @@ public class InvoiceStructureTests
             TenantId = Guid.NewGuid(),
             BillingPlanVersionId = version.Id,
             BillingPlanPriceId = price.Id,
+            CountryCode = "PK",
             Status = SubscriptionStatus.Active,
             StartedAt = DateTime.UtcNow,
             CurrentPeriodStart = new DateOnly(2027, 1, 1),

@@ -142,28 +142,18 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid>("BillingRegionId")
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasMaxLength(2)
-                        .HasColumnType("character varying(2)");
-
                     b.Property<string>("CountryCode")
+                        .IsRequired()
                         .HasMaxLength(2)
                         .HasColumnType("character varying(2)");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
 
                     b.HasIndex("BillingRegionId");
 
-                    b.HasIndex("CountryCode");
+                    b.HasIndex("CountryCode")
+                        .IsUnique()
+                        .HasDatabaseName("IX_BillingCountries_CountryCode");
 
                     b.ToTable("BillingCountries");
                 });
@@ -878,7 +868,8 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Property<string>("Code")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<int>("Currency")
                         .HasColumnType("integer");
@@ -891,7 +882,8 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer");
@@ -899,9 +891,18 @@ namespace Billing.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Code")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_BillingRegions_Code");
 
-                    b.ToTable("BillingRegions");
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasDatabaseName("IX_BillingRegions_OneDefault")
+                        .HasFilter("\"IsDefault\" = TRUE");
+
+                    b.ToTable("BillingRegions", t =>
+                        {
+                            t.HasCheckConstraint("CK_BillingRegions_DefaultIsActive", "NOT \"IsDefault\" OR \"IsActive\"");
+                        });
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingRegionGateway", b =>
@@ -1175,8 +1176,10 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid?>("AddressId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("BillingCountryId")
-                        .HasColumnType("uuid");
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
 
                     b.Property<string>("DefaultLanguage")
                         .IsRequired()
@@ -1216,7 +1219,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("AddressId");
 
-                    b.HasIndex("BillingCountryId");
+                    b.HasIndex("CountryCode");
 
                     b.HasIndex("OwnerUserId");
 
@@ -1551,9 +1554,6 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("BillingCountryId")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid>("BillingPlanPriceId")
                         .HasColumnType("uuid");
 
@@ -1562,6 +1562,11 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Property<DateTime?>("CanceledAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1610,11 +1615,11 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BillingCountryId");
-
                     b.HasIndex("BillingPlanPriceId");
 
                     b.HasIndex("BillingPlanVersionId");
+
+                    b.HasIndex("CountryCode");
 
                     b.HasIndex("ReplacedSubscriptionId");
 
@@ -2259,7 +2264,7 @@ namespace Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingCountry", b =>
                 {
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingRegion", null)
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingRegion", "Region")
                         .WithMany("Countries")
                         .HasForeignKey("BillingRegionId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -2267,9 +2272,13 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasOne("Billing.Core.Domain.Entities.Country", "Country")
                         .WithMany()
-                        .HasForeignKey("CountryCode");
+                        .HasForeignKey("CountryCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("Country");
+
+                    b.Navigation("Region");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingInvoice", b =>
@@ -2577,10 +2586,11 @@ namespace Billing.Infrastructure.Migrations
                         .HasForeignKey("AddressId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingCountry", "BillingCountry")
+                    b.HasOne("Billing.Core.Domain.Entities.Country", "Country")
                         .WithMany()
-                        .HasForeignKey("BillingCountryId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .HasForeignKey("CountryCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.HasOne("Billing.Core.Domain.Entities.User", "OwnerUser")
                         .WithMany()
@@ -2595,7 +2605,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Navigation("Address");
 
-                    b.Navigation("BillingCountry");
+                    b.Navigation("Country");
 
                     b.Navigation("Organization");
 
@@ -2740,11 +2750,6 @@ namespace Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.TenantSubscription", b =>
                 {
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingCountry", "BillingCountry")
-                        .WithMany()
-                        .HasForeignKey("BillingCountryId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", "BillingPlanPrice")
                         .WithMany()
                         .HasForeignKey("BillingPlanPriceId")
@@ -2757,16 +2762,22 @@ namespace Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Billing.Core.Domain.Entities.Country", "Country")
+                        .WithMany()
+                        .HasForeignKey("CountryCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Billing.Core.Domain.Entities.Billing.TenantSubscription", "ReplacedSubscription")
                         .WithMany()
                         .HasForeignKey("ReplacedSubscriptionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("BillingCountry");
-
                     b.Navigation("BillingPlanPrice");
 
                     b.Navigation("BillingPlanVersion");
+
+                    b.Navigation("Country");
 
                     b.Navigation("ReplacedSubscription");
                 });

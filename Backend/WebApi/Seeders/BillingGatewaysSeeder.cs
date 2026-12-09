@@ -59,5 +59,25 @@ public static class BillingGatewaysSeeder
 
         if (hasChanges)
             context.SaveChanges();
+
+        AttachCashToEveryRegion(context);
+    }
+
+    // Cash is always available in every region; regions created before this rule get it here.
+    private static void AttachCashToEveryRegion(AppDbContext context)
+    {
+        var cash = context.BillingGateways.Single(gateway => gateway.Code == BillingGateways.Cash);
+        var missing = context.BillingRegions
+            .Where(region => !region.Gateways.Any(link => link.BillingGatewayId == cash.Id))
+            .Select(region => region.Id)
+            .ToList();
+        if (missing.Count == 0)
+            return;
+
+        context.BillingRegionGateways.AddRange(missing.Select(regionId => new BillingRegionGateway
+        {
+            Id = Guid.NewGuid(), BillingRegionId = regionId, BillingGatewayId = cash.Id, IsEnabled = true
+        }));
+        context.SaveChanges();
     }
 }
