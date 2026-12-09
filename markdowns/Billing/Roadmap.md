@@ -90,9 +90,12 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
   - the plan is inactive;
   - it has no current version;
   - it has no active price for the organization's region;
-  - or current usage does not fit the new limits.
+  - current usage does not fit the new limits;
+  - the organization is deactivated;
+  - or the running subscription's invoice was never paid and its cycle ended (it is already Canceled; see "Renewal and non-payment").
   
   Then no renewal is created: the current subscription is Canceled at the cycle end and the customer must choose a new plan.
+- **A private (not public) plan still renews.** Private plans can be assigned to an organization, so "not public" never blocks a renewal.
 - **Renewal price:** taken for the **organization's current country** (decided 2026-12-09), like any new subscription.
 - **Mid-cycle extras** are always priced from the running subscription's copy (`SubscriptionPlanPriceFeatureExtra`); a country change never affects them.
 - Plan-change notices: the comparison design is agreed (subscription copy against current plan, differences shown in the organization admin portal, no email). The "Notify subscribers" toggle is **off for now**, and changes apply silently at renewal.
