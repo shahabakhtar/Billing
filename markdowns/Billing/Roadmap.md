@@ -76,9 +76,25 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 ### Subscription snapshot
 
-- When a subscription is created, every plan application, feature, limit and extra price is copied into the subscription's own tables (`TenantSubscriptionApplication`, `TenantSubscriptionFeature`).
+- When a subscription is created, the plan is copied into the subscription's own tables (decided 2026-12-09), mirroring the plan's structure:
+  - `SubscriptionPlanPrice`: one row per subscription (amount, currency, interval, region).
+  - `SubscriptionPlanPriceFeatureExtra`: one row per feature that sells extras (extra unit amount; its currency is the price row's).
+  - `SubscriptionPlanApplication`: one row per application in the plan.
+  - `SubscriptionPlanFeature`: one row per feature of each application, **including features not in the plan** (`IsEnabled = false`), so the product can show them locked or hide them; that choice belongs to the product.
+- Every copy row carries `TenantSubscriptionId` and `TenantId`, and the foreign keys include them, so a row can never point to another subscription's or organization's row.
+- Rules the database cannot check (enforced when the copy is built): exactly one price row; an extra row exists if and only if the feature's `MaxAdditionalQuantity` > 0.
 - Entitlements, usage counting and invoices read **only** from that copy, never from the live plan.
-- An admin may change a plan at any time. Existing subscriptions are not affected until renewal, when the copy is rebuilt from the current plan.
+- **The copy never changes.** An admin may change a plan at any time; it affects only subscriptions created afterwards.
+- **Every new interval is a new subscription.** At renewal a new subscription is created and everything is copied again from the plan's current version and price. The old subscription becomes **`Renewed`**, and the new one links back to it through `ReplacedSubscriptionId`, so following the links lists every subscription of the organization. A renewal never grants a trial again.
+- **The plan can no longer be renewed when:**
+  - the plan is inactive;
+  - it has no current version;
+  - it has no active price for the organization's region;
+  - or current usage does not fit the new limits.
+  
+  Then no renewal is created: the current subscription is Canceled at the cycle end and the customer must choose a new plan.
+- **Renewal price:** taken for the **organization's current country** (decided 2026-12-09), like any new subscription.
+- **Mid-cycle extras** are always priced from the running subscription's copy (`SubscriptionPlanPriceFeatureExtra`); a country change never affects them.
 - Plan-change notices: the comparison design is agreed (subscription copy against current plan, differences shown in the organization admin portal, no email). The "Notify subscribers" toggle is **off for now**, and changes apply silently at renewal.
 
 ### Money records
@@ -137,7 +153,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 ### Renewal and non-payment (final, decided 2026-12-08 by the owner; day counts are settings)
 
 - **Renewal** = the same plan repeating for another billing cycle after a cycle that was already used. Anything else (first plan, plan change, return after cancellation) is not a renewal.
-- When a cycle ends, the system issues the **renewal invoice** for the same plan and price. It is **due 7 days after issue**; these 7 days are the **grace period**. During grace the subscription status is **Grace** (active, with the renewal unpaid); paying returns it to Active.
+- When a cycle ends, the system creates the **next subscription** (a fresh copy of the plan, see "Subscription snapshot") and issues its **renewal invoice**. It is **due 7 days after issue**; these 7 days are the **grace period**. During grace the subscription status is **Grace** (active, with the renewal unpaid); paying returns it to Active.
 - **Paid on or before the due date:** the cycle is unchanged (it started when the previous one ended).
 - **Due date passes unpaid:** the invoice is Overdue and the subscription PastDue. The invoice **can still be paid until the cycle (interval) ends**.
 - **Paid after the due date:** the subscription becomes Active and the **cycle restarts on the payment date**, running one full interval from that day.
@@ -164,12 +180,12 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **Interval ends unpaid:** the invoice is Expired and the subscription Canceled. **The system issues no further invoice**; only an admin can.
 - Full price, no proration; unused days of the old plan are lost.
 - `Pending` and `Superseded` already exist on `SubscriptionStatus`; T18c adds **`Grace`**, adds `TrialUsedAt` to the organization and the `TrialDays` 0–365 check.
-- Subscription status flow: Trialing → (Pending if the trial ends unpaid) → Active → Grace (renewal issued) → PastDue (due date passed) → Canceled (interval ended unpaid); Superseded on a plan change.
+- Subscription status flow: Trialing → (Pending if the trial ends unpaid) → Active → Grace (renewal issued) → PastDue (due date passed) → Canceled (interval ended unpaid); Superseded on a plan change; Renewed when the interval completes and the next subscription takes over.
 - T18b changes the T18a check so `DueOn` is set on every invoice (renewal: issue + 7 days; First with a trial: the trial end date; every other kind: the issue date).
 - **Fit check:** a plan whose limits are below current usage cannot be chosen (for example 15 active users and a 10-user plan). The customer must reduce usage first. Admins get no override.
 - Monthly to yearly (or the reverse) is an ordinary plan change, since the interval belongs to the plan.
 - **Zero-price plans:** the invoice is issued for 0 and marked Paid automatically, so the subscription becomes Active at once. A payment of 0 is allowed.
-- **Price and region:** a plan change takes the price for the organization's current country. A renewal keeps the plan and price of the subscription being renewed; a country change does not affect it.
+- **Price and region:** a plan change takes the price for the organization's current country. A country change does not affect the running subscription. A renewal is a new subscription and takes the plan's current price for the organization's current country.
 - **Audit:** every change records who made it (customer or admin) and when. A reason is required when an admin makes it.
 - **Credit for unused days (decided 2026-12-09):** only for invoices that were **paid**: the plan invoice and every paid extras invoice of that cycle, each prorated over its own days (extras from the day they were bought). If the credit is smaller than the new invoice, it appears as a negative **Credit** line; otherwise there is no credit line and the whole credit is recorded in **`CustomerBalanceEntry`** (what we owe, from which invoice and plan change). What happens to a balance is decided later. Unpaid invoices give no credit; they are Cancelled. The calculation is built with the invoicing service.
 - The expired renewal invoice stays as a record and is not collected.
@@ -341,7 +357,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T18b | `InvoiceNumberCounter` (year, last number); `InvoiceDueDateExtension` history (one per subscription period, 1–7 days later than the old date, `OriginalDueOn` on the invoice); `DueOn` required on every invoice; payment fields (notes, attachment path, recorded by; cash = the Cash gateway, no method column; `ExternalPaymentId` unique per gateway; one Succeeded payment per invoice; amount ≥ 0; `Refunded` removed); permissions `record_payments` and `extend_invoice_due_date` in the Invoices group |
 | T18c | Subscription cleanup: `BilledSeats` and `CancelAtPeriodEnd` removed; `Grace` status; Canceled/Superseded can never be current; period as dates (`DateOnly`); `TenantSubscriptionChange` becomes the plan-change audit (from/to, invoice, `CreditAmount`, `ChangedByAdmin`, `ChangedBy`, `Reason` required for admins; proration, type and status columns removed); `Credit` invoice line type (the only negative line); `CustomerBalanceEntry` (recorded only); `TrialUsedAt` on the organization; `TrialDays` 0–365 |
 | T18d | **One person in many organizations** (decided 2026-12-09; products allow it). Database only: `UserApplicationAccount` gains `OrganizationId` (one row per person, organization and application, keeping its own `IsActive`/deactivated columns). Unique on (user, organization, application) and on (organization, application, external user id), so the same external id may appear in different organizations of one application; the same person has different ids in different applications. Seats = active accounts per organization and application. Organization users no longer use `User.TenantId` (system admins unchanged); each existing account takes the organization of its user's current `TenantId`. No `OrganizationMember` table and no customer sign-in or organization switching: this repo builds the admin portal only. `OrganizationMember` (role per organization) is added only if a customer portal is built later |
-| T19 | Subscription snapshot tables |
+| T19 | Subscription snapshot tables: `SubscriptionPlanPrice`, `SubscriptionPlanPriceFeatureExtra`, `SubscriptionPlanApplication`, `SubscriptionPlanFeature` (composite keys with subscription and tenant); `Renewed` subscription status |
 
 ### Pure logic (unit tests only)
 
@@ -376,7 +392,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | # | Task |
 |---|---|
 | T33 | Create a subscription with its snapshot |
-| T34 | Renewal rebuilds the snapshot |
+| T34 | Renewal creates the next subscription with a fresh snapshot, or cancels when the plan can no longer be renewed |
 | T35 | Entitlement service (limits from the snapshot plus active extras); feature usage counts per organization |
 | T36 | Limit check before any increase: creating or reactivating a user, and products asking before adding a countable item; offers extras within the limit |
 | T37 | Service-to-service authentication for applications |
