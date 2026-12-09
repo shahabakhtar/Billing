@@ -69,10 +69,12 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 ### Billing period
 
-- A period renews on the same date the next month, or the last day of that month when the date does not exist.
-- The schedule is always counted from the start date: 31 Jan → 28 Feb → 31 Mar → 30 Apr.
-- Yearly works the same way, one year at a time; 29 Feb becomes 28 Feb.
-- Proration uses the actual number of days in the current period.
+- **Decided 2026-12-09:** each period is computed only from its own start date; no billing anchor is stored.
+- **Monthly:** next start = start + the number of days in the start's month: 31 or 30, and **February counts as 30**. Examples: 15 Jan → 15 Feb → 17 Mar → 17 Apr; 31 Jan → 3 Mar. The date moves after February; this is accepted.
+- **Yearly:** next start = start + 365 days, or 366 when the year from the start contains a 29 February.
+- **Stored end is the first day of the next period** (1 Jan → 1 Feb); screens and invoices show the last day (1 Jan – 31 Jan).
+- **Days in a period** = end − start, so proration and credit use the period's real length (a period starting in February has 30 days).
+- All dates are calculated in **UTC**.
 
 ### Subscription snapshot
 
@@ -366,7 +368,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 
 | # | Task |
 |---|---|
-| T20 | `BillingPeriod`: same-date renewal with month-end clamping, days in period |
+| T20 | `BillingPeriod`: next period start (monthly = start + days of the start month, February as 30; yearly = 365 or 366), days in period, days left; UTC |
 | T21 | `BillingPricing`: per seat, bundle, proration, rounding per currency |
 | T22 | Plan-change comparison: subscription copy vs current plan → list of differences |
 
