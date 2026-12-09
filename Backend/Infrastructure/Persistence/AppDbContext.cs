@@ -327,6 +327,9 @@ public class AppDbContext : DbContext
                 table.HasCheckConstraint(
                     "CK_BillingPlanFeatures_MaxAdditionalQuantity",
                     "\"MaxAdditionalQuantity\" >= 0 AND \"MaxAdditionalQuantity\" % \"AdditionalQuantityStep\" = 0");
+                table.HasCheckConstraint(
+                    "CK_BillingPlanFeatures_Unlimited",
+                    "NOT \"IsUnlimited\" OR (\"Quantity\" IS NULL AND \"MaxAdditionalQuantity\" = 0)");
             });
         modelBuilder.Entity<BillingPlanFeature>()
             .HasOne(feature => feature.ApplicationFeature)
@@ -873,6 +876,9 @@ public class AppDbContext : DbContext
                     "\"MaxAdditionalQuantity\" >= 0 AND \"MaxAdditionalQuantity\" % \"AdditionalQuantityStep\" = 0");
                 // A feature not in the plan cannot sell extras.
                 table.HasCheckConstraint("CK_SubscriptionPlanFeatures_DisabledNoExtras", "\"IsEnabled\" OR \"MaxAdditionalQuantity\" = 0");
+                table.HasCheckConstraint(
+                    "CK_SubscriptionPlanFeatures_Unlimited",
+                    "NOT \"IsUnlimited\" OR (\"Quantity\" IS NULL AND \"MaxAdditionalQuantity\" = 0)");
             });
             feature.HasOne(entity => entity.PlanApplication)
                 .WithMany(planApplication => planApplication.Features)

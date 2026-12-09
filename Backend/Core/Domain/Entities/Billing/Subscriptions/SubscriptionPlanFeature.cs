@@ -14,6 +14,8 @@ public class SubscriptionPlanFeature : IEntity, ITenant, IFinancialRecord
     public Guid ApplicationFeatureId { get; set; }
     public ApplicationFeature ApplicationFeature { get; set; } = null!;
     public bool IsEnabled { get; set; }
+    /// <summary>Quota features only. Unlimited has no Quantity and sells no extras.</summary>
+    public bool IsUnlimited { get; set; }
     public int? Quantity { get; set; }
     public int MaxAdditionalQuantity { get; set; }
     public int AdditionalQuantityStep { get; set; } = 1;

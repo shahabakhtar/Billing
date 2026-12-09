@@ -60,12 +60,13 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - Seats are the mandatory `users` feature.
 - "Minimum seats" (per-seat plans) and "Included seats" (bundle plans) are labels on the admin screen only. Both are stored as `users.Quantity`.
 - "Additional seats" is stored as `MaxAdditionalQuantity`.
-- The seat model stays (per seat and bundle).
+- The seat model stays (per seat and bundle), but **only as a label** (decided 2026-12-09): both are billed the same way.
+- **Unlimited (decided 2026-12-09):** a feature is made unlimited **in a plan** (`IsUnlimited` on the plan feature, copied to the subscription), never in the application catalog. Only **quota** features can be unlimited. Unlimited means no `Quantity`, no extras, and it always fits.
 
 | Model | `Quantity` | User limit | Bill per period |
 |---|---|---|---|
-| Per seat | Minimum seats | Quantity + additional seats | Amount × max(Quantity, seats in use) |
-| Bundle | Included seats | Quantity + additional seats | Amount + max(0, seats − Quantity) × extra seat price |
+| Per seat | Minimum seats | Quantity + additional seats | Plan price + extra seats above Quantity (in packs) × extra seat price |
+| Bundle | Included seats | Quantity + additional seats | Plan price + extra seats above Quantity (in packs) × extra seat price |
 
 ### Billing period
 
@@ -193,6 +194,10 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **Price and region:** a plan change takes the price for the organization's current country. A country change does not affect the running subscription. A renewal is a new subscription and takes the plan's current price for the organization's current country.
 - **Audit:** every change records who made it (customer or admin) and when. A reason is required when an admin makes it.
 - **Credit for unused days (decided 2026-12-09):** only for invoices that were **paid**: the plan invoice and every paid extras invoice of that cycle, each prorated over its own days (extras from the day they were bought). If the credit is smaller than the new invoice, it appears as a negative **Credit** line; otherwise there is no credit line and the whole credit is recorded in **`CustomerBalanceEntry`** (what we owe, from which invoice and plan change). What happens to a balance is decided later. Unpaid invoices give no credit; they are Cancelled. The calculation is built with the invoicing service.
+- **Repeated plan changes (decided 2026-12-09):**
+  - Credit is calculated from each invoice's **paid total** (after its own credit line), never from the plan price, and only from the paid invoices of the **subscription being replaced**. Invoices of earlier subscriptions are never credited again.
+  - When an invoice carrying a **Credit** line is Cancelled or Expires unpaid (for example the customer changes plan again before paying), that credit is moved to `CustomerBalanceEntry` ("credit returned from cancelled invoice"), so it is neither lost nor counted twice.
+  - Check: across any chain of changes, total paid − value of days used = total credit given + balance.
 - The expired renewal invoice stays as a record and is not collected.
 
 ### Trial (decided 2026-12-08)
@@ -234,7 +239,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **On the invoice:** our company's name and address (from configuration) and the payer's name and address **copied from the organization at issue time**, so later changes to the organization never alter an issued invoice.
 - **Cash payment:** method, unique receipt/reference number, notes, attachment, recorded by. At most one Succeeded payment per invoice; amount and currency equal the invoice's.
 - **Payment attachment:** stored under `wwwroot` for now, moved to S3 later. **Discuss the code pattern with the owner before building it.**
-- Currency decimal places: not decided yet.
+- **Currency decimal places (decided 2026-12-09):** USD 2, AED 2, PKR 0 (whole rupees). Every amount is rounded **half away from zero** (600.5 → 601), once per line; the invoice total is the sum of the rounded lines.
 
 ### Statuses and invoice lines
 
@@ -369,7 +374,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | # | Task |
 |---|---|
 | T20 | `BillingPeriod`: next period start (monthly = start + days of the start month, February as 30; yearly = 365 or 366), days in period, days left; UTC |
-| T21 | `BillingPricing`: per seat, bundle, proration, rounding per currency |
+| T21 | `BillingPricing`: extra units in whole packs and the fit check, line amounts, proration, plan-change credit, rounding per currency. `IsUnlimited` on `BillingPlanFeature` and `SubscriptionPlanFeature` |
 | T22 | Plan-change comparison: subscription copy vs current plan → list of differences |
 
 ### Catalog APIs (system portal)
