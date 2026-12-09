@@ -21,8 +21,9 @@ public class OrganizationDetail : IEntity, ITenant
     public Guid? AddressId { get; set; }
     public Address? Address { get; set; }
 
-    public Guid? BillingCountryId { get; set; }
-    public BillingCountry? BillingCountry { get; set; }
+    /// <summary>The organization's country; its region and prices come from it.</summary>
+    public string CountryCode { get; set; } = string.Empty;
+    public Country Country { get; set; } = null!;
 
     public string LogoUrl { get; set; } = string.Empty;
     public string DefaultLanguage { get; set; } = string.Empty;

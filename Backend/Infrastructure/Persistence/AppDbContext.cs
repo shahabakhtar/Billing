@@ -118,6 +118,9 @@ public class AppDbContext : DbContext
     public const string RoleNameLower = "NameLower";
     public const string RoleNameIndex = "IX_Roles_Portal_Name_Lower";
 
+    public const string RegionCodeIndex = "IX_BillingRegions_Code";
+    public const string BillingCountryCodeIndex = "IX_BillingCountries_CountryCode";
+
     public DbSet<User> Users => Set<User>();
     public DbSet<UserApplicationAccount> UserApplicationAccounts => Set<UserApplicationAccount>();
     public DbSet<Role> Roles => Set<Role>();
@@ -207,11 +210,12 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(address => address.CountryCode)
             .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<OrganizationDetail>().Property(detail => detail.CountryCode).HasMaxLength(2);
         modelBuilder.Entity<OrganizationDetail>()
-            .HasOne(detail => detail.BillingCountry)
+            .HasOne(detail => detail.Country)
             .WithMany()
-            .HasForeignKey(detail => detail.BillingCountryId)
-            .OnDelete(DeleteBehavior.SetNull);
+            .HasForeignKey(detail => detail.CountryCode)
+            .OnDelete(DeleteBehavior.Restrict);
 
         #endregion
 
@@ -219,10 +223,20 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<BillingRegion>()
             .HasIndex(region => region.Code)
-            .IsUnique();
+            .IsUnique()
+            .HasDatabaseName(RegionCodeIndex);
+        modelBuilder.Entity<BillingRegion>().Property(region => region.Code).HasMaxLength(20);
+        modelBuilder.Entity<BillingRegion>().Property(region => region.Name).HasMaxLength(100);
+        modelBuilder.Entity<BillingRegion>()
+            .HasIndex(region => region.IsDefault)
+            .IsUnique()
+            .HasFilter("\"IsDefault\" = TRUE")
+            .HasDatabaseName("IX_BillingRegions_OneDefault");
+        modelBuilder.Entity<BillingRegion>()
+            .ToTable(table => table.HasCheckConstraint("CK_BillingRegions_DefaultIsActive", "NOT \"IsDefault\" OR \"IsActive\""));
         modelBuilder.Entity<BillingRegion>()
             .HasMany(region => region.Countries)
-            .WithOne()
+            .WithOne(country => country.Region)
             .HasForeignKey(country => country.BillingRegionId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingRegion>()
@@ -233,14 +247,16 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Country>().HasKey(country => country.Code);
         modelBuilder.Entity<Country>().Property(country => country.Code).HasMaxLength(2);
         modelBuilder.Entity<Country>().Property(country => country.Name).HasMaxLength(100);
-        modelBuilder.Entity<BillingCountry>().Property(country => country.Code).HasMaxLength(2);
-        modelBuilder.Entity<BillingCountry>().Property(country => country.Name).HasMaxLength(100);
         modelBuilder.Entity<BillingCountry>().Property(country => country.CountryCode).HasMaxLength(2);
+        modelBuilder.Entity<BillingCountry>()
+            .HasIndex(country => country.CountryCode)
+            .IsUnique()
+            .HasDatabaseName(BillingCountryCodeIndex);
         modelBuilder.Entity<BillingCountry>()
             .HasOne(country => country.Country)
             .WithMany()
             .HasForeignKey(country => country.CountryCode)
-            .IsRequired(false);
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingRegionGateway>()
             .HasIndex(gateway => new { gateway.BillingRegionId, gateway.BillingGatewayId })
             .IsUnique();
@@ -456,10 +472,11 @@ public class AppDbContext : DbContext
             .HasForeignKey(subscription => subscription.BillingPlanPriceId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TenantSubscription>()
-            .HasOne(subscription => subscription.BillingCountry)
+            .HasOne(subscription => subscription.Country)
             .WithMany()
-            .HasForeignKey(subscription => subscription.BillingCountryId)
-            .OnDelete(DeleteBehavior.SetNull);
+            .HasForeignKey(subscription => subscription.CountryCode)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<TenantSubscription>().Property(subscription => subscription.CountryCode).HasMaxLength(2);
         modelBuilder.Entity<TenantSubscription>()
             .HasOne(subscription => subscription.ReplacedSubscription)
             .WithMany()

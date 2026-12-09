@@ -33,8 +33,9 @@ public class TenantSubscription : IEntity, ITenant, IFinancialRecord
     public Guid BillingPlanPriceId { get; set; }
     public BillingPlanPrice BillingPlanPrice { get; set; } = null!;
 
-    public Guid? BillingCountryId { get; set; }
-    public BillingCountry? BillingCountry { get; set; }
+    /// <summary>The country the price was taken for.</summary>
+    public string CountryCode { get; set; } = string.Empty;
+    public Country Country { get; set; } = null!;
 
     public bool IsCurrent { get; set; }
     public SubscriptionStatus Status { get; set; }
