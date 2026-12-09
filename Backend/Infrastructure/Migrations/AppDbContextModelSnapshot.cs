@@ -410,6 +410,8 @@ namespace Billing.Infrastructure.Migrations
 
                     b.ToTable("BillingInvoiceLines", t =>
                         {
+                            t.HasCheckConstraint("CK_BillingInvoiceLines_Credit", "(\"LineType\" = 3) = (\"UnitAmount\" < 0)");
+
                             t.HasCheckConstraint("CK_BillingInvoiceLines_LineTotal", "\"LineTotal\" = \"Quantity\" * \"UnitAmount\"");
 
                             t.HasCheckConstraint("CK_BillingInvoiceLines_Quantity", "\"Quantity\" > 0");
@@ -857,7 +859,10 @@ namespace Billing.Infrastructure.Migrations
                     b.HasIndex("BillingPlanId", "VersionNumber")
                         .IsUnique();
 
-                    b.ToTable("BillingPlanVersions");
+                    b.ToTable("BillingPlanVersions", t =>
+                        {
+                            t.HasCheckConstraint("CK_BillingPlanVersions_TrialDays", "\"TrialDays\" BETWEEN 0 AND 365");
+                        });
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingRegion", b =>
@@ -960,6 +965,55 @@ namespace Billing.Infrastructure.Migrations
                     b.ToTable("BillingWebhookEvents");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.CustomerBalanceEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid?>("BillingInvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Currency")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TenantSubscriptionChangeId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BillingInvoiceId");
+
+                    b.HasIndex("TenantSubscriptionChangeId");
+
+                    b.HasIndex("TenantId", "CreatedAt");
+
+                    b.ToTable("CustomerBalanceEntries", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerBalanceEntries_Amount", "\"Amount\" <> 0");
+
+                            t.HasCheckConstraint("CK_CustomerBalanceEntries_Description", "btrim(\"Description\") <> ''");
+                        });
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.InvoiceDueDateExtension", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1045,6 +1099,9 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("TrialUsedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1319,9 +1376,6 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<int>("BilledSeats")
-                        .HasColumnType("integer");
-
                     b.Property<Guid?>("BillingCountryId")
                         .HasColumnType("uuid");
 
@@ -1331,20 +1385,17 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid>("BillingPlanVersionId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("CancelAtPeriodEnd")
-                        .HasColumnType("boolean");
-
                     b.Property<DateTime?>("CanceledAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("CurrentPeriodEnd")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<DateOnly>("CurrentPeriodEnd")
+                        .HasColumnType("date");
 
-                    b.Property<DateTime>("CurrentPeriodStart")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<DateOnly>("CurrentPeriodStart")
+                        .HasColumnType("date");
 
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1398,7 +1449,12 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("TenantId", "StartedAt");
 
-                    b.ToTable("TenantSubscriptions");
+                    b.ToTable("TenantSubscriptions", t =>
+                        {
+                            t.HasCheckConstraint("CK_TenantSubscriptions_Current", "NOT \"IsCurrent\" OR \"Status\" NOT IN (3, 4)");
+
+                            t.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
+                        });
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.TenantSubscriptionChange", b =>
@@ -1407,51 +1463,31 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<decimal>("AmountPayable")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
                     b.Property<Guid?>("BillingInvoiceId")
                         .HasColumnType("uuid");
 
-                    b.Property<int>("ChangeType")
-                        .HasColumnType("integer");
+                    b.Property<Guid?>("ChangedBy")
+                        .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("CompletedAt")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<bool>("ChangedByAdmin")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Currency")
-                        .HasColumnType("integer");
-
-                    b.Property<decimal>("CurrentPlanPriceSnapshot")
+                    b.Property<decimal>("CreditAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("Currency")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("FromSubscriptionId")
                         .HasColumnType("uuid");
 
-                    b.Property<decimal>("NewPlanPriceSnapshot")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
-                    b.Property<decimal>("NewPlanProratedAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
-                    b.Property<DateTime>("PeriodEnd")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("PeriodStart")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("RemainingDays")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<Guid>("TargetPlanPriceId")
                         .HasColumnType("uuid");
@@ -1462,21 +1498,8 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("ToSubscriptionId")
+                    b.Property<Guid>("ToSubscriptionId")
                         .HasColumnType("uuid");
-
-                    b.Property<int>("TotalPeriodDays")
-                        .HasColumnType("integer");
-
-                    b.Property<decimal>("UnusedCredit")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)");
-
-                    b.Property<uint>("Version")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 
@@ -1490,9 +1513,14 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("ToSubscriptionId");
 
-                    b.HasIndex("TenantId", "Status");
+                    b.HasIndex("TenantId", "CreatedAt");
 
-                    b.ToTable("TenantSubscriptionChanges");
+                    b.ToTable("TenantSubscriptionChanges", t =>
+                        {
+                            t.HasCheckConstraint("CK_TenantSubscriptionChanges_Admin", "NOT \"ChangedByAdmin\" OR (\"ChangedBy\" IS NOT NULL AND btrim(coalesce(\"Reason\", '')) <> '')");
+
+                            t.HasCheckConstraint("CK_TenantSubscriptionChanges_Credit", "\"CreditAmount\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.UsageCounter", b =>
@@ -2315,6 +2343,19 @@ namespace Billing.Infrastructure.Migrations
                     b.Navigation("Region");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.CustomerBalanceEntry", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("BillingInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.TenantSubscriptionChange", null)
+                        .WithMany()
+                        .HasForeignKey("TenantSubscriptionChangeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.InvoiceDueDateExtension", b =>
                 {
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingInvoice", null)
@@ -2496,7 +2537,8 @@ namespace Billing.Infrastructure.Migrations
                     b.HasOne("Billing.Core.Domain.Entities.Billing.TenantSubscription", null)
                         .WithMany()
                         .HasForeignKey("ToSubscriptionId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.CompanyProfile", b =>

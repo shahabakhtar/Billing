@@ -80,6 +80,7 @@ public class AppDbContext : DbContext
     public DbSet<TenantSubscription> TenantSubscriptions => Set<TenantSubscription>();
     public DbSet<TenantFeatureAdjustment> TenantFeatureAdjustments => Set<TenantFeatureAdjustment>();
     public DbSet<TenantSubscriptionChange> TenantSubscriptionChanges => Set<TenantSubscriptionChange>();
+    public DbSet<CustomerBalanceEntry> CustomerBalanceEntries => Set<CustomerBalanceEntry>();
     public DbSet<TenantFeatureOverride> TenantFeatureOverrides => Set<TenantFeatureOverride>();
     public DbSet<UsageCounter> UsageCounters => Set<UsageCounter>();
 
@@ -269,6 +270,8 @@ public class AppDbContext : DbContext
             .HasIndex(version => new { version.BillingPlanId, version.VersionNumber })
             .IsUnique();
         modelBuilder.Entity<BillingPlanVersion>()
+            .ToTable(table => table.HasCheckConstraint("CK_BillingPlanVersions_TrialDays", "\"TrialDays\" BETWEEN 0 AND 365"));
+        modelBuilder.Entity<BillingPlanVersion>()
             .HasIndex(version => version.BillingPlanId)
             .IsUnique()
             .HasFilter("\"IsCurrent\" = TRUE");
@@ -427,6 +430,15 @@ public class AppDbContext : DbContext
             .Property(subscription => subscription.Version)
             .IsRowVersion();
         modelBuilder.Entity<TenantSubscription>()
+            .ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
+                // Canceled and Superseded subscriptions are history and can never be current.
+                table.HasCheckConstraint(
+                    "CK_TenantSubscriptions_Current",
+                    $"NOT \"IsCurrent\" OR \"Status\" NOT IN ({(int)SubscriptionStatus.Canceled}, {(int)SubscriptionStatus.Superseded})");
+            });
+        modelBuilder.Entity<TenantSubscription>()
             .HasOne(subscription => subscription.BillingPlanVersion)
             .WithMany()
             .HasForeignKey(subscription => subscription.BillingPlanVersionId)
@@ -481,25 +493,40 @@ public class AppDbContext : DbContext
             .HasForeignKey(adjustment => adjustment.BillingInvoiceId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TenantSubscriptionChange>()
-            .HasIndex(change => new { change.TenantId, change.Status });
+            .HasIndex(change => new { change.TenantId, change.CreatedAt });
         modelBuilder.Entity<TenantSubscriptionChange>()
-            .Property(change => change.Version)
-            .IsRowVersion();
-        modelBuilder.Entity<TenantSubscriptionChange>()
-            .Property(change => change.CurrentPlanPriceSnapshot)
+            .Property(change => change.CreditAmount)
             .HasPrecision(18, 2);
+        modelBuilder.Entity<TenantSubscriptionChange>().Property(change => change.Reason).HasMaxLength(1000);
         modelBuilder.Entity<TenantSubscriptionChange>()
-            .Property(change => change.NewPlanPriceSnapshot)
-            .HasPrecision(18, 2);
-        modelBuilder.Entity<TenantSubscriptionChange>()
-            .Property(change => change.UnusedCredit)
-            .HasPrecision(18, 2);
-        modelBuilder.Entity<TenantSubscriptionChange>()
-            .Property(change => change.NewPlanProratedAmount)
-            .HasPrecision(18, 2);
-        modelBuilder.Entity<TenantSubscriptionChange>()
-            .Property(change => change.AmountPayable)
-            .HasPrecision(18, 2);
+            .ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_TenantSubscriptionChanges_Credit", "\"CreditAmount\" >= 0");
+                // An admin change names the admin and gives a reason.
+                table.HasCheckConstraint(
+                    "CK_TenantSubscriptionChanges_Admin",
+                    "NOT \"ChangedByAdmin\" OR (\"ChangedBy\" IS NOT NULL AND btrim(coalesce(\"Reason\", '')) <> '')");
+            });
+        modelBuilder.Entity<CustomerBalanceEntry>().Property(entry => entry.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<CustomerBalanceEntry>().Property(entry => entry.Description).HasMaxLength(1000);
+        modelBuilder.Entity<CustomerBalanceEntry>()
+            .HasIndex(entry => new { entry.TenantId, entry.CreatedAt });
+        modelBuilder.Entity<CustomerBalanceEntry>()
+            .ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_CustomerBalanceEntries_Amount", "\"Amount\" <> 0");
+                table.HasCheckConstraint("CK_CustomerBalanceEntries_Description", "btrim(\"Description\") <> ''");
+            });
+        modelBuilder.Entity<CustomerBalanceEntry>()
+            .HasOne<BillingInvoice>()
+            .WithMany()
+            .HasForeignKey(entry => entry.BillingInvoiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<CustomerBalanceEntry>()
+            .HasOne<TenantSubscriptionChange>()
+            .WithMany()
+            .HasForeignKey(entry => entry.TenantSubscriptionChangeId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TenantSubscriptionChange>()
             .HasOne<TenantSubscription>()
             .WithMany()
@@ -595,6 +622,9 @@ public class AppDbContext : DbContext
             {
                 table.HasCheckConstraint("CK_BillingInvoiceLines_Quantity", "\"Quantity\" > 0");
                 table.HasCheckConstraint("CK_BillingInvoiceLines_LineTotal", "\"LineTotal\" = \"Quantity\" * \"UnitAmount\"");
+                table.HasCheckConstraint(
+                    "CK_BillingInvoiceLines_Credit",
+                    $"(\"LineType\" = {(int)InvoiceLineType.Credit}) = (\"UnitAmount\" < 0)");
             });
         modelBuilder.Entity<BillingInvoiceLine>()
             .HasIndex(line => new { line.BillingInvoiceId, line.SortOrder });

@@ -6,7 +6,9 @@ public enum InvoiceLineType
 {
     Plan = 0,
     ExtraUnits = 1,
-    Manual = 2
+    Manual = 2,
+    /// <summary>Unused paid days of a replaced plan; the only line type with a negative amount.</summary>
+    Credit = 3
 }
 
 public class BillingInvoiceLine : IEntity, ITenant, IFinancialRecord

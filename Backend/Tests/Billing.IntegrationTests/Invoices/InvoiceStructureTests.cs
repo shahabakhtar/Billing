@@ -219,8 +219,8 @@ public class InvoiceStructureTests
             BillingPlanPriceId = price.Id,
             Status = SubscriptionStatus.Active,
             StartedAt = DateTime.UtcNow,
-            CurrentPeriodStart = DateTime.UtcNow,
-            CurrentPeriodEnd = DateTime.UtcNow.AddMonths(1),
+            CurrentPeriodStart = new DateOnly(2027, 1, 1),
+            CurrentPeriodEnd = new DateOnly(2027, 2, 1),
             CreatedAt = DateTime.UtcNow
         };
         context.TenantSubscriptions.Add(subscription);
