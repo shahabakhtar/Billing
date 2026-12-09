@@ -1263,6 +1263,171 @@ namespace Billing.Infrastructure.Migrations
                     b.ToTable("OrganizationSettings");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanApplication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantSubscriptionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("TenantSubscriptionId", "ApplicationId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantSubscriptionId", "TenantId");
+
+                    b.ToTable("SubscriptionPlanApplications");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanFeature", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AdditionalQuantityStep")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ApplicationFeatureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("MaxAdditionalQuantity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SeatBillingModel")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SubscriptionPlanApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantSubscriptionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationFeatureId", "ApplicationId");
+
+                    b.HasIndex("TenantSubscriptionId", "ApplicationFeatureId")
+                        .IsUnique();
+
+                    b.HasIndex("SubscriptionPlanApplicationId", "TenantSubscriptionId", "TenantId", "ApplicationId");
+
+                    b.ToTable("SubscriptionPlanFeatures", t =>
+                        {
+                            t.HasCheckConstraint("CK_SubscriptionPlanFeatures_AdditionalQuantityStep", "\"AdditionalQuantityStep\" >= 1");
+
+                            t.HasCheckConstraint("CK_SubscriptionPlanFeatures_DisabledNoExtras", "\"IsEnabled\" OR \"MaxAdditionalQuantity\" = 0");
+
+                            t.HasCheckConstraint("CK_SubscriptionPlanFeatures_MaxAdditionalQuantity", "\"MaxAdditionalQuantity\" >= 0 AND \"MaxAdditionalQuantity\" % \"AdditionalQuantityStep\" = 0");
+
+                            t.HasCheckConstraint("CK_SubscriptionPlanFeatures_Quantity", "\"Quantity\" IS NULL OR \"Quantity\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanPrice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("BillingRegionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Currency")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Interval")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantSubscriptionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BillingRegionId");
+
+                    b.HasIndex("TenantSubscriptionId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantSubscriptionId", "TenantId")
+                        .IsUnique();
+
+                    b.ToTable("SubscriptionPlanPrices", t =>
+                        {
+                            t.HasCheckConstraint("CK_SubscriptionPlanPrices_Amount", "\"Amount\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanPriceFeatureExtra", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ExtraUnitAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("SubscriptionPlanFeatureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubscriptionPlanPriceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantSubscriptionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubscriptionPlanFeatureId")
+                        .IsUnique();
+
+                    b.HasIndex("SubscriptionPlanFeatureId", "TenantSubscriptionId", "TenantId");
+
+                    b.HasIndex("SubscriptionPlanPriceId", "TenantSubscriptionId", "TenantId");
+
+                    b.ToTable("SubscriptionPlanPriceFeatureExtras", t =>
+                        {
+                            t.HasCheckConstraint("CK_SubscriptionPlanPriceFeatureExtras_Amount", "\"ExtraUnitAmount\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.TenantFeatureAdjustment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1451,7 +1616,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.ToTable("TenantSubscriptions", t =>
                         {
-                            t.HasCheckConstraint("CK_TenantSubscriptions_Current", "NOT \"IsCurrent\" OR \"Status\" NOT IN (3, 4)");
+                            t.HasCheckConstraint("CK_TenantSubscriptions_Current", "NOT \"IsCurrent\" OR \"Status\" NOT IN (3, 4, 7)");
 
                             t.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
                         });
@@ -2438,6 +2603,88 @@ namespace Billing.Infrastructure.Migrations
                     b.Navigation("Organization");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanApplication", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.TenantSubscription", "Subscription")
+                        .WithMany("PlanApplications")
+                        .HasForeignKey("TenantSubscriptionId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+
+                    b.Navigation("Subscription");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanFeature", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.ApplicationFeature", "ApplicationFeature")
+                        .WithMany()
+                        .HasForeignKey("ApplicationFeatureId", "ApplicationId")
+                        .HasPrincipalKey("Id", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.SubscriptionPlanApplication", "PlanApplication")
+                        .WithMany("Features")
+                        .HasForeignKey("SubscriptionPlanApplicationId", "TenantSubscriptionId", "TenantId", "ApplicationId")
+                        .HasPrincipalKey("Id", "TenantSubscriptionId", "TenantId", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ApplicationFeature");
+
+                    b.Navigation("PlanApplication");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanPrice", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingRegion", "Region")
+                        .WithMany()
+                        .HasForeignKey("BillingRegionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.TenantSubscription", "Subscription")
+                        .WithOne("PlanPrice")
+                        .HasForeignKey("Billing.Core.Domain.Entities.Billing.SubscriptionPlanPrice", "TenantSubscriptionId", "TenantId")
+                        .HasPrincipalKey("Billing.Core.Domain.Entities.Billing.TenantSubscription", "Id", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Region");
+
+                    b.Navigation("Subscription");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanPriceFeatureExtra", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.SubscriptionPlanFeature", "Feature")
+                        .WithMany()
+                        .HasForeignKey("SubscriptionPlanFeatureId", "TenantSubscriptionId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantSubscriptionId", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.SubscriptionPlanPrice", "Price")
+                        .WithMany("FeatureExtras")
+                        .HasForeignKey("SubscriptionPlanPriceId", "TenantSubscriptionId", "TenantId")
+                        .HasPrincipalKey("Id", "TenantSubscriptionId", "TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Feature");
+
+                    b.Navigation("Price");
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.TenantFeatureAdjustment", b =>
                 {
                     b.HasOne("Billing.Core.Domain.Entities.ApplicationFeature", "ApplicationFeature")
@@ -2711,11 +2958,25 @@ namespace Billing.Infrastructure.Migrations
                     b.Navigation("Settings");
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanApplication", b =>
+                {
+                    b.Navigation("Features");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanPrice", b =>
+                {
+                    b.Navigation("FeatureExtras");
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.TenantSubscription", b =>
                 {
                     b.Navigation("FeatureAdjustments");
 
                     b.Navigation("Invoices");
+
+                    b.Navigation("PlanApplications");
+
+                    b.Navigation("PlanPrice");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Permission", b =>

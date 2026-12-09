@@ -78,6 +78,10 @@ public class AppDbContext : DbContext
     #region Subscriptions
 
     public DbSet<TenantSubscription> TenantSubscriptions => Set<TenantSubscription>();
+    public DbSet<SubscriptionPlanPrice> SubscriptionPlanPrices => Set<SubscriptionPlanPrice>();
+    public DbSet<SubscriptionPlanPriceFeatureExtra> SubscriptionPlanPriceFeatureExtras => Set<SubscriptionPlanPriceFeatureExtra>();
+    public DbSet<SubscriptionPlanApplication> SubscriptionPlanApplications => Set<SubscriptionPlanApplication>();
+    public DbSet<SubscriptionPlanFeature> SubscriptionPlanFeatures => Set<SubscriptionPlanFeature>();
     public DbSet<TenantFeatureAdjustment> TenantFeatureAdjustments => Set<TenantFeatureAdjustment>();
     public DbSet<TenantSubscriptionChange> TenantSubscriptionChanges => Set<TenantSubscriptionChange>();
     public DbSet<CustomerBalanceEntry> CustomerBalanceEntries => Set<CustomerBalanceEntry>();
@@ -433,10 +437,10 @@ public class AppDbContext : DbContext
             .ToTable(table =>
             {
                 table.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
-                // Canceled and Superseded subscriptions are history and can never be current.
+                // Canceled, Superseded and Renewed subscriptions are history and can never be current.
                 table.HasCheckConstraint(
                     "CK_TenantSubscriptions_Current",
-                    $"NOT \"IsCurrent\" OR \"Status\" NOT IN ({(int)SubscriptionStatus.Canceled}, {(int)SubscriptionStatus.Superseded})");
+                    $"NOT \"IsCurrent\" OR \"Status\" NOT IN ({(int)SubscriptionStatus.Canceled}, {(int)SubscriptionStatus.Superseded}, {(int)SubscriptionStatus.Renewed})");
             });
         modelBuilder.Entity<TenantSubscription>()
             .HasOne(subscription => subscription.BillingPlanVersion)
@@ -458,6 +462,7 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(subscription => subscription.ReplacedSubscriptionId)
             .OnDelete(DeleteBehavior.Restrict);
+        ConfigureSubscriptionSnapshot(modelBuilder);
         modelBuilder.Entity<TenantFeatureAdjustment>()
             .HasIndex(adjustment => new { adjustment.TenantSubscriptionId, adjustment.ApplicationFeatureId, adjustment.Status });
         modelBuilder.Entity<TenantFeatureAdjustment>()
@@ -815,6 +820,88 @@ public class AppDbContext : DbContext
         SetTenant();
         SetAuditFields();
         return base.SaveChangesAsync(cancellationToken);
+    }
+
+    // Every snapshot foreign key includes the subscription and tenant, so a row can never point to another subscription's row.
+    private static void ConfigureSubscriptionSnapshot(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<TenantSubscription>()
+            .HasAlternateKey(subscription => new { subscription.Id, subscription.TenantId });
+
+        modelBuilder.Entity<SubscriptionPlanPrice>(price =>
+        {
+            price.HasAlternateKey(entity => new { entity.Id, entity.TenantSubscriptionId, entity.TenantId });
+            price.HasIndex(entity => entity.TenantSubscriptionId).IsUnique();
+            price.Property(entity => entity.Amount).HasPrecision(18, 2);
+            price.ToTable(table => table.HasCheckConstraint("CK_SubscriptionPlanPrices_Amount", "\"Amount\" >= 0"));
+            price.HasOne(entity => entity.Subscription)
+                .WithOne(subscription => subscription.PlanPrice)
+                .HasForeignKey<SubscriptionPlanPrice>(entity => new { entity.TenantSubscriptionId, entity.TenantId })
+                .HasPrincipalKey<TenantSubscription>(subscription => new { subscription.Id, subscription.TenantId })
+                .OnDelete(DeleteBehavior.Restrict);
+            price.HasOne(entity => entity.Region)
+                .WithMany()
+                .HasForeignKey(entity => entity.BillingRegionId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SubscriptionPlanApplication>(planApplication =>
+        {
+            planApplication.HasAlternateKey(entity => new { entity.Id, entity.TenantSubscriptionId, entity.TenantId, entity.ApplicationId });
+            planApplication.HasIndex(entity => new { entity.TenantSubscriptionId, entity.ApplicationId }).IsUnique();
+            planApplication.HasOne(entity => entity.Subscription)
+                .WithMany(subscription => subscription.PlanApplications)
+                .HasForeignKey(entity => new { entity.TenantSubscriptionId, entity.TenantId })
+                .HasPrincipalKey(subscription => new { subscription.Id, subscription.TenantId })
+                .OnDelete(DeleteBehavior.Restrict);
+            planApplication.HasOne(entity => entity.Application)
+                .WithMany()
+                .HasForeignKey(entity => entity.ApplicationId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SubscriptionPlanFeature>(feature =>
+        {
+            feature.HasAlternateKey(entity => new { entity.Id, entity.TenantSubscriptionId, entity.TenantId });
+            feature.HasIndex(entity => new { entity.TenantSubscriptionId, entity.ApplicationFeatureId }).IsUnique();
+            feature.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_SubscriptionPlanFeatures_Quantity", "\"Quantity\" IS NULL OR \"Quantity\" >= 0");
+                table.HasCheckConstraint("CK_SubscriptionPlanFeatures_AdditionalQuantityStep", "\"AdditionalQuantityStep\" >= 1");
+                table.HasCheckConstraint(
+                    "CK_SubscriptionPlanFeatures_MaxAdditionalQuantity",
+                    "\"MaxAdditionalQuantity\" >= 0 AND \"MaxAdditionalQuantity\" % \"AdditionalQuantityStep\" = 0");
+                // A feature not in the plan cannot sell extras.
+                table.HasCheckConstraint("CK_SubscriptionPlanFeatures_DisabledNoExtras", "\"IsEnabled\" OR \"MaxAdditionalQuantity\" = 0");
+            });
+            feature.HasOne(entity => entity.PlanApplication)
+                .WithMany(planApplication => planApplication.Features)
+                .HasForeignKey(entity => new { entity.SubscriptionPlanApplicationId, entity.TenantSubscriptionId, entity.TenantId, entity.ApplicationId })
+                .HasPrincipalKey(planApplication => new { planApplication.Id, planApplication.TenantSubscriptionId, planApplication.TenantId, planApplication.ApplicationId })
+                .OnDelete(DeleteBehavior.Restrict);
+            feature.HasOne(entity => entity.ApplicationFeature)
+                .WithMany()
+                .HasForeignKey(entity => new { entity.ApplicationFeatureId, entity.ApplicationId })
+                .HasPrincipalKey(applicationFeature => new { applicationFeature.Id, applicationFeature.ApplicationId })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SubscriptionPlanPriceFeatureExtra>(extra =>
+        {
+            extra.HasIndex(entity => entity.SubscriptionPlanFeatureId).IsUnique();
+            extra.Property(entity => entity.ExtraUnitAmount).HasPrecision(18, 2);
+            extra.ToTable(table => table.HasCheckConstraint("CK_SubscriptionPlanPriceFeatureExtras_Amount", "\"ExtraUnitAmount\" >= 0"));
+            extra.HasOne(entity => entity.Price)
+                .WithMany(price => price.FeatureExtras)
+                .HasForeignKey(entity => new { entity.SubscriptionPlanPriceId, entity.TenantSubscriptionId, entity.TenantId })
+                .HasPrincipalKey(price => new { price.Id, price.TenantSubscriptionId, price.TenantId })
+                .OnDelete(DeleteBehavior.Restrict);
+            extra.HasOne(entity => entity.Feature)
+                .WithMany()
+                .HasForeignKey(entity => new { entity.SubscriptionPlanFeatureId, entity.TenantSubscriptionId, entity.TenantId })
+                .HasPrincipalKey(feature => new { feature.Id, feature.TenantSubscriptionId, feature.TenantId })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
     }
 
     private void RefuseFinancialRecordDeletes()

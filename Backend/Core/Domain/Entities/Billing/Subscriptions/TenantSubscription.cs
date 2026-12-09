@@ -17,7 +17,9 @@ public enum SubscriptionStatus
     /// <summary>A new plan (plan change, or a trial ended unpaid) whose invoice is not paid yet. Payable until the interval ends, then Canceled.</summary>
     Pending = 5,
     /// <summary>A renewal invoice is issued and within its 7-day due period. Still active; paying returns it to Active.</summary>
-    Grace = 6
+    Grace = 6,
+    /// <summary>The interval completed and the next subscription continues it (linked through ReplacedSubscriptionId). Never current again.</summary>
+    Renewed = 7
 }
 
 public class TenantSubscription : IEntity, ITenant, IFinancialRecord
@@ -55,6 +57,8 @@ public class TenantSubscription : IEntity, ITenant, IFinancialRecord
     public DateTime? UpdatedAt { get; set; }
 
     public List<TenantFeatureAdjustment> FeatureAdjustments { get; set; } = [];
+    public SubscriptionPlanPrice? PlanPrice { get; set; }
+    public List<SubscriptionPlanApplication> PlanApplications { get; set; } = [];
     public List<BillingInvoice> Invoices { get; set; } = [];
 
     public uint Version { get; set; }
