@@ -375,7 +375,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|
 | T20 | `BillingPeriod`: next period start (monthly = start + days of the start month, February as 30; yearly = 365 or 366), days in period, days left; UTC |
 | T21 | `BillingPricing`: extra units in whole packs and the fit check, line amounts, proration, plan-change credit, rounding per currency. `IsUnlimited` on `BillingPlanFeature` and `SubscriptionPlanFeature` |
-| T22 | Plan-change comparison: subscription copy vs current plan → list of differences |
+| T22 | Plan comparison (`PlanComparison`, pure code): subscription copy or plan (published or draft) vs plan → list of differences, each Better / Worse / Neutral for the customer. Reports price, currency (country change; price then neutral), interval (neutral), applications added/removed, features on/off, quantity, unlimited ↔ limited, max extra, pack size (neutral), extra price. Not compared: seat model, names, sort order. Fit with usage is T35/T46a |
 
 ### Catalog APIs (system portal)
 
