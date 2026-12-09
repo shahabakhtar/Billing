@@ -746,9 +746,13 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(entity => entity.ApplicationId)
                 .OnDelete(DeleteBehavior.Restrict);
+            account.HasOne<Organization>()
+                .WithMany()
+                .HasForeignKey(entity => entity.OrganizationId)
+                .OnDelete(DeleteBehavior.Restrict);
             account.Property(entity => entity.ExternalUserId).HasMaxLength(100);
-            account.HasIndex(entity => new { entity.UserId, entity.ApplicationId }).IsUnique();
-            account.HasIndex(entity => new { entity.ApplicationId, entity.ExternalUserId }).IsUnique();
+            account.HasIndex(entity => new { entity.UserId, entity.OrganizationId, entity.ApplicationId }).IsUnique();
+            account.HasIndex(entity => new { entity.OrganizationId, entity.ApplicationId, entity.ExternalUserId }).IsUnique();
             account.ToTable(table => table.HasCheckConstraint(
                 "CK_UserApplicationAccounts_ExternalUserId", "length(\"ExternalUserId\") > 0"));
         });

@@ -1954,15 +1954,20 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ApplicationId", "ExternalUserId")
+                    b.HasIndex("ApplicationId");
+
+                    b.HasIndex("OrganizationId", "ApplicationId", "ExternalUserId")
                         .IsUnique();
 
-                    b.HasIndex("UserId", "ApplicationId")
+                    b.HasIndex("UserId", "OrganizationId", "ApplicationId")
                         .IsUnique();
 
                     b.ToTable("UserApplicationAccounts", t =>
@@ -2604,6 +2609,12 @@ namespace Billing.Infrastructure.Migrations
                     b.HasOne("Billing.Core.Domain.Entities.Application", "Application")
                         .WithMany()
                         .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 

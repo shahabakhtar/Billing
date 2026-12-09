@@ -1,4 +1,5 @@
 using Billing.Core.Domain.Entities;
+using Billing.Core.Domain.Entities.Billing;
 using Billing.Infrastructure.Persistence;
 using Billing.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -20,9 +21,10 @@ public class UserApplicationAccountTests
     public async Task APerson_CanHaveOneAccountInEachProduct()
     {
         var userId = await SeedUserAsync();
+        var organizationId = await SeedOrganizationAsync();
 
-        await AddAccountAsync(userId, Applications.SuitesId, Guid.NewGuid().ToString());
-        await AddAccountAsync(userId, Applications.TimeLinksId, Random.Shared.Next(1, 1_000_000).ToString());
+        await AddAccountAsync(userId, organizationId, Applications.SuitesId, Guid.NewGuid().ToString());
+        await AddAccountAsync(userId, organizationId, Applications.TimeLinksId, Guid.NewGuid().ToString());
 
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -30,31 +32,98 @@ public class UserApplicationAccountTests
     }
 
     [Fact]
-    public async Task ASecondAccountInTheSameProduct_IsRefused()
+    public async Task ASecondAccountInTheSameProductAndOrganization_IsRefused()
     {
         var userId = await SeedUserAsync();
-        await AddAccountAsync(userId, Applications.SuitesId, Guid.NewGuid().ToString());
+        var organizationId = await SeedOrganizationAsync();
+        await AddAccountAsync(userId, organizationId, Applications.SuitesId, Guid.NewGuid().ToString());
 
         await Assert.ThrowsAsync<DbUpdateException>(() =>
-            AddAccountAsync(userId, Applications.SuitesId, Guid.NewGuid().ToString()));
+            AddAccountAsync(userId, organizationId, Applications.SuitesId, Guid.NewGuid().ToString()));
     }
 
     [Fact]
-    public async Task OneProductAccount_CannotBelongToTwoPeople()
+    public async Task APerson_CanHaveAnAccountInTheSameProductInTwoOrganizations()
     {
+        var userId = await SeedUserAsync();
         var externalId = Guid.NewGuid().ToString();
-        await AddAccountAsync(await SeedUserAsync(), Applications.SuitesId, externalId);
+        var acme = await SeedOrganizationAsync();
+        var beta = await SeedOrganizationAsync();
+
+        await AddAccountAsync(userId, acme, Applications.SuitesId, externalId);
+        await AddAccountAsync(userId, beta, Applications.SuitesId, externalId);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(1, await context.UserApplicationAccounts.CountAsync(account => account.OrganizationId == acme && account.IsActive));
+        Assert.Equal(1, await context.UserApplicationAccounts.CountAsync(account => account.OrganizationId == beta && account.IsActive));
+    }
+
+    [Fact]
+    public async Task DeactivatingTheAccountInOneOrganization_LeavesTheOtherSeat()
+    {
+        var userId = await SeedUserAsync();
+        var acme = await SeedOrganizationAsync();
+        var beta = await SeedOrganizationAsync();
+        await AddAccountAsync(userId, acme, Applications.SuitesId, "u-1");
+        await AddAccountAsync(userId, beta, Applications.SuitesId, "u-1");
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var account = await context.UserApplicationAccounts.SingleAsync(entity => entity.OrganizationId == beta && entity.UserId == userId);
+        account.IsActive = false;
+        account.DeactivatedAt = DateTime.UtcNow;
+        await context.SaveChangesAsync();
+
+        Assert.Equal(1, await context.UserApplicationAccounts.CountAsync(entity =>
+            entity.OrganizationId == acme && entity.ApplicationId == Applications.SuitesId && entity.IsActive));
+        Assert.Equal(0, await context.UserApplicationAccounts.CountAsync(entity =>
+            entity.OrganizationId == beta && entity.ApplicationId == Applications.SuitesId && entity.IsActive));
+    }
+
+    [Fact]
+    public async Task OneProductId_CannotBelongToTwoPeopleInTheSameOrganization()
+    {
+        var organizationId = await SeedOrganizationAsync();
+        var externalId = Guid.NewGuid().ToString();
+        await AddAccountAsync(await SeedUserAsync(), organizationId, Applications.SuitesId, externalId);
 
         await Assert.ThrowsAsync<DbUpdateException>(async () =>
-            await AddAccountAsync(await SeedUserAsync(), Applications.SuitesId, externalId));
+            await AddAccountAsync(await SeedUserAsync(), organizationId, Applications.SuitesId, externalId));
+    }
+
+    [Fact]
+    public async Task AnAccount_NeedsARealOrganization()
+    {
+        var userId = await SeedUserAsync();
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            AddAccountAsync(userId, Guid.NewGuid(), Applications.SuitesId, Guid.NewGuid().ToString()));
     }
 
     [Fact]
     public async Task AnEmptyProductId_IsRefused()
     {
         var userId = await SeedUserAsync();
+        var organizationId = await SeedOrganizationAsync();
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => AddAccountAsync(userId, Applications.SuitesId, ""));
+        await Assert.ThrowsAsync<DbUpdateException>(() => AddAccountAsync(userId, organizationId, Applications.SuitesId, ""));
+    }
+
+    private async Task<Guid> SeedOrganizationAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var organization = new Organization
+        {
+            Id = Guid.NewGuid(),
+            Name = "Acme",
+            Slug = $"acme-{Guid.NewGuid():N}",
+            CreatedAt = DateTime.UtcNow
+        };
+        context.Organizations.Add(organization);
+        await context.SaveChangesAsync();
+        return organization.Id;
     }
 
     private async Task<Guid> SeedUserAsync()
@@ -75,7 +144,7 @@ public class UserApplicationAccountTests
         return user.Id;
     }
 
-    private async Task AddAccountAsync(Guid userId, Guid applicationId, string externalId)
+    private async Task AddAccountAsync(Guid userId, Guid organizationId, Guid applicationId, string externalId)
     {
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -83,6 +152,7 @@ public class UserApplicationAccountTests
         {
             Id = Guid.NewGuid(),
             UserId = userId,
+            OrganizationId = organizationId,
             ApplicationId = applicationId,
             ExternalUserId = externalId,
             CreatedAt = DateTime.UtcNow
