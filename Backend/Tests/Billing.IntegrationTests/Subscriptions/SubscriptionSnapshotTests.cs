@@ -74,20 +74,24 @@ public class SubscriptionSnapshotTests
     }
 
     [Theory]
-    [InlineData(true, 20, 10, 5, true)]
-    [InlineData(true, null, 0, 1, true)]
-    [InlineData(false, null, 0, 1, true)]
-    [InlineData(true, -1, 0, 1, false)]
-    [InlineData(true, 20, 10, 0, false)]
-    [InlineData(true, 20, 7, 5, false)]
-    [InlineData(true, 20, -5, 5, false)]
-    [InlineData(false, 20, 10, 5, false)]
-    public async Task FeatureNumbers_FollowThePlanRules(bool isEnabled, int? quantity, int maxExtra, int step, bool allowed)
+    [InlineData(true, 20, 10, 5, false, true)]
+    [InlineData(true, null, 0, 1, false, true)]
+    [InlineData(false, null, 0, 1, false, true)]
+    [InlineData(true, -1, 0, 1, false, false)]
+    [InlineData(true, 20, 10, 0, false, false)]
+    [InlineData(true, 20, 7, 5, false, false)]
+    [InlineData(true, 20, -5, 5, false, false)]
+    [InlineData(true, null, 0, 1, true, true)]
+    [InlineData(true, 20, 0, 1, true, false)]
+    [InlineData(true, null, 5, 5, true, false)]
+    [InlineData(false, 20, 10, 5, false, false)]
+    public async Task FeatureNumbers_FollowThePlanRules(bool isEnabled, int? quantity, int maxExtra, int step, bool isUnlimited, bool allowed)
     {
         var subscription = await SeedSubscriptionAsync(_factory);
         var suites = NewApplication(subscription, Applications.SuitesId);
         await AddAsync(suites);
         var feature = NewFeature(suites, ApplicationFeatures.SuitesUsersId, isEnabled);
+        feature.IsUnlimited = isUnlimited;
         feature.Quantity = quantity;
         feature.MaxAdditionalQuantity = maxExtra;
         feature.AdditionalQuantityStep = step;

@@ -571,6 +571,9 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsUnlimited")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("MaxAdditionalQuantity")
                         .HasColumnType("integer");
 
@@ -596,6 +599,8 @@ namespace Billing.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_BillingPlanFeatures_MaxAdditionalQuantity", "\"MaxAdditionalQuantity\" >= 0 AND \"MaxAdditionalQuantity\" % \"AdditionalQuantityStep\" = 0");
 
                             t.HasCheckConstraint("CK_BillingPlanFeatures_Quantity", "\"Quantity\" IS NULL OR \"Quantity\" >= 0");
+
+                            t.HasCheckConstraint("CK_BillingPlanFeatures_Unlimited", "NOT \"IsUnlimited\" OR (\"Quantity\" IS NULL AND \"MaxAdditionalQuantity\" = 0)");
                         });
                 });
 
@@ -1311,6 +1316,9 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsUnlimited")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("MaxAdditionalQuantity")
                         .HasColumnType("integer");
 
@@ -1347,6 +1355,8 @@ namespace Billing.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_SubscriptionPlanFeatures_MaxAdditionalQuantity", "\"MaxAdditionalQuantity\" >= 0 AND \"MaxAdditionalQuantity\" % \"AdditionalQuantityStep\" = 0");
 
                             t.HasCheckConstraint("CK_SubscriptionPlanFeatures_Quantity", "\"Quantity\" IS NULL OR \"Quantity\" >= 0");
+
+                            t.HasCheckConstraint("CK_SubscriptionPlanFeatures_Unlimited", "NOT \"IsUnlimited\" OR (\"Quantity\" IS NULL AND \"MaxAdditionalQuantity\" = 0)");
                         });
                 });
 

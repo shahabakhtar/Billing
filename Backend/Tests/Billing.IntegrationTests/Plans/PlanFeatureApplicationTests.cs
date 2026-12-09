@@ -72,6 +72,29 @@ public class PlanFeatureApplicationTests
     }
 
     [Theory]
+    [InlineData(null, 0, true)]
+    [InlineData(10, 0, false)]
+    [InlineData(null, 5, false)]
+    public async Task AnUnlimitedFeature_HasNoQuantityAndNoExtras(int? quantity, int maxAdditional, bool allowed)
+    {
+        var (planApplicationId, _) = await SeedTimeLinksPlanApplicationAndSuitesFeatureAsync();
+        var featureId = await SeedFeatureAsync(Applications.TimeLinksId);
+
+        var save = () => SaveFeatureAsync(planApplicationId, Applications.TimeLinksId, featureId, feature =>
+        {
+            feature.IsUnlimited = true;
+            feature.Quantity = quantity;
+            feature.MaxAdditionalQuantity = maxAdditional;
+            feature.AdditionalQuantityStep = 5;
+        });
+
+        if (allowed)
+            await save();
+        else
+            await Assert.ThrowsAsync<DbUpdateException>(save);
+    }
+
+    [Theory]
     [InlineData(10, 0)]
     [InlineData(10, 3)]
     [InlineData(-2, 1)]
