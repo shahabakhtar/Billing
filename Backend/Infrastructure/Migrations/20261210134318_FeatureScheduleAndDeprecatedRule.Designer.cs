@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Billing.Infrastructure.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261210112929_FeatureScheduleAndDeprecatedRule")]
+    [Migration("20261210134318_FeatureScheduleAndDeprecatedRule")]
     partial class FeatureScheduleAndDeprecatedRule
     {
         /// <inheritdoc />
@@ -191,7 +191,7 @@ namespace Billing.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_ApplicationFeatureHistory_ChangedBy", "(\"Change\" = 2) = (\"ChangedBy\" IS NULL)");
 
-                            t.HasCheckConstraint("CK_ApplicationFeatureHistory_Reason", "(\"Change\" = 0 AND \"Reason\" IS NOT NULL AND (\"Reason\" <> 4 OR btrim(coalesce(\"Message\", '')) <> '') AND (\"Reason\" <> 3 OR \"Until\" IS NULL)) OR (\"Change\" <> 0 AND \"Reason\" IS NULL AND \"Message\" IS NULL AND \"Until\" IS NULL)");
+                            t.HasCheckConstraint("CK_ApplicationFeatureHistory_Reason", "(\"Change\" = 0 AND \"Reason\" IS NOT NULL AND (\"Reason\" <> 4 OR btrim(coalesce(\"Message\", '')) <> '')) OR (\"Change\" <> 0 AND \"Reason\" IS NULL AND \"Message\" IS NULL AND \"Until\" IS NULL)");
                         });
                 });
 
