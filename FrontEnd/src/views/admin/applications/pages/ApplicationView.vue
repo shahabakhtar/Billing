@@ -7,11 +7,11 @@ import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
 import DataTable from '@/components/data/DataTable.vue'
+import LabelCapsule from '@/components/display/LabelCapsule.vue'
 import StatusCapsule from '@/components/display/StatusCapsule.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import ConfirmDialog from '@/components/feedback/ConfirmDialog.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDateTime } from '@/lib/format/date'
@@ -164,7 +164,7 @@ async function confirmEnable() {
           <div class="flex flex-col gap-0.5">
             <span class="flex items-center gap-2 font-medium">
               {{ row.name }}
-              <Badge v-if="row.isMandatory" variant="outline">Required</Badge>
+              <LabelCapsule v-if="row.isMandatory">Required</LabelCapsule>
             </span>
             <span class="max-w-60 text-[13px] leading-snug whitespace-normal text-muted-foreground">{{ row.description }}</span>
           </div>
@@ -197,7 +197,7 @@ async function confirmEnable() {
             <div class="flex items-center gap-2.5">
               <span class="flex flex-1 flex-wrap items-center gap-2 font-medium">
                 {{ row.name }}
-                <Badge v-if="row.isMandatory" variant="outline">Required</Badge>
+                <LabelCapsule v-if="row.isMandatory">Required</LabelCapsule>
               </span>
               <StatusCapsule :on="!row.isDisabled">{{ row.isDisabled ? 'Disabled' : 'Enabled' }}</StatusCapsule>
             </div>

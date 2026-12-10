@@ -5,9 +5,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
+import CheckboxField from '@/components/form/CheckboxField.vue'
 import FormField from '@/components/form/FormField.vue'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { disableFeature } from '@/services/applications'
@@ -175,10 +175,7 @@ async function save() {
 
         <span v-if="reason === 'Deprecated'" class="text-[13px] text-muted-foreground" data-test="deprecated-no-end">A deprecated feature stays disabled until someone enables it.</span>
         <div v-else class="flex flex-col gap-2">
-          <label class="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm">
-            <Checkbox :model-value="hasUntil" data-test="disable-has-until" @update:model-value="value => hasUntil = value === true" />
-            Enable it again automatically
-          </label>
+          <CheckboxField v-model="hasUntil" label="Enable it again automatically" data-test="disable-has-until" />
           <FormField
             v-if="hasUntil"
             id="disable-until"

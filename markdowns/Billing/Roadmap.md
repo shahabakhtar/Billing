@@ -276,6 +276,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 ### Parked
 
+- **Feature history window, improve at the end (recorded 2026-12-10).** The History window on the application page is a plain list for now; redesign it once billing is complete.
 - Shared users across applications (decided 2026-12-07: separate per application for now).
 - Partial payments.
 - Plan-change notifications by email.
