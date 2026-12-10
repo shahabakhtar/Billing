@@ -243,19 +243,16 @@ public class RegionGatewayTests
             .ToDictionaryAsync(gateway => gateway.Code, gateway => gateway.Id);
     }
 
-    // A plan price in a fresh region that lists the gateway, and a subscription on it.
+    // A plan price in a fresh region for the gateway, and a subscription on it.
     private async Task<(Guid RegionId, TenantSubscription Subscription)> SeedPricedRegionAsync(Guid gatewayId)
     {
         var subscription = await SeedSubscriptionAsync(_factory);
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var regionId = await context.BillingPlanPrices
-            .Where(price => price.Id == subscription.BillingPlanPriceId).Select(price => price.BillingRegionId).SingleAsync();
-        context.BillingPlanPriceGateways.Add(new BillingPlanPriceGateway
-        {
-            Id = Guid.NewGuid(), BillingPlanPriceId = subscription.BillingPlanPriceId, BillingGatewayId = gatewayId
-        });
+        var price = await context.BillingPlanPrices.SingleAsync(price => price.Id == subscription.BillingPlanPriceId);
+        price.BillingGatewayId = gatewayId;
         await context.SaveChangesAsync();
+        var regionId = price.BillingRegionId;
         return (regionId, subscription);
     }
 
@@ -272,7 +269,7 @@ public class RegionGatewayTests
         context.SubscriptionPlanPrices.Add(new SubscriptionPlanPrice
         {
             Id = Guid.NewGuid(), TenantId = subscription.TenantId, TenantSubscriptionId = subscription.Id,
-            BillingRegionId = regionId, Currency = Currency.PKR, Amount = 5000m, Interval = BillingInterval.Monthly
+            BillingRegionId = regionId, BillingGatewayId = gatewayId, Currency = Currency.PKR, Amount = 5000m, Interval = BillingInterval.Monthly
         });
         var invoice = NewInvoice(subscription, InvoiceKind.Renewal);
         context.BillingInvoices.Add(invoice);

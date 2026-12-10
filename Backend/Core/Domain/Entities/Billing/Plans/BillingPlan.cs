@@ -21,4 +21,6 @@ public class BillingPlan : IEntity
     public DateTime? UpdatedAt { get; set; }
 
     public List<BillingPlanVersion> Versions { get; set; } = [];
+
+    public uint Version { get; set; }
 }

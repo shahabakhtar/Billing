@@ -30,12 +30,10 @@ public sealed record PlanTerms(decimal Amount, Currency Currency, BillingInterva
                 .ToList());
     }
 
-    /// <summary>The price is the one for the organization's region; its extras are passed in because the price has no navigation to them.</summary>
-    public static PlanTerms FromPlan(
-        BillingPlan plan, BillingPlanVersion version, BillingPlanPrice price, IEnumerable<BillingPlanPriceFeatureExtra> extras)
+    /// <summary>The price is the one for the organization's region and the gateway it pays with; its FeatureExtras must be loaded.</summary>
+    public static PlanTerms FromPlan(BillingPlan plan, BillingPlanVersion version, BillingPlanPrice price)
     {
-        var extraAmounts = extras
-            .Where(extra => extra.BillingPlanPriceId == price.Id)
+        var extraAmounts = price.FeatureExtras
             .ToDictionary(extra => extra.BillingPlanFeatureId, extra => extra.ExtraUnitAmount);
 
         return new PlanTerms(

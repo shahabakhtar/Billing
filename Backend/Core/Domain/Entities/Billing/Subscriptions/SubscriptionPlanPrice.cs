@@ -11,6 +11,8 @@ public class SubscriptionPlanPrice : IEntity, ITenant, IFinancialRecord
     public TenantSubscription Subscription { get; set; } = null!;
     public Guid BillingRegionId { get; set; }
     public BillingRegion Region { get; set; } = null!;
+    public Guid BillingGatewayId { get; set; }
+    public BillingGateway Gateway { get; set; } = null!;
     public Currency Currency { get; set; }
     public decimal Amount { get; set; }
     public BillingInterval Interval { get; set; }
