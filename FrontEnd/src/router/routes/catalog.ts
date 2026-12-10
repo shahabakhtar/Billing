@@ -5,7 +5,8 @@ const placeholder = () => import('@/views/admin/PlaceholderView.vue')
 
 export const catalogRoutes: RouteRecordRaw[] = [
   { path: 'plans', name: 'plans', component: placeholder, meta: { title: 'Plans', section: 'Catalog', permission: Permissions.PlansRead } },
-  { path: 'applications', name: 'applications', component: placeholder, meta: { title: 'Applications', section: 'Catalog' } },
+  { path: 'applications', name: 'applications', component: () => import('@/views/admin/applications/pages/ApplicationsView.vue'), meta: { title: 'Applications', section: 'Catalog', permission: Permissions.ApplicationsRead } },
+  { path: 'applications/:id', name: 'application', component: () => import('@/views/admin/applications/pages/ApplicationView.vue'), props: true, meta: { title: 'Application', section: 'Applications', permission: Permissions.ApplicationsRead } },
   { path: 'regions', name: 'regions', component: () => import('@/views/admin/regions/pages/RegionsView.vue'), meta: { title: 'Regions', section: 'Catalog', permission: Permissions.RegionsRead } },
   { path: 'gateways', name: 'gateways', component: () => import('@/views/admin/gateways/pages/GatewaysView.vue'), meta: { title: 'Gateways', section: 'Catalog', permission: Permissions.GatewaysRead } },
 ]

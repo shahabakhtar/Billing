@@ -12,6 +12,7 @@ describe('visibleNavigation', () => {
     expect(all).toContain('Invoices')
     expect(all).toContain('Regions')
     expect(all).toContain('Gateways')
+    expect(all).toContain('Applications')
     expect(all).toHaveLength(11)
   })
 
@@ -22,6 +23,7 @@ describe('visibleNavigation', () => {
     expect(shown).not.toContain('Plans')
     expect(shown).not.toContain('Regions')
     expect(shown).not.toContain('Gateways')
+    expect(shown).not.toContain('Applications')
   })
 
   it('drops a group when none of its items are visible', () => {

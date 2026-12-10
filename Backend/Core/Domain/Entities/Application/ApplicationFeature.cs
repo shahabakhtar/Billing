@@ -52,5 +52,7 @@ public enum FeatureDisabledReason
 public enum ApplicationFeatureChange
 {
     Disabled = 0,
-    Enabled = 1
+    Enabled = 1,
+    /// <summary>Its end time passed and the background job enabled it. No person is recorded.</summary>
+    EnabledAutomatically = 2
 }

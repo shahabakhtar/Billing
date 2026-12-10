@@ -148,7 +148,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.ToTable("ApplicationFeatures", t =>
                         {
-                            t.HasCheckConstraint("CK_ApplicationFeatures_Disabled", "(NOT \"IsDisabled\" AND \"DisabledReason\" IS NULL AND \"DisabledMessage\" IS NULL AND \"DisabledUntil\" IS NULL AND \"DisabledAt\" IS NULL AND \"DisabledBy\" IS NULL) OR (\"IsDisabled\" AND \"DisabledReason\" IS NOT NULL AND \"DisabledAt\" IS NOT NULL AND \"DisabledBy\" IS NOT NULL AND (\"DisabledReason\" <> 4 OR btrim(coalesce(\"DisabledMessage\", '')) <> ''))");
+                            t.HasCheckConstraint("CK_ApplicationFeatures_Disabled", "(NOT \"IsDisabled\" AND \"DisabledReason\" IS NULL AND \"DisabledMessage\" IS NULL AND \"DisabledUntil\" IS NULL AND \"DisabledAt\" IS NULL AND \"DisabledBy\" IS NULL) OR (\"IsDisabled\" AND \"DisabledReason\" IS NOT NULL AND \"DisabledAt\" IS NOT NULL AND \"DisabledBy\" IS NOT NULL AND (\"DisabledReason\" <> 4 OR btrim(coalesce(\"DisabledMessage\", '')) <> '') AND (\"DisabledReason\" <> 3 OR \"DisabledUntil\" IS NULL))");
                         });
                 });
 
@@ -167,7 +167,7 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<DateTime>("ChangedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("ChangedBy")
+                    b.Property<Guid?>("ChangedBy")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Message")
@@ -186,7 +186,9 @@ namespace Billing.Infrastructure.Migrations
 
                     b.ToTable("ApplicationFeatureHistory", t =>
                         {
-                            t.HasCheckConstraint("CK_ApplicationFeatureHistory_Reason", "(\"Change\" = 0 AND \"Reason\" IS NOT NULL AND (\"Reason\" <> 4 OR btrim(coalesce(\"Message\", '')) <> '')) OR (\"Change\" <> 0 AND \"Reason\" IS NULL AND \"Message\" IS NULL AND \"Until\" IS NULL)");
+                            t.HasCheckConstraint("CK_ApplicationFeatureHistory_ChangedBy", "(\"Change\" = 2) = (\"ChangedBy\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_ApplicationFeatureHistory_Reason", "(\"Change\" = 0 AND \"Reason\" IS NOT NULL AND (\"Reason\" <> 4 OR btrim(coalesce(\"Message\", '')) <> '') AND (\"Reason\" <> 3 OR \"Until\" IS NULL)) OR (\"Change\" <> 0 AND \"Reason\" IS NULL AND \"Message\" IS NULL AND \"Until\" IS NULL)");
                         });
                 });
 
