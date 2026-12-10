@@ -14,10 +14,16 @@ public interface IRegionRepository : IGenericRepository<BillingRegion>
     Task<bool> HasPricesAsync(Guid regionId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Adds the region when it is new, makes it the only default when it is marked default, and saves. False, saving nothing,
-    /// when its code clashes with another region's.
+    /// Adds the region when it is new, makes it the only default when it is marked default, and saves. Saves nothing
+    /// when its code or name clashes with another region's, and says which.
     /// </summary>
-    Task<bool> TrySaveAsync(BillingRegion region, bool isNew, CancellationToken cancellationToken = default);
+    Task<RegionSaveResult> TrySaveAsync(BillingRegion region, bool isNew, CancellationToken cancellationToken = default);
+
+    /// <summary>Whether another region has this name, ignoring case.</summary>
+    Task<bool> NameTakenAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default);
+
+    /// <summary>Existing codes that start with the prefix, so a new code can take the next free suffix.</summary>
+    Task<List<string>> CodesStartingWithAsync(string prefix, CancellationToken cancellationToken = default);
 
     /// <summary>Codes among <paramref name="countryCodes"/> that are not world countries.</summary>
     Task<List<string>> UnknownCountriesAsync(IReadOnlyCollection<string> countryCodes, CancellationToken cancellationToken = default);
@@ -60,4 +66,11 @@ public interface IRegionRepository : IGenericRepository<BillingRegion>
 
     /// <summary>The country's active region, otherwise the default region; null when neither exists.</summary>
     Task<RegionOptionDto?> ResolveAsync(string countryCode, CancellationToken cancellationToken = default);
+}
+
+public enum RegionSaveResult
+{
+    Saved,
+    CodeTaken,
+    NameTaken
 }

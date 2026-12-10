@@ -38,11 +38,11 @@ public class RegionGatewayTests
     public async Task ANewRegion_HasCashAttachedAndEnabled_AndNoOnlineGateway()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var code = $"R{Marker()}";
+        var name = $"Test {Marker()}";
 
-        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(code));
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(name));
         var gateway = Assert.Single((await DataAsync(response)).GetProperty("gateways").EnumerateArray());
-        using var list = await admin.PostAsJsonAsync("/api/admin/regions/list", new { searchTerm = code });
+        using var list = await admin.PostAsJsonAsync("/api/admin/regions/list", new { searchTerm = name });
 
         Assert.Equal(BillingGateways.Cash, gateway.GetProperty("code").GetString());
         Assert.True(gateway.GetProperty("isEnabled").GetBoolean());
@@ -56,12 +56,12 @@ public class RegionGatewayTests
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var ids = await GatewayIdsAsync();
-        var code = $"R{Marker()}";
-        var region = await CreateAsync(admin, code);
+        var name = $"Test {Marker()}";
+        var region = await CreateAsync(admin, name);
 
         using var stripe = await AttachAsync(admin, region, ids[BillingGateways.Stripe], isEnabled: false);
         using var polar = await AttachAsync(admin, region, ids[BillingGateways.Polar], isEnabled: false);
-        using var list = await admin.PostAsJsonAsync("/api/admin/regions/list", new { searchTerm = code });
+        using var list = await admin.PostAsJsonAsync("/api/admin/regions/list", new { searchTerm = name });
 
         Assert.Equal(HttpStatusCode.OK, stripe.StatusCode);
         Assert.Equal([BillingGateways.Cash, BillingGateways.Stripe, BillingGateways.Polar], await CodesAsync(polar));
@@ -142,7 +142,8 @@ public class RegionGatewayTests
         Assert.False(stripe.GetProperty("isEnabled").GetBoolean());
         Assert.Equal(1, stripe.GetProperty("priceCount").GetInt32());
         Assert.Equal(HttpStatusCode.BadRequest, detach.StatusCode);
-        Assert.Equal("Stripe is used by 1 plan price in Test. It can't be detached; you can only disable it.",
+        var regionName = (await DataAsync(disable)).GetProperty("name").GetString();
+        Assert.Equal($"Stripe is used by 1 plan price in {regionName}. It can't be detached; you can only disable it.",
             (await FirstErrorAsync(detach)).GetProperty("message").GetString());
     }
 
@@ -210,11 +211,11 @@ public class RegionGatewayTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    private static object Save(string code) => new { code, name = "Test", currency = "PKR", isActive = true, isDefault = false, sortOrder = 0 };
+    private static object Save(string name) => new { name, currency = "PKR", isActive = true, isDefault = false };
 
-    private static async Task<Guid> CreateAsync(HttpClient admin, string? code = null)
+    private static async Task<Guid> CreateAsync(HttpClient admin, string? name = null)
     {
-        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(code ?? $"R{Marker()}"));
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(name ?? $"Test {Marker()}"));
         response.EnsureSuccessStatusCode();
         return (await DataAsync(response)).GetProperty("id").GetGuid();
     }
@@ -242,7 +243,7 @@ public class RegionGatewayTests
             .ToDictionaryAsync(gateway => gateway.Code, gateway => gateway.Id);
     }
 
-    // A plan price in a fresh region (named "Test") that lists the gateway, and a subscription on it.
+    // A plan price in a fresh region that lists the gateway, and a subscription on it.
     private async Task<(Guid RegionId, TenantSubscription Subscription)> SeedPricedRegionAsync(Guid gatewayId)
     {
         var subscription = await SeedSubscriptionAsync(_factory);

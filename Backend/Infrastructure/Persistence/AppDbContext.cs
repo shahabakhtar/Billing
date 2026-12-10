@@ -119,6 +119,8 @@ public class AppDbContext : DbContext
     public const string RoleNameIndex = "IX_Roles_Portal_Name_Lower";
 
     public const string RegionCodeIndex = "IX_BillingRegions_Code";
+    public const string RegionNameLower = "NameLower";
+    public const string RegionNameIndex = "IX_BillingRegions_Name_Lower";
     public const string BillingCountryCodeIndex = "IX_BillingCountries_CountryCode";
 
     public DbSet<User> Users => Set<User>();
@@ -227,6 +229,14 @@ public class AppDbContext : DbContext
             .HasDatabaseName(RegionCodeIndex);
         modelBuilder.Entity<BillingRegion>().Property(region => region.Code).HasMaxLength(20);
         modelBuilder.Entity<BillingRegion>().Property(region => region.Name).HasMaxLength(100);
+        // Region names are unique ignoring case (same shadow-column approach as emails and role names).
+        modelBuilder.Entity<BillingRegion>()
+            .Property<string>(RegionNameLower)
+            .HasComputedColumnSql("lower(\"Name\")", stored: true);
+        modelBuilder.Entity<BillingRegion>()
+            .HasIndex(RegionNameLower)
+            .IsUnique()
+            .HasDatabaseName(RegionNameIndex);
         modelBuilder.Entity<BillingRegion>()
             .HasIndex(region => region.IsDefault)
             .IsUnique()

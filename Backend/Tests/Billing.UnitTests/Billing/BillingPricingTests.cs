@@ -154,9 +154,48 @@ public class BillingPricingTests
     [InlineData(Currency.PKR, -600.5, -601)]
     [InlineData(Currency.USD, 1.005, 1.01)]
     [InlineData(Currency.AED, 2.345, 2.35)]
+    [InlineData(Currency.JPY, 1234.5, 1235)]
+    [InlineData(Currency.KWD, 1.2345, 1.235)]
+    [InlineData(Currency.EUR, 9.995, 10.00)]
     public void Rounding_IsHalfAwayFromZero_ToTheCurrencysDecimals(Currency currency, decimal amount, decimal expected)
     {
         Assert.Equal(expected, CurrencyRules.Round(amount, currency));
+    }
+
+    [Fact]
+    public void EverySelectableCurrency_HasItsDecimalPlaces_FromIso_ExceptPkrInWholeRupees()
+    {
+        foreach (var info in CurrencyCatalog.All.Where(info => info.IsSelectable))
+            Assert.InRange(CurrencyRules.Decimals(info.Currency), 0, 3);
+
+        Assert.Equal(0, CurrencyRules.Decimals(Currency.PKR));
+        Assert.Equal(0, CurrencyRules.Decimals(Currency.JPY));
+        Assert.Equal(2, CurrencyRules.Decimals(Currency.EUR));
+        Assert.Equal(3, CurrencyRules.Decimals(Currency.BHD));
+    }
+
+    [Fact]
+    public void Currencies_AreStoredByTheirIsoNumber()
+    {
+        Assert.Equal(0, (int)Currency.NA);
+        Assert.Equal(840, (int)Currency.USD);
+        Assert.Equal(784, (int)Currency.AED);
+        Assert.Equal(586, (int)Currency.PKR);
+    }
+
+    [Fact]
+    public void EveryCurrency_IsInTheCatalog_AndOnlyCurrentOnesCanBeChosen()
+    {
+        foreach (var currency in Enum.GetValues<Currency>())
+            Assert.Equal(currency, CurrencyCatalog.Get(currency).Currency);
+
+        Assert.True(CurrencyCatalog.IsSelectable(Currency.EUR));
+        Assert.False(CurrencyCatalog.IsSelectable(Currency.NA));
+        Assert.False(CurrencyCatalog.IsSelectable(Currency.XAU));
+        Assert.False(CurrencyCatalog.IsSelectable(Currency.HRK));
+        Assert.Equal("Rs", CurrencyCatalog.GetSymbol(Currency.PKR));
+        Assert.Equal("pk", CurrencyCatalog.GetFlag(Currency.PKR));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CurrencyRules.Decimals(Currency.XAU));
     }
 
     [Fact]

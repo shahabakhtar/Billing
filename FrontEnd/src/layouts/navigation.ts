@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import { Building2, CreditCard, Globe, House, LayoutGrid, List, ReceiptText, RefreshCw, Shield, Users } from '@lucide/vue'
+import { Building2, CreditCard, Globe, House, LayoutGrid, List, ReceiptText, RefreshCw, Shield, Users, Wallet } from '@lucide/vue'
 import { Permissions } from '@/lib/permissions'
 
 export interface NavItem {
@@ -37,7 +37,8 @@ export const navigation: NavGroup[] = [
     items: [
       { label: 'Plans', to: '/admin/plans', icon: List, permission: Permissions.PlansRead },
       { label: 'Applications', to: '/admin/applications', icon: LayoutGrid },
-      { label: 'Regions and gateways', to: '/admin/regions', icon: Globe },
+      { label: 'Regions', to: '/admin/regions', icon: Globe, permission: Permissions.RegionsRead },
+      { label: 'Gateways', to: '/admin/gateways', icon: Wallet, permission: Permissions.GatewaysRead },
     ],
   },
   {

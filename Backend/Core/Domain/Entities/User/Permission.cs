@@ -28,6 +28,8 @@ public static class Permissions
     public const string RegionsCreate = "create_regions";
     public const string RegionsUpdate = "update_regions";
 
+    public const string GatewaysRead = "read_gateways";
+
     public const string SubscriptionsRead = "read_subscriptions";
     public const string SubscriptionsCreate = "create_subscriptions";
     public const string SubscriptionsUpdate = "update_subscriptions";
@@ -51,28 +53,52 @@ public static class Permissions
 
     public static Permission[] PermissionSet() =>
     [
+        #region Plans
         Item(PlansRead, "Plans", "Read", "Read Plans"),
         Item(PlansCreate, "Plans", "Create", "Create Plans", PlansRead),
         Item(PlansUpdate, "Plans", "Update", "Update Plans", PlansRead),
+        #endregion
+
+        #region Regions
         Item(RegionsRead, "Regions", "Read", "Read Regions"),
         Item(RegionsCreate, "Regions", "Create", "Create Regions", RegionsRead),
         Item(RegionsUpdate, "Regions", "Update", "Update Regions", RegionsRead),
+        #endregion
+
+        #region Gateways
+        Item(GatewaysRead, "Gateways", "Read", "Read Gateways"),
+        #endregion
+
+        #region Subscriptions
         Item(SubscriptionsRead, "Subscriptions", "Read", "Read Subscriptions"),
         Item(SubscriptionsCreate, "Subscriptions", "Create", "Create Subscriptions", SubscriptionsRead),
         Item(SubscriptionsUpdate, "Subscriptions", "Update", "Update Subscriptions", SubscriptionsRead),
+        #endregion
+
+        #region Invoices
         Item(InvoicesRead, "Invoices", "Read", "Read Invoices"),
         Item(InvoicesCreate, "Invoices", "Create", "Create Invoices", InvoicesRead),
         Item(PaymentsRecord, "Invoices", "Record payments", "Record Payments", InvoicesRead),
         Item(InvoicesExtendDueDate, "Invoices", "Extend due date", "Extend Invoice Due Date", InvoicesRead),
+        #endregion
+
+        #region Entitlements
         Item(EntitlementsRead, "Entitlements", "Read", "Read Entitlements"),
+        #endregion
+
+        #region Users
         Item(UsersRead, "Users", "Read", "Read Users"),
         Item(UsersCreate, "Users", "Create", "Create Users", UsersRead),
         Item(UsersUpdate, "Users", "Update", "Update Users", UsersRead),
         Item(UsersDelete, "Users", "Delete", "Delete Users", UsersRead),
+        #endregion
+
+        #region Roles
         Item(RolesRead, "Roles", "Read", "Read Roles"),
         Item(RolesCreate, "Roles", "Create", "Create Roles", RolesRead),
         Item(RolesUpdate, "Roles", "Update", "Update Roles", RolesRead),
         Item(RolesDelete, "Roles", "Delete", "Delete Roles", RolesRead)
+        #endregion
     ];
 
     private static Permission Item(string name, string groupName, string shortName, string displayName, string? parent = null) => new()

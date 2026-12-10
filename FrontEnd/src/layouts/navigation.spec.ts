@@ -10,7 +10,9 @@ describe('visibleNavigation', () => {
     const all = labels(() => true)
     expect(all).toContain('Admin users')
     expect(all).toContain('Invoices')
-    expect(all).toHaveLength(10)
+    expect(all).toContain('Regions')
+    expect(all).toContain('Gateways')
+    expect(all).toHaveLength(11)
   })
 
   it('hides items the role has no permission for', () => {
@@ -18,6 +20,8 @@ describe('visibleNavigation', () => {
     expect(shown).toContain('Invoices')
     expect(shown).not.toContain('Admin users')
     expect(shown).not.toContain('Plans')
+    expect(shown).not.toContain('Regions')
+    expect(shown).not.toContain('Gateways')
   })
 
   it('drops a group when none of its items are visible', () => {

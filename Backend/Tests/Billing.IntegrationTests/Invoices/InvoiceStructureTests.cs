@@ -200,7 +200,8 @@ public class InvoiceStructureTests
     {
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var region = new BillingRegion { Id = Guid.NewGuid(), Code = $"R{Guid.NewGuid():N}"[..10], Name = "Test", Currency = Currency.PKR };
+        var regionId = Guid.NewGuid();
+        var region = new BillingRegion { Id = regionId, Code = $"R{regionId:N}"[..10], Name = $"Test {regionId:N}", Currency = Currency.PKR };
         var price = new BillingPlanPrice { Id = Guid.NewGuid(), Region = region, Currency = Currency.PKR, Amount = 5000m, CreatedAt = DateTime.UtcNow };
         var version = new BillingPlanVersion { Id = Guid.NewGuid(), VersionNumber = 1, CreatedAt = DateTime.UtcNow, Prices = [price] };
         context.BillingPlans.Add(new BillingPlan

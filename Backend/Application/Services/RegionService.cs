@@ -1,6 +1,7 @@
 using Billing.Application.Abstractions;
 using Billing.Application.DTO;
 using Billing.Application.Exceptions;
+using Billing.Application.Helpers;
 using Billing.Application.Pagination;
 using Billing.Application.Specifications;
 using Billing.Core.Domain.Billing;
@@ -40,6 +41,8 @@ public sealed class RegionService
     {
         var specification = Regions(request);
         specification.BindFilters(request?.Filters);
+        specification.SortBy = request?.SortBy ?? "";
+        specification.SortDescending = string.Equals(request?.SortMode, "desc", StringComparison.OrdinalIgnoreCase);
         return _regions.GetPaginatedListBySpec(specification, Page(request), region => new RegionDto
         {
             Id = region.Id,
@@ -48,8 +51,22 @@ public sealed class RegionService
             Currency = region.Currency,
             IsActive = region.IsActive,
             IsDefault = region.IsDefault,
-            SortOrder = region.SortOrder,
-            CountryCount = region.Countries.Count,
+            Countries = region.Countries
+                .OrderBy(mapping => mapping.Country.Name)
+                .Select(mapping => new CountryDto { Code = mapping.CountryCode, Name = mapping.Country.Name })
+                .ToList(),
+            Gateways = region.Gateways
+                .OrderBy(link => link.SortOrder)
+                .Select(link => new RegionGatewaySummaryDto
+                {
+                    GatewayId = link.BillingGatewayId,
+                    Code = link.Gateway.Code,
+                    Name = link.Gateway.Name,
+                    IsCash = link.Gateway.IsCash,
+                    IsEnabled = link.IsEnabled,
+                    GatewayIsActive = link.Gateway.IsActive
+                })
+                .ToList(),
             HasOnlineGateway = region.Gateways.Any(link => !link.Gateway.IsCash),
             HasActiveOnlineGateway = region.Gateways.Any(link => !link.Gateway.IsCash && link.IsEnabled && link.Gateway.IsActive)
         });
@@ -67,8 +84,9 @@ public sealed class RegionService
 
     public async Task<RegionDetailsDto> Create(SaveRegionRequest request, CancellationToken cancellationToken = default)
     {
-        var region = new BillingRegion { Id = Guid.NewGuid() };
+        var region = new BillingRegion { Id = Guid.NewGuid(), CreatedAt = _clock.GetUtcNow().UtcDateTime };
         Apply(region, request);
+        await EnsureNameFree(region.Name, null, cancellationToken);
         var cash = await _regions.GetCashGatewayAsync(cancellationToken);
         region.Gateways.Add(new BillingRegionGateway { Id = Guid.NewGuid(), BillingGatewayId = cash.Id, IsEnabled = true });
 
@@ -80,8 +98,20 @@ public sealed class RegionService
             region.IsDefault = true;
         }
 
-        if (!await _regions.TrySaveAsync(region, isNew: true, cancellationToken))
-            throw CodeTaken(region.Code);
+        // Two admins creating the same name at once can pick the same code; the unique code index
+        // refuses the second, which then takes the next free suffix.
+        var baseCode = RegionCode.FromName(region.Name);
+        for (var attempt = 1; ; attempt++)
+        {
+            region.Code = RegionCode.FirstFree(baseCode, await _regions.CodesStartingWithAsync(baseCode, cancellationToken));
+            var result = await _regions.TrySaveAsync(region, isNew: true, cancellationToken);
+            if (result == RegionSaveResult.Saved)
+                break;
+            if (result == RegionSaveResult.NameTaken)
+                throw NameTaken(region.Name);
+            if (attempt == 3)
+                throw new UserVisibleException("The region couldn't be saved. Try again.", key: nameof(SaveRegionRequest.Name));
+        }
 
         return await Get(region.Id, cancellationToken);
     }
@@ -99,11 +129,31 @@ public sealed class RegionService
                 key: nameof(SaveRegionRequest.Currency));
 
         Apply(region, request);
-        if (!await _regions.TrySaveAsync(region, isNew: false, cancellationToken))
-            throw CodeTaken(region.Code);
+        await EnsureNameFree(region.Name, id, cancellationToken);
+        // The code was made from the first name and never changes, so only the name can clash.
+        if (await _regions.TrySaveAsync(region, isNew: false, cancellationToken) == RegionSaveResult.NameTaken)
+            throw NameTaken(region.Name);
 
         return await Get(id, cancellationToken);
     }
+
+    /// <summary>Makes the region the only default. The previous default stops being default in the same save.</summary>
+    public async Task<RegionDetailsDto> SetDefault(Guid id, CancellationToken cancellationToken = default)
+    {
+        var region = await _regions.GetBySpec(new RegionSpecification { Id = id, AsNoTracking = false }) ?? throw new NotFoundException("Region", id);
+        if (region.IsDefault)
+            return await Get(id, cancellationToken);
+        if (!region.IsActive)
+            throw new UserVisibleException("Switch the region on before making it the default.", key: nameof(SaveRegionRequest.IsDefault));
+
+        region.IsDefault = true;
+        await _regions.TrySaveAsync(region, isNew: false, cancellationToken);
+        return await Get(id, cancellationToken);
+    }
+
+    /// <summary>Whether another region already has this name, ignoring case and outer spaces. Pass the region being edited as exceptId.</summary>
+    public async Task<RegionNameTakenDto> NameTaken(string? name, Guid? exceptId, CancellationToken cancellationToken = default)
+        => new() { Taken = !string.IsNullOrWhiteSpace(name) && await _regions.NameTakenAsync(name, exceptId, cancellationToken) };
 
     public async Task<RegionDetailsDto> AddCountry(Guid id, AddRegionCountryRequest request, CancellationToken cancellationToken = default)
     {
@@ -252,16 +302,21 @@ public sealed class RegionService
 
     private static void Apply(BillingRegion region, SaveRegionRequest request)
     {
-        region.Code = request.Code.Trim().ToUpperInvariant();
         region.Name = request.Name.Trim();
         region.Currency = request.Currency;
         region.IsActive = request.IsActive;
         region.IsDefault = request.IsDefault;
-        region.SortOrder = request.SortOrder;
     }
 
-    private static UserVisibleException CodeTaken(string code)
-        => new($"There's already a region with code {code}. Choose another code.", key: nameof(SaveRegionRequest.Code));
+    private async Task EnsureNameFree(string name, Guid? exceptId, CancellationToken cancellationToken)
+    {
+        if (await _regions.NameTakenAsync(name, exceptId, cancellationToken))
+            throw NameTaken(name);
+    }
+
+    private static UserVisibleException NameTaken(string name)
+        => new($"A region called {name} already exists.", key: nameof(SaveRegionRequest.Name));
+
 
     private static RegionSpecification Regions(PaginationRequest? request) => new()
     {

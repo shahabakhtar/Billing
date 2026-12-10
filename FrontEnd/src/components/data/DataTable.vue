@@ -131,7 +131,7 @@ const checkboxClass = 'data-[state=indeterminate]:border-primary data-[state=ind
               @sort="emit('sort', column.sort!)"
             />
             <th v-else scope="col" :class="['px-4 py-2.5 font-medium', column.align === 'right' && 'text-right']">
-              {{ column.label }}
+              <span :class="column.srOnly && 'sr-only'">{{ column.label }}</span>
             </th>
           </template>
         </tr>

@@ -13,6 +13,38 @@ public sealed class GatewayDto
     public bool IsActive { get; set; }
 }
 
+/// <summary>A gateway with the regions that offer it, for the read-only details window.</summary>
+public sealed class GatewayDetailsDto
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool IsCash { get; set; }
+    public bool IsMerchantOfRecord { get; set; }
+    public bool SupportsSubscriptions { get; set; }
+    public bool SupportsSeats { get; set; }
+    public bool IsActive { get; set; }
+    public List<GatewayRegionDto> Regions { get; set; } = [];
+}
+
+public sealed class GatewayRegionDto
+{
+    public Guid RegionId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public bool IsEnabled { get; set; }
+}
+
+/// <summary>A gateway as the regions list shows it: a capsule, green when customers can use it.</summary>
+public sealed class RegionGatewaySummaryDto
+{
+    public Guid GatewayId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool IsCash { get; set; }
+    public bool IsEnabled { get; set; }
+    public bool GatewayIsActive { get; set; }
+}
+
 public sealed class RegionGatewayDto
 {
     public Guid GatewayId { get; set; }

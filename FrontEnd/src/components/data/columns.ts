@@ -10,6 +10,8 @@ export interface DataColumn<S extends string = string> {
   /** Hideable, and off until the admin turns it on. */
   hiddenByDefault?: boolean
   align?: 'left' | 'right'
+  /** The header label is read by screen readers but not shown (e.g. a row actions column). */
+  srOnly?: boolean
   /** Extra classes for this column's body cells, e.g. 'text-muted-foreground'. */
   class?: string
 }
