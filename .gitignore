@@ -19,3 +19,7 @@ dist/
 # Personal day logs (only the README is tracked, see markdowns/DailyStatus/README.md)
 markdowns/DailyStatus/*.md
 !markdowns/DailyStatus/README.md
+
+# Local settings with secrets; not tracked
+Backend/WebApi/appsettings.json
+Backend/WebApi/appsettings.Development.json
