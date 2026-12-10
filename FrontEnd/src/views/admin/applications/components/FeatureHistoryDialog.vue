@@ -6,7 +6,7 @@ import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { formatDateTime } from '@/lib/format/date'
+import { formatDateTime } from '@/lib/date'
 import { getFeatureHistory } from '@/services/applications'
 
 /** Every time a feature was disabled or enabled, newest first. View only. */

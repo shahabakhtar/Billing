@@ -21,7 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import { formatDate, formatDateTime, formatRecent, toDate } from '@/lib/format'
+import { formatDate, formatDateTime, formatRecent, toDate } from '@/lib/date'
 import { Permissions } from '@/lib/permissions'
 import {
   cancelInvitation,

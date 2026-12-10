@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { DateInput } from '@/lib/format/date'
+import type { DateInput } from '@/lib/date'
 import { computed } from 'vue'
-import { EMPTY, formatDate, formatDateTime, formatTime, toDate } from '@/lib/format/date'
+import { EMPTY, formatDate, formatDateTime, formatTime, toDate } from '@/lib/date'
 
 /**
  * A date, a date and time, or a time, in the portal's formats ("10 Dec 2026", "10 Dec 2026, 18:00", "18:00").

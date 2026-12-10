@@ -5,8 +5,7 @@ import { computed, ref, useId, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
-import { formatDate } from '@/lib/format/date'
-import { formatTyped, fromCalendarDate, parseDateValue, parseTyped, startOfDay, toCalendarDate, toDateOnly } from '@/lib/dates'
+import { formatDate, formatTyped, fromCalendarDate, parseDateValue, parseTyped, startOfDay, toCalendarDate, toDateOnly } from '@/lib/date'
 
 /**
  * A date typed as DD/MM/YYYY or chosen from a calendar. Without `showTime` the value is '2026-12-10';
