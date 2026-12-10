@@ -10,6 +10,7 @@ public class Application : IEntity
     public string Description { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
+    public List<ApplicationFeature> Features { get; set; } = [];
 }
 
 public static class Applications

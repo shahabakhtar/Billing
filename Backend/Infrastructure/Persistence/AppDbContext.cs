@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
 
     public DbSet<ProductApplication> Applications => Set<ProductApplication>();
     public DbSet<ApplicationFeature> ApplicationFeatures => Set<ApplicationFeature>();
+    public DbSet<ApplicationFeatureHistory> ApplicationFeatureHistory => Set<ApplicationFeatureHistory>();
 
     #endregion
 
@@ -153,9 +154,31 @@ public class AppDbContext : DbContext
             .IsUnique();
         modelBuilder.Entity<ApplicationFeature>()
             .HasOne(feature => feature.Application)
-            .WithMany()
+            .WithMany(application => application.Features)
             .HasForeignKey(feature => feature.ApplicationId)
             .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ApplicationFeature>(feature =>
+        {
+            feature.Property(entity => entity.DisabledMessage).HasMaxLength(500);
+            feature.ToTable(table => table.HasCheckConstraint(
+                "CK_ApplicationFeatures_Disabled",
+                "(NOT \"IsDisabled\" AND \"DisabledReason\" IS NULL AND \"DisabledMessage\" IS NULL AND \"DisabledUntil\" IS NULL AND \"DisabledAt\" IS NULL AND \"DisabledBy\" IS NULL)"
+                + " OR (\"IsDisabled\" AND \"DisabledReason\" IS NOT NULL AND \"DisabledAt\" IS NOT NULL AND \"DisabledBy\" IS NOT NULL"
+                + " AND (\"DisabledReason\" <> 4 OR btrim(coalesce(\"DisabledMessage\", '')) <> ''))"));
+        });
+        modelBuilder.Entity<ApplicationFeatureHistory>(history =>
+        {
+            history.HasOne(entity => entity.ApplicationFeature)
+                .WithMany()
+                .HasForeignKey(entity => entity.ApplicationFeatureId)
+                .OnDelete(DeleteBehavior.Restrict);
+            history.HasIndex(entity => new { entity.ApplicationFeatureId, entity.ChangedAt });
+            history.Property(entity => entity.Message).HasMaxLength(500);
+            history.ToTable(table => table.HasCheckConstraint(
+                "CK_ApplicationFeatureHistory_Reason",
+                "(\"Change\" = 0 AND \"Reason\" IS NOT NULL AND (\"Reason\" <> 4 OR btrim(coalesce(\"Message\", '')) <> ''))"
+                + " OR (\"Change\" <> 0 AND \"Reason\" IS NULL AND \"Message\" IS NULL AND \"Until\" IS NULL)"));
+        });
 
         #endregion
 

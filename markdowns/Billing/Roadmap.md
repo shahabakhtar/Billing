@@ -321,6 +321,10 @@ Proposed design:
 - Product entitlement cache: about 5 minutes; final value decided in T38.
 - It does **not** change plans, subscription copies or invoices. The entitlement endpoint returns the feature as entitled but unavailable, with the message, and products hide or disable it.
 - No automatic credit; an admin may add a manual credit for a long outage.
+- **Decided 2026-12-10:** mandatory features (such as Users) can never be disabled. A feature of an inactive application can't be disabled. The optional end time must be in the future; once it passes the feature counts as enabled again by itself, with no job. Disabling an already disabled feature replaces its reason and message.
+- **History:** every disable and enable is logged in `ApplicationFeatureHistory` (reason, message, end time, who, when); never edited or deleted.
+- **Seeder (decided 2026-12-10):** adds applications and features from code and keeps their names, descriptions, kind, unit, mandatory flag and order in step (and an application's active flag). It never deletes one and never changes whether a feature is disabled. Features have no active flag: `IsDisabled` is their only on/off state (`ApplicationFeature.IsActive` removed 2026-12-10). Retiring a feature for new plans only is not possible yet; add it when needed.
+- **Permissions:** `read_applications` and `disable_application_features` (disable/enable), in the Applications group.
 
 ## 2. Task rules
 
@@ -406,7 +410,9 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T23b | Regions and gateways screens: designed on the canvas for approval (regions list with countries popover and gateway capsules, create region with name and currency only, countries, gateways, disable warning, set default; read-only gateways list and details). Backend: region code generated from the name; unique region names with `GET regions/name-taken`; region sort order removed (listed by creation date); list rows carry countries and gateways; search by country; `PUT regions/{id}/default`; `read_gateways` with `POST gateways/list` and `GET gateways/{id}` |
 | T23c | Regions and gateways screens in Vue (built 2026-12-10): regions list, create and edit region (name and currency; the currency locks once plans are priced in the region, and the code never changes), countries with flags, gateways, set default; read-only gateways list and details; searchable currency picker with flags |
 | T24 | Gateways and region gateways: `GET api/admin/gateways` (read-only); one gateway at a time: attach `POST regions/{id}/gateways` (switched-off or already attached refused), detach `DELETE regions/{id}/gateways/{gatewayId}` (Cash and gateways used by plan prices refused), enable or disable `PUT regions/{id}/gateways/{gatewayId}` (Cash cannot be disabled), checkout order `PUT regions/{id}/gateways/order` (every attached gateway once); `GET api/admin/regions/{id}/gateways/{gatewayId}/impact` (disable warning); region details and list show gateways and online-gateway warnings; Cash attached to every region; Stripe not a merchant of record |
-| T25 | Application features (read and seed per application); disable/enable a feature with a reason |
+| T25a | Applications backend: paged list with search and feature counts, details with features, feature history; disable (reason, message, optional end time) and enable; seeder never deletes and never changes the disabled state; `ApplicationFeatureHistory`; two permissions |
+| T25b | Applications screens designed on the canvas for approval: applications list, application details with features, disable window, enable confirmation, history |
+| T25c | Applications screens in Vue, after the design is approved |
 | T26 | Plan create and edit: basics, interval, version 1 |
 | T27 | Plan applications, features and lines |
 | T28 | Plan prices per region, gateways and feature extras |

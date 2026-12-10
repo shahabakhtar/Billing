@@ -5,12 +5,20 @@ using ProductApplication = Billing.Core.Domain.Entities.Application;
 
 namespace Billing.WebApi.Seeders;
 
+/// <summary>
+/// Adds applications and features defined in code and keeps their names and descriptions in step with it.
+/// It never deletes one, and never changes whether a feature is disabled: admins own that state.
+/// </summary>
 public static class ApplicationsSeeder
 {
     public static void SeedApplications(this WebApplication app)
     {
         using var scope = app.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Seed(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    public static void Seed(AppDbContext context)
+    {
         SeedApplications(Applications.ApplicationSet(), context);
         SeedFeatures(ApplicationFeatures.FeatureSet(), context);
     }
@@ -54,15 +62,6 @@ public static class ApplicationsSeeder
 
         if (hasChanges)
             context.SaveChanges();
-
-        var idsToKeep = new HashSet<Guid>(applications.Select(application => application.Id));
-        var applicationsToDelete = context.Applications.Where(application => !idsToKeep.Contains(application.Id)).ToList();
-
-        if (applicationsToDelete.Count > 0)
-        {
-            context.Applications.RemoveRange(applicationsToDelete);
-            context.SaveChanges();
-        }
     }
 
     private static void SeedFeatures(ApplicationFeature[] features, AppDbContext context)
@@ -92,7 +91,6 @@ public static class ApplicationsSeeder
                 || existing.Kind != source.Kind
                 || existing.UnitLabel != source.UnitLabel
                 || existing.IsMandatory != source.IsMandatory
-                || existing.IsActive != source.IsActive
                 || existing.SortOrder != source.SortOrder)
             {
                 existing.ApplicationId = source.ApplicationId;
@@ -102,7 +100,6 @@ public static class ApplicationsSeeder
                 existing.Kind = source.Kind;
                 existing.UnitLabel = source.UnitLabel;
                 existing.IsMandatory = source.IsMandatory;
-                existing.IsActive = source.IsActive;
                 existing.SortOrder = source.SortOrder;
                 hasChanges = true;
             }
@@ -110,14 +107,5 @@ public static class ApplicationsSeeder
 
         if (hasChanges)
             context.SaveChanges();
-
-        var idsToKeep = new HashSet<Guid>(features.Select(feature => feature.Id));
-        var featuresToDelete = context.ApplicationFeatures.Where(feature => !idsToKeep.Contains(feature.Id)).ToList();
-
-        if (featuresToDelete.Count > 0)
-        {
-            context.ApplicationFeatures.RemoveRange(featuresToDelete);
-            context.SaveChanges();
-        }
     }
 }
