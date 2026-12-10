@@ -7,7 +7,7 @@ import EmptyState from '@/components/feedback/EmptyState.vue'
 import PageHeader from '@/components/page/PageHeader.vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatLongDate } from '@/lib/format'
+import { formatLongDate } from '@/lib/date'
 import { checkHealth } from '@/services/system'
 import { useAuthStore } from '@/stores/auth'
 

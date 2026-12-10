@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampRange, formatTyped, inclusiveDays, parseDateValue, parseTyped, shortcutRange, toDateOnly } from './dates'
+import { clampRange, formatTyped, inclusiveDays, parseDateValue, parseTyped, shortcutRange, toDateOnly } from './calendar'
 
 const day = (y: number, m: number, d: number) => new Date(y, m - 1, d)
 

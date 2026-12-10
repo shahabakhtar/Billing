@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type { DateRange } from 'reka-ui'
-import type { DateRangeValue, DateShortcut } from '@/lib/dates'
+import type { DateRangeValue, DateShortcut } from '@/lib/date'
 import { CalendarDays, X } from '@lucide/vue'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { RangeCalendar } from '@/components/ui/range-calendar'
-import { formatDate } from '@/lib/format/date'
-import { addDays, clampRange, fromCalendarDate, inclusiveDays, parseDateValue, sameDay, shortcutRange, startOfDay, toCalendarDate, toDateOnly } from '@/lib/dates'
+import { addDays, clampRange, formatDate, fromCalendarDate, inclusiveDays, parseDateValue, sameDay, shortcutRange, startOfDay, toCalendarDate, toDateOnly } from '@/lib/date'
 
 /**
  * A start and an end day, chosen on a calendar or with shortcuts. The value is { from, to } as '2026-12-10',

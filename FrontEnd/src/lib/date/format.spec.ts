@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { daysAgo, EMPTY, formatDate, formatDateTime, formatLongDate, formatRecent, formatTime, toDate } from './date'
+import { daysAgo, EMPTY, formatDate, formatDateTime, formatLongDate, formatRecent, formatTime, toDate } from './format'
 
 const evening = new Date(2026, 11, 6, 21, 40)
 
