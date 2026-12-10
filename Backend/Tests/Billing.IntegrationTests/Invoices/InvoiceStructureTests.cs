@@ -215,7 +215,7 @@ public class InvoiceStructureTests
         {
             Id = Guid.NewGuid(),
             Code = $"plan-{Guid.NewGuid():N}",
-            Name = "Business",
+            Name = $"Business {Guid.NewGuid():N}",
             CreatedAt = DateTime.UtcNow,
             Versions = [version]
         });

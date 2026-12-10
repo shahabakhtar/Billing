@@ -119,6 +119,9 @@ public class AppDbContext : DbContext
     public const string RoleNameIndex = "IX_Roles_Portal_Name_Lower";
 
     public const string RegionCodeIndex = "IX_BillingRegions_Code";
+    public const string PlanCodeIndex = "IX_BillingPlans_Code";
+    public const string PlanNameLower = "NameLower";
+    public const string PlanNameIndex = "IX_BillingPlans_Name_Lower";
     public const string RegionNameLower = "NameLower";
     public const string RegionNameIndex = "IX_BillingRegions_Name_Lower";
     public const string BillingCountryCodeIndex = "IX_BillingCountries_CountryCode";
@@ -316,7 +319,19 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<BillingPlan>()
             .HasIndex(plan => plan.Code)
-            .IsUnique();
+            .IsUnique()
+            .HasDatabaseName(PlanCodeIndex);
+        modelBuilder.Entity<BillingPlan>().Property(plan => plan.Code).HasMaxLength(40);
+        modelBuilder.Entity<BillingPlan>().Property(plan => plan.Name).HasMaxLength(100);
+        modelBuilder.Entity<BillingPlan>().Property(plan => plan.Description).HasMaxLength(1000);
+        // Plan names are unique ignoring case, like region names.
+        modelBuilder.Entity<BillingPlan>()
+            .Property<string>(PlanNameLower)
+            .HasComputedColumnSql("lower(\"Name\")", stored: true);
+        modelBuilder.Entity<BillingPlan>()
+            .HasIndex(PlanNameLower)
+            .IsUnique()
+            .HasDatabaseName(PlanNameIndex);
         modelBuilder.Entity<BillingPlan>()
             .Property(plan => plan.Version)
             .IsRowVersion();
