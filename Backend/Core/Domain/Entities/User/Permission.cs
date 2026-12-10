@@ -30,6 +30,9 @@ public static class Permissions
 
     public const string GatewaysRead = "read_gateways";
 
+    public const string ApplicationsRead = "read_applications";
+    public const string ApplicationFeaturesDisable = "disable_application_features";
+
     public const string SubscriptionsRead = "read_subscriptions";
     public const string SubscriptionsCreate = "create_subscriptions";
     public const string SubscriptionsUpdate = "update_subscriptions";
@@ -67,6 +70,11 @@ public static class Permissions
 
         #region Gateways
         Item(GatewaysRead, "Gateways", "Read", "Read Gateways"),
+        #endregion
+
+        #region Applications
+        Item(ApplicationsRead, "Applications", "Read", "Read Applications"),
+        Item(ApplicationFeaturesDisable, "Applications", "Disable features", "Disable and Enable Features", ApplicationsRead),
         #endregion
 
         #region Subscriptions

@@ -105,7 +105,23 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<bool>("IsActive")
+                    b.Property<DateTime?>("DisabledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DisabledBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DisabledMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("DisabledReason")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("DisabledUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDisabled")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsMandatory")
@@ -130,7 +146,48 @@ namespace Billing.Infrastructure.Migrations
                     b.HasIndex("ApplicationId", "Code")
                         .IsUnique();
 
-                    b.ToTable("ApplicationFeatures");
+                    b.ToTable("ApplicationFeatures", t =>
+                        {
+                            t.HasCheckConstraint("CK_ApplicationFeatures_Disabled", "(NOT \"IsDisabled\" AND \"DisabledReason\" IS NULL AND \"DisabledMessage\" IS NULL AND \"DisabledUntil\" IS NULL AND \"DisabledAt\" IS NULL AND \"DisabledBy\" IS NULL) OR (\"IsDisabled\" AND \"DisabledReason\" IS NOT NULL AND \"DisabledAt\" IS NOT NULL AND \"DisabledBy\" IS NOT NULL AND (\"DisabledReason\" <> 4 OR btrim(coalesce(\"DisabledMessage\", '')) <> ''))");
+                        });
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.ApplicationFeatureHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApplicationFeatureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Change")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("Reason")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("Until")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationFeatureId", "ChangedAt");
+
+                    b.ToTable("ApplicationFeatureHistory", t =>
+                        {
+                            t.HasCheckConstraint("CK_ApplicationFeatureHistory_Reason", "(\"Change\" = 0 AND \"Reason\" IS NOT NULL AND (\"Reason\" <> 4 OR btrim(coalesce(\"Message\", '')) <> '')) OR (\"Change\" <> 0 AND \"Reason\" IS NULL AND \"Message\" IS NULL AND \"Until\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingCountry", b =>
@@ -2263,12 +2320,23 @@ namespace Billing.Infrastructure.Migrations
             modelBuilder.Entity("Billing.Core.Domain.Entities.ApplicationFeature", b =>
                 {
                     b.HasOne("Billing.Core.Domain.Entities.Application", "Application")
-                        .WithMany()
+                        .WithMany("Features")
                         .HasForeignKey("ApplicationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Application");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.ApplicationFeatureHistory", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.ApplicationFeature", "ApplicationFeature")
+                        .WithMany()
+                        .HasForeignKey("ApplicationFeatureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ApplicationFeature");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingCountry", b =>
@@ -2926,6 +2994,11 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Application", b =>
+                {
+                    b.Navigation("Features");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingInvoice", b =>

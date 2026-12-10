@@ -7,6 +7,8 @@ export const Permissions = {
   RegionsCreate: 'create_regions',
   RegionsUpdate: 'update_regions',
   GatewaysRead: 'read_gateways',
+  ApplicationsRead: 'read_applications',
+  ApplicationFeaturesDisable: 'disable_application_features',
   SubscriptionsRead: 'read_subscriptions',
   SubscriptionsCreate: 'create_subscriptions',
   SubscriptionsUpdate: 'update_subscriptions',
