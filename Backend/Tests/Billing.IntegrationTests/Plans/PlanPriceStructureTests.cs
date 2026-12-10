@@ -68,9 +68,9 @@ public class PlanPriceStructureTests
         var mine = await firstContext.BillingPlans.SingleAsync(plan => plan.Id == planId);
         var theirs = await secondContext.BillingPlans.SingleAsync(plan => plan.Id == planId);
 
-        theirs.Name = "Business Plus";
+        theirs.Name = $"Business Plus {Guid.NewGuid():N}";
         await secondContext.SaveChangesAsync();
-        mine.Name = "Business Max";
+        mine.Name = $"Business Max {Guid.NewGuid():N}";
 
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => firstContext.SaveChangesAsync());
     }

@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddScoped<PasswordService>();
         services.AddScoped<RoleService>();
         services.AddScoped<RegionService>();
+        services.AddScoped<PlanService>();
         services.AddScoped<GatewayService>();
         services.AddScoped<ApplicationService>();
         services.AddSingleton(TimeProvider.System);

@@ -65,7 +65,7 @@ public class ConcurrencyTests
         {
             Id = Guid.NewGuid(),
             Code = $"plan-{Guid.NewGuid():N}",
-            Name = "Concurrency plan",
+            Name = $"Concurrency plan {Guid.NewGuid():N}",
             CreatedAt = DateTime.UtcNow,
             Versions = [version]
         });

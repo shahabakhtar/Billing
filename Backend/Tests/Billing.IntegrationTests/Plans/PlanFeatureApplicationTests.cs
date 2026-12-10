@@ -125,7 +125,7 @@ public class PlanFeatureApplicationTests
         {
             Id = Guid.NewGuid(),
             Code = $"plan-{Guid.NewGuid():N}",
-            Name = "Test plan",
+            Name = $"Test plan {Guid.NewGuid():N}",
             CreatedAt = DateTime.UtcNow,
             Versions =
             [
