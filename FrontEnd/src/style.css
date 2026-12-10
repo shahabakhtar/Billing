@@ -39,6 +39,8 @@
     --color-destructive: var(--destructive);
     --color-danger: var(--danger);
     --color-danger-soft: var(--danger-soft);
+    --color-capsule-on: var(--capsule-on);
+    --color-capsule-off: var(--capsule-off);
     --color-success: var(--success);
     --color-success-fg: var(--success-fg);
     --color-success-soft: var(--success-soft);
@@ -98,6 +100,9 @@
     --success: #16A34A;
     --success-fg: #15803D;
     --success-soft: #F0FDF4;
+    /* Solid status capsules (StatusCapsule): on = active or enabled, off = inactive or disabled; white text on both. */
+    --capsule-on: #15803D;
+    --capsule-off: #27272A;
     --info: #2563EB;
     --info-fg: #1D4ED8;
     --info-soft: #EFF6FF;
@@ -152,6 +157,8 @@
     --success: #22C55E;
     --success-fg: #4ADE80;
     --success-soft: #0F2A1A;
+    --capsule-on: #15803D;
+    --capsule-off: #3F3F46;
     --info: #3B82F6;
     --info-fg: #60A5FA;
     --info-soft: #10203A;

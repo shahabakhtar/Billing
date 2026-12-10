@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IRegionRepository, RegionRepository>();
+        services.AddScoped<IGatewayRepository, GatewayRepository>();
         services.AddScoped<IAccessTokenFactory, AccessTokenFactory>();
         services.AddScoped(typeof(BaseInjector<>));
         services.AddScoped<ControllerInjector>();

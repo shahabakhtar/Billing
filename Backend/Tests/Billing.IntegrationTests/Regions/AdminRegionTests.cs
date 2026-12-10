@@ -27,21 +27,47 @@ public class AdminRegionTests
     }
 
     [Fact]
-    public async Task Create_SavesTheRegion_WithAnUppercaseCode()
+    public async Task Create_SavesTheRegion_WithACodeMadeFromTheName()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var code = $"gulf-{Marker()}";
+        var marker = Marker();
 
-        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(code, "Gulf", "AED", sortOrder: 2));
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save($"  Gulf {marker} ", "AED"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var data = await DataAsync(response);
-        Assert.Equal(code.ToUpperInvariant(), data.GetProperty("code").GetString());
-        Assert.Equal("Gulf", data.GetProperty("name").GetString());
+        Assert.Equal($"GULF-{marker.ToUpperInvariant()}", data.GetProperty("code").GetString());
+        Assert.Equal($"Gulf {marker}", data.GetProperty("name").GetString());
         Assert.Equal("AED", data.GetProperty("currency").GetString());
-        Assert.Equal(2, data.GetProperty("sortOrder").GetInt32());
         Assert.False(data.GetProperty("hasPrices").GetBoolean());
         Assert.Empty(data.GetProperty("countries").EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData("EUR")]
+    [InlineData("JPY")]
+    [InlineData("KWD")]
+    public async Task ARegion_CanUseAnyIsoCurrency(string currency)
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save($"Money {Marker()}", currency));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(currency, (await DataAsync(response)).GetProperty("currency").GetString());
+    }
+
+    [Theory]
+    [InlineData("NA")]
+    [InlineData("XAU")]
+    [InlineData("HRK")]
+    public async Task ASpecialOrReplacedCurrency_IsRefused(string currency)
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save($"Money {Marker()}", currency));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
@@ -50,8 +76,9 @@ public class AdminRegionTests
         await ClearDefaultAsync();
         var admin = await _factory.CreateSystemAdminClientAsync();
 
-        using var inactive = await admin.PostAsJsonAsync("/api/admin/regions", Save($"R{Marker()}", "Global", "USD", isActive: false));
-        using var active = await admin.PostAsJsonAsync("/api/admin/regions", Save($"R{Marker()}", "Global", "USD"));
+        var name = $"Global {Marker()}";
+        using var inactive = await admin.PostAsJsonAsync("/api/admin/regions", Save(name, "USD", isActive: false));
+        using var active = await admin.PostAsJsonAsync("/api/admin/regions", Save(name, "USD"));
 
         Assert.Equal(HttpStatusCode.BadRequest, inactive.StatusCode);
         Assert.Equal("IsActive", (await FirstErrorAsync(inactive)).GetProperty("key").GetString());
@@ -65,7 +92,7 @@ public class AdminRegionTests
         var first = await CreateAsync(admin, isDefault: true);
         var second = await CreateAsync(admin);
 
-        using var response = await admin.PutAsJsonAsync($"/api/admin/regions/{second}", Save($"R{Marker()}", "Second", "USD", isDefault: true));
+        using var response = await admin.PutAsJsonAsync($"/api/admin/regions/{second}", Save($"Second {Marker()}", "USD", isDefault: true));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var scope = _factory.Services.CreateScope();
@@ -81,8 +108,9 @@ public class AdminRegionTests
         var admin = await _factory.CreateSystemAdminClientAsync();
         var id = await CreateAsync(admin, isDefault: true);
 
-        using var unset = await admin.PutAsJsonAsync($"/api/admin/regions/{id}", Save($"R{Marker()}", "Default", "USD"));
-        using var deactivate = await admin.PutAsJsonAsync($"/api/admin/regions/{id}", Save($"R{Marker()}", "Default", "USD", isActive: false, isDefault: true));
+        var name = $"Default {Marker()}";
+        using var unset = await admin.PutAsJsonAsync($"/api/admin/regions/{id}", Save(name, "USD"));
+        using var deactivate = await admin.PutAsJsonAsync($"/api/admin/regions/{id}", Save(name, "USD", isActive: false, isDefault: true));
 
         Assert.Equal(HttpStatusCode.BadRequest, unset.StatusCode);
         Assert.Equal("IsDefault", (await FirstErrorAsync(unset)).GetProperty("key").GetString());
@@ -90,55 +118,70 @@ public class AdminRegionTests
     }
 
     [Fact]
-    public async Task ACodeInUse_IsRefused_IgnoringCase()
+    public async Task ATakenCode_GetsTheNextFreeSuffix_AndARenameKeepsTheCode()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var code = $"dup-{Marker()}";
-        await CreateAsync(admin, code: code);
+        var name = $"Dup {Marker()}";
+        var code = name.ToUpperInvariant().Replace(' ', '-');
 
-        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(code.ToUpperInvariant(), "Copy", "USD"));
+        using var first = await admin.PostAsJsonAsync("/api/admin/regions", Save(name, "USD"));
+        using var second = await admin.PostAsJsonAsync("/api/admin/regions", Save($"{name}?", "USD"));
+        using var third = await admin.PostAsJsonAsync("/api/admin/regions", Save($"{name}!", "USD"));
+        var id = (await DataAsync(first)).GetProperty("id").GetGuid();
+        var newName = $"Renamed {Marker()}";
+        using var renamed = await admin.PutAsJsonAsync($"/api/admin/regions/{id}", Save(newName, "USD"));
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var error = await FirstErrorAsync(response);
-        Assert.Equal("Code", error.GetProperty("key").GetString());
-        Assert.Equal($"There's already a region with code {code.ToUpperInvariant()}. Choose another code.", error.GetProperty("message").GetString());
+        Assert.Equal(code, (await DataAsync(first)).GetProperty("code").GetString());
+        Assert.Equal($"{code}-2", (await DataAsync(second)).GetProperty("code").GetString());
+        Assert.Equal($"{code}-3", (await DataAsync(third)).GetProperty("code").GetString());
+        var after = await DataAsync(renamed);
+        Assert.Equal(newName, after.GetProperty("name").GetString());
+        Assert.Equal(code, after.GetProperty("code").GetString());
     }
 
     [Theory]
-    [InlineData("", "Gulf", "Code")]
-    [InlineData("has space", "Gulf", "Code")]
-    [InlineData("OK-1", "  ", "Name")]
-    public async Task InvalidInput_IsRefused(string code, string name, string key)
+    [InlineData("  ")]
+    [InlineData("")]
+    public async Task ABlankName_IsRefused(string name)
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
+        const string key = "Name";
 
-        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(code, name, "USD"));
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(name, "USD"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(key, (await FirstErrorAsync(response)).GetProperty("key").GetString());
     }
 
     [Fact]
-    public async Task TheCurrency_IsLockedOncePlansArePricedInTheRegion()
+    public async Task TheCurrency_IsLockedOncePlansArePricedInTheRegion_AndOtherwiseTheNameAndCurrencyCanChange()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var subscription = await SeedSubscriptionAsync(_factory);
         var regionId = await RegionOfPriceAsync(subscription.BillingPlanPriceId);
         var unpriced = await CreateAsync(admin);
+        using var before = await admin.GetAsync($"/api/admin/regions/{unpriced}");
+        var code = (await DataAsync(before)).GetProperty("code").GetString();
+        var renamed = $"Free {Marker()}";
 
-        using var priced = await admin.PutAsJsonAsync($"/api/admin/regions/{regionId}", Save($"R{Marker()}", "Test", "USD"));
-        using var free = await admin.PutAsJsonAsync($"/api/admin/regions/{unpriced}", Save($"R{Marker()}", "Test", "AED"));
+        using var priced = await admin.PutAsJsonAsync($"/api/admin/regions/{regionId}", Save($"Priced {Marker()}", "USD"));
+        using var free = await admin.PutAsJsonAsync($"/api/admin/regions/{unpriced}", Save(renamed, "EUR"));
 
         Assert.Equal(HttpStatusCode.BadRequest, priced.StatusCode);
         Assert.Equal("Currency", (await FirstErrorAsync(priced)).GetProperty("key").GetString());
         Assert.Equal(HttpStatusCode.OK, free.StatusCode);
+        var saved = await DataAsync(free);
+        Assert.Equal(renamed, saved.GetProperty("name").GetString());
+        Assert.Equal("EUR", saved.GetProperty("currency").GetString());
+        Assert.Equal(code, saved.GetProperty("code").GetString());
     }
 
     [Fact]
     public async Task Countries_AreAddedAndRemovedOneByOne()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var id = await CreateAsync(admin, name: "Nordics");
+        var name = $"Nordics {Marker()}";
+        var id = await CreateAsync(admin, name);
 
         await AddCountryAsync(admin, id, "is");
         await AddCountryAsync(admin, id, "LI");
@@ -147,7 +190,7 @@ public class AdminRegionTests
         using var missing = await RemoveCountryAsync(admin, id, "IS");
 
         Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
-        Assert.Equal("Liechtenstein is already in Nordics.", (await FirstErrorAsync(again)).GetProperty("message").GetString());
+        Assert.Equal($"Liechtenstein is already in {name}.", (await FirstErrorAsync(again)).GetProperty("message").GetString());
         var countries = (await DataAsync(removed)).GetProperty("countries").EnumerateArray()
             .Select(country => country.GetProperty("code").GetString()).ToArray();
         Assert.Equal(["LI"], countries);
@@ -159,14 +202,15 @@ public class AdminRegionTests
     public async Task ACountryInAnotherRegion_IsRefused()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var gulf = await CreateAsync(admin, name: "Gulf");
+        var name = $"Gulf {Marker()}";
+        var gulf = await CreateAsync(admin, name);
         var other = await CreateAsync(admin);
         await AddCountryAsync(admin, gulf, "SM");
 
         using var response = await AddCountryAsync(admin, other, "SM");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("San Marino is already in Gulf. Remove it there first.", (await FirstErrorAsync(response)).GetProperty("message").GetString());
+        Assert.Equal($"San Marino is already in {name}. Remove it there first.", (await FirstErrorAsync(response)).GetProperty("message").GetString());
         await RemoveCountryAsync(admin, gulf, "SM");
     }
 
@@ -174,8 +218,9 @@ public class AdminRegionTests
     public async Task ACountry_IsMovedInOneStep_FromAnotherRegionOrFromNone()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var from = await CreateAsync(admin, name: "Alps");
-        var to = await CreateAsync(admin, name: "Europe");
+        var from = await CreateAsync(admin);
+        var toName = $"Europe {Marker()}";
+        var to = await CreateAsync(admin, toName);
         await AddCountryAsync(admin, from, "MC");
 
         using var moved = await MoveCountryAsync(admin, to, "mc");
@@ -188,7 +233,7 @@ public class AdminRegionTests
         Assert.Equal(["MC", "VA"], (await DataAsync(fresh)).GetProperty("countries").EnumerateArray()
             .Select(country => country.GetProperty("code").GetString()).Order().ToArray());
         Assert.Empty((await DataAsync(left)).GetProperty("countries").EnumerateArray());
-        Assert.Equal("Monaco is already in Europe.", (await FirstErrorAsync(again)).GetProperty("message").GetString());
+        Assert.Equal($"Monaco is already in {toName}.", (await FirstErrorAsync(again)).GetProperty("message").GetString());
         Assert.Equal("CountryCode", (await FirstErrorAsync(unknown)).GetProperty("key").GetString());
         await RemoveCountryAsync(admin, to, "MC");
         await RemoveCountryAsync(admin, to, "VA");
@@ -207,7 +252,7 @@ public class AdminRegionTests
         var impact = await scope.ServiceProvider.GetRequiredService<RegionService>().GetCountryRemovalImpact(regionId, "ad");
 
         Assert.Equal("Andorra", impact.CountryName);
-        Assert.Equal("Test", impact.RegionName);
+        Assert.StartsWith("Test ", impact.RegionName);
         Assert.False(impact.FallsBackToSameRegion);
         Assert.Equal(1, impact.Organizations);
         Assert.Equal(1, impact.CurrentSubscriptions);
@@ -234,14 +279,15 @@ public class AdminRegionTests
     public async Task CountryLookup_ShowsTheRegionEachCountryIsIn()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var id = await CreateAsync(admin, name: "Alps");
+        var name = $"Alps {Marker()}";
+        var id = await CreateAsync(admin, name);
         await AddCountryAsync(admin, id, "AD");
 
         using var response = await admin.PostAsJsonAsync("/api/admin/countries/lookup", new { searchTerm = "andorra" });
 
         var andorra = Assert.Single((await DataAsync(response)).GetProperty("items").EnumerateArray());
         Assert.Equal("AD", andorra.GetProperty("code").GetString());
-        Assert.Equal("Alps", andorra.GetProperty("regionName").GetString());
+        Assert.Equal(name, andorra.GetProperty("regionName").GetString());
         await RemoveCountryAsync(admin, id, "AD");
     }
 
@@ -250,12 +296,13 @@ public class AdminRegionTests
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var fallback = await CreateAsync(admin, isDefault: true);
-        var vatican = await CreateAsync(admin, name: "Vatican");
+        var vaticanName = $"Vatican {Marker()}";
+        var vatican = await CreateAsync(admin, vaticanName);
         await AddCountryAsync(admin, vatican, "VA");
 
         var mapped = await ResolveAsync("va");
         var unmapped = await ResolveAsync("FO");
-        await admin.PutAsJsonAsync($"/api/admin/regions/{vatican}", Save($"R{Marker()}", "Vatican", "USD", isActive: false));
+        await admin.PutAsJsonAsync($"/api/admin/regions/{vatican}", Save(vaticanName, "USD", isActive: false));
         var inactive = await ResolveAsync("VA");
 
         Assert.Equal(vatican, mapped!.Id);
@@ -273,7 +320,7 @@ public class AdminRegionTests
         using var lookup = await planEditor.PostAsJsonAsync("/api/admin/regions/lookup", new { });
         using var list = await planEditor.PostAsJsonAsync("/api/admin/regions/list", new { });
         using var readerList = await reader.PostAsJsonAsync("/api/admin/regions/list", new { });
-        using var readerCreate = await reader.PostAsJsonAsync("/api/admin/regions", Save($"R{Marker()}", "Nope", "USD"));
+        using var readerCreate = await reader.PostAsJsonAsync("/api/admin/regions", Save($"Nope {Marker()}", "USD"));
 
         Assert.Equal(HttpStatusCode.OK, lookup.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
@@ -310,12 +357,154 @@ public class AdminRegionTests
         await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
     }
 
-    private static object Save(string code, string name, string currency, bool isActive = true, bool isDefault = false, int sortOrder = 0)
-        => new { code, name, currency, isActive, isDefault, sortOrder };
-
-    private async Task<Guid> CreateAsync(HttpClient admin, string? code = null, string name = "Test", bool isDefault = false)
+    [Fact]
+    public async Task TheList_ShowsEachRegionsCountries_AndItsGatewaysInCheckoutOrder()
     {
-        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(code ?? $"R{Marker()}", name, "USD", isDefault: isDefault));
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var name = $"Rows {Marker()}";
+        var id = await CreateAsync(admin, name);
+        await AddCountryAsync(admin, id, "LU");
+        await AddCountryAsync(admin, id, "BE");
+
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions/list", new { searchTerm = name });
+
+        var row = Assert.Single((await DataAsync(response)).GetProperty("items").EnumerateArray());
+        Assert.Equal(["Belgium", "Luxembourg"], row.GetProperty("countries").EnumerateArray()
+            .Select(country => country.GetProperty("name").GetString()).ToArray());
+        var cash = Assert.Single(row.GetProperty("gateways").EnumerateArray());
+        Assert.True(cash.GetProperty("isCash").GetBoolean());
+        Assert.True(cash.GetProperty("isEnabled").GetBoolean());
+        Assert.False(row.GetProperty("hasOnlineGateway").GetBoolean());
+        await RemoveCountryAsync(admin, id, "LU");
+        await RemoveCountryAsync(admin, id, "BE");
+    }
+
+    [Theory]
+    [InlineData("monten")]
+    [InlineData("me")]
+    public async Task SearchingACountry_FindsTheRegionItIsIn(string term)
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var id = await CreateAsync(admin);
+        await AddCountryAsync(admin, id, "ME");
+
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions/list", new { searchTerm = term, pageSize = 100 });
+
+        Assert.Contains((await DataAsync(response)).GetProperty("items").EnumerateArray(), row => row.GetProperty("id").GetGuid() == id);
+        await RemoveCountryAsync(admin, id, "ME");
+    }
+
+    [Fact]
+    public async Task TheList_SortsByName_CurrencyCode_AndActiveFirst()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var marker = Marker();
+        // AFN is 971 and USD is 840, so the ISO number orders them the other way from the code.
+        var usd = await CreateAsync(admin, $"Zulu {marker}", currency: "USD");
+        var afn = await CreateAsync(admin, $"Alpha {marker}", currency: "AFN");
+        (await admin.PutAsJsonAsync($"/api/admin/regions/{afn}", Save($"Alpha {marker}", "AFN", isActive: false))).EnsureSuccessStatusCode();
+
+        Assert.Equal([usd, afn], await IdsAsync(admin, marker, sortBy: "createdAt"));
+        Assert.Equal([afn, usd], await IdsAsync(admin, marker, sortBy: "name"));
+        Assert.Equal([usd, afn], await IdsAsync(admin, marker, sortBy: "name", sortMode: "desc"));
+        Assert.Equal([afn, usd], await IdsAsync(admin, marker, sortBy: "currency"));
+        Assert.Equal([usd, afn], await IdsAsync(admin, marker, sortBy: "status"));
+        Assert.Equal([afn, usd], await IdsAsync(admin, marker, sortBy: "status", sortMode: "desc"));
+        Assert.Equal([usd, afn], await IdsAsync(admin, marker, sortBy: "countries"));
+    }
+
+    [Fact]
+    public async Task TheList_IsInTheOrderRegionsWereCreated()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var marker = Marker();
+        var older = await CreateAsync(admin, $"Zulu {marker}");
+        var newer = await CreateAsync(admin, $"Alpha {marker}");
+
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions/list", new { searchTerm = marker });
+
+        Assert.Equal([older, newer], (await DataAsync(response)).GetProperty("items").EnumerateArray()
+            .Select(row => row.GetProperty("id").GetGuid()).ToArray());
+    }
+
+    [Fact]
+    public async Task ADuplicateName_IsRefused_OnCreateAndOnRename_IgnoringCase()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var name = $"Taken {Marker()}";
+        await CreateAsync(admin, name);
+        var other = await CreateAsync(admin);
+
+        using var create = await admin.PostAsJsonAsync("/api/admin/regions", Save($" {name.ToUpperInvariant()} ", "USD"));
+        using var rename = await admin.PutAsJsonAsync($"/api/admin/regions/{other}", Save(name.ToLowerInvariant(), "USD"));
+
+        foreach (var response in new[] { create, rename })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var error = await FirstErrorAsync(response);
+            Assert.Equal("Name", error.GetProperty("key").GetString());
+            Assert.StartsWith("A region called ", error.GetProperty("message").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task TheNameCheck_SaysWhetherAnotherRegionHasTheName()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var name = $"Check {Marker()}";
+        var id = await CreateAsync(admin, name);
+
+        async Task<bool> TakenAsync(string query)
+        {
+            using var response = await admin.GetAsync($"/api/admin/regions/name-taken?{query}");
+            response.EnsureSuccessStatusCode();
+            return (await DataAsync(response)).GetProperty("taken").GetBoolean();
+        }
+
+        Assert.True(await TakenAsync($"name={Uri.EscapeDataString(name.ToUpperInvariant())}"));
+        Assert.False(await TakenAsync($"name={Uri.EscapeDataString(name)}&exceptId={id}"));
+        Assert.False(await TakenAsync($"name={Uri.EscapeDataString(name + " new")}"));
+        Assert.False(await TakenAsync("name="));
+    }
+
+    [Fact]
+    public async Task SetDefault_MovesTheDefault_AndRefusesAnInactiveRegion()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var current = await CreateAsync(admin, isDefault: true);
+        var next = await CreateAsync(admin);
+        var inactiveName = $"Off {Marker()}";
+        var inactive = await CreateAsync(admin, inactiveName);
+        (await admin.PutAsJsonAsync($"/api/admin/regions/{inactive}", Save(inactiveName, "USD", isActive: false))).Dispose();
+
+        using var moved = await admin.PutAsync($"/api/admin/regions/{next}/default", null);
+        using var again = await admin.PutAsync($"/api/admin/regions/{next}/default", null);
+        using var refused = await admin.PutAsync($"/api/admin/regions/{inactive}/default", null);
+
+        Assert.True((await DataAsync(moved)).GetProperty("isDefault").GetBoolean());
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("Switch the region on before making it the default.", (await FirstErrorAsync(refused)).GetProperty("message").GetString());
+        using var scope = _factory.Services.CreateScope();
+        var defaults = await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingRegions
+            .Where(region => region.IsDefault).Select(region => region.Id).ToListAsync();
+        Assert.Equal([next], defaults);
+        Assert.NotEqual(current, next);
+    }
+
+    private static object Save(string name, string currency, bool isActive = true, bool isDefault = false)
+        => new { name, currency, isActive, isDefault };
+
+    private async Task<Guid[]> IdsAsync(HttpClient admin, string searchTerm, string? sortBy = null, string sortMode = "asc")
+    {
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions/list", new { searchTerm, sortBy, sortMode, pageSize = 100 });
+        response.EnsureSuccessStatusCode();
+        return (await DataAsync(response)).GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetGuid()).ToArray();
+    }
+
+    private async Task<Guid> CreateAsync(HttpClient admin, string? name = null, bool isDefault = false, string currency = "USD")
+    {
+        using var response = await admin.PostAsJsonAsync("/api/admin/regions", Save(name ?? $"Test {Marker()}", currency, isDefault: isDefault));
         response.EnsureSuccessStatusCode();
         return (await DataAsync(response)).GetProperty("id").GetGuid();
     }
@@ -374,19 +563,21 @@ public class AdminRegionTests
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         context.BillingRegions.Add(new BillingRegion
         {
-            Id = Guid.NewGuid(), Code = $"R{Marker()}", Name = "Raw", Currency = Currency.USD, IsDefault = isDefault, IsActive = isActive
+            Id = Guid.NewGuid(), Code = $"R{Marker()}", Name = $"Raw {Marker()}", Currency = Currency.USD, IsDefault = isDefault, IsActive = isActive
         });
         await context.SaveChangesAsync();
     }
 
-    private async Task<HttpClient> ClientWithPermissionsAsync(params string[] permissions)
+    private Task<HttpClient> ClientWithPermissionsAsync(params string[] permissions) => ClientWithPermissionsAsync(_factory, permissions);
+
+    internal static async Task<HttpClient> ClientWithPermissionsAsync(BillingApiFactory factory, params string[] permissions)
     {
         var role = new Role { Id = Guid.NewGuid(), Portal = Portal.System, Name = $"Caller {Marker()}", Code = Marker() };
         role.RolePermissions = permissions
             .Select(permission => new RolePermission { Id = Guid.NewGuid(), RoleId = role.Id, PermissionName = permission })
             .ToList();
         var email = $"region.{Guid.NewGuid():N}@tests.local";
-        using (var scope = _factory.Services.CreateScope())
+        using (var scope = factory.Services.CreateScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             context.Roles.Add(role);
@@ -398,7 +589,7 @@ public class AdminRegionTests
             await context.SaveChangesAsync();
         }
 
-        var client = _factory.CreateClient();
+        var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await client.LoginAsync(email, Password));
         return client;
     }

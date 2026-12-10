@@ -10,7 +10,7 @@ public class BillingRegion : IEntity
     public Currency Currency { get; set; }
     public bool IsActive { get; set; } = true;
     public bool IsDefault { get; set; }
-    public int SortOrder { get; set; }
+    public DateTime CreatedAt { get; set; }
 
     public List<BillingCountry> Countries { get; set; } = [];
     public List<BillingRegionGateway> Gateways { get; set; } = [];

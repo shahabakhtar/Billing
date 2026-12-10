@@ -10,8 +10,10 @@ public sealed class RegionDto
     public Currency Currency { get; set; }
     public bool IsActive { get; set; }
     public bool IsDefault { get; set; }
-    public int SortOrder { get; set; }
-    public int CountryCount { get; set; }
+    public List<CountryDto> Countries { get; set; } = [];
+
+    // In checkout order.
+    public List<RegionGatewaySummaryDto> Gateways { get; set; } = [];
 
     // For the "no online gateway" warnings on the regions list.
     public bool HasOnlineGateway { get; set; }
@@ -26,7 +28,6 @@ public sealed class RegionDetailsDto
     public Currency Currency { get; set; }
     public bool IsActive { get; set; }
     public bool IsDefault { get; set; }
-    public int SortOrder { get; set; }
 
     // Once a plan is priced in the region its currency can't change.
     public bool HasPrices { get; set; }
@@ -61,12 +62,16 @@ public sealed class CountryOptionDto
 
 public sealed class SaveRegionRequest
 {
-    public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public Currency Currency { get; set; }
     public bool IsActive { get; set; } = true;
     public bool IsDefault { get; set; }
-    public int SortOrder { get; set; }
+}
+
+/// <summary>Whether another region already has this name, ignoring case and surrounding spaces.</summary>
+public sealed class RegionNameTakenDto
+{
+    public bool Taken { get; set; }
 }
 
 public sealed class AddRegionCountryRequest

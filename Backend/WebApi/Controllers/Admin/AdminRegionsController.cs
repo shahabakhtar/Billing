@@ -45,6 +45,16 @@ public class AdminRegionsController : BaseController
     public Task<RegionDetailsDto> Update(Guid id, [FromBody] SaveRegionRequest request, CancellationToken cancellationToken)
         => _regions.Update(id, request, cancellationToken);
 
+    [HttpPut("regions/{id:guid}/default")]
+    [RequiredPermissions(Permissions.RegionsUpdate)]
+    public Task<RegionDetailsDto> SetDefault(Guid id, CancellationToken cancellationToken)
+        => _regions.SetDefault(id, cancellationToken);
+
+    [HttpGet("regions/name-taken")]
+    [RequiredPermissions(Permissions.RegionsCreate, Permissions.RegionsUpdate)]
+    public Task<RegionNameTakenDto> NameTaken([FromQuery] string? name, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
+        => _regions.NameTaken(name, exceptId, cancellationToken);
+
     [HttpPost("regions/{id:guid}/countries")]
     [RequiredPermissions(Permissions.RegionsUpdate)]
     public Task<RegionDetailsDto> AddCountry(Guid id, [FromBody] AddRegionCountryRequest request, CancellationToken cancellationToken)
@@ -60,8 +70,9 @@ public class AdminRegionsController : BaseController
     public Task<RegionDetailsDto> MoveCountry(Guid id, string countryCode, CancellationToken cancellationToken)
         => _regions.MoveCountry(id, countryCode, cancellationToken);
 
+    // Every gateway at once, for the region and plan price pickers.
     [HttpGet("gateways")]
-    [RequiredPermissions(Permissions.RegionsRead, Permissions.PlansRead, Permissions.PlansCreate, Permissions.PlansUpdate)]
+    [RequiredPermissions(Permissions.GatewaysRead, Permissions.RegionsRead, Permissions.PlansRead, Permissions.PlansCreate, Permissions.PlansUpdate)]
     public Task<List<GatewayDto>> Gateways(CancellationToken cancellationToken)
         => _regions.ListGateways(cancellationToken);
 

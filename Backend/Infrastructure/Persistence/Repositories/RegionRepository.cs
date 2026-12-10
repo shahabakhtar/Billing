@@ -26,7 +26,6 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
                 Currency = region.Currency,
                 IsActive = region.IsActive,
                 IsDefault = region.IsDefault,
-                SortOrder = region.SortOrder,
                 HasPrices = _context.BillingPlanPrices.Any(price => price.BillingRegionId == region.Id),
                 Countries = region.Countries
                     .OrderBy(country => country.Country.Name)
@@ -78,7 +77,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
     public Task<bool> HasPricesAsync(Guid regionId, CancellationToken cancellationToken = default)
         => _context.BillingPlanPrices.AnyAsync(price => price.BillingRegionId == regionId, cancellationToken);
 
-    public async Task<bool> TrySaveAsync(BillingRegion region, bool isNew, CancellationToken cancellationToken = default)
+    public async Task<RegionSaveResult> TrySaveAsync(BillingRegion region, bool isNew, CancellationToken cancellationToken = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         try
@@ -95,19 +94,28 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
                 _context.BillingRegions.Add(region);
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return true;
+            return RegionSaveResult.Saved;
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         {
             SqlState: PostgresErrorCodes.UniqueViolation,
-            ConstraintName: AppDbContext.RegionCodeIndex
-        })
+            ConstraintName: AppDbContext.RegionCodeIndex or AppDbContext.RegionNameIndex
+        } violation)
         {
             await transaction.RollbackAsync(cancellationToken);
             _context.ChangeTracker.Clear();
-            return false;
+            return violation.ConstraintName == AppDbContext.RegionNameIndex ? RegionSaveResult.NameTaken : RegionSaveResult.CodeTaken;
         }
     }
+
+    public Task<bool> NameTakenAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default)
+    {
+        var lower = name.Trim().ToLower();
+        return _context.BillingRegions.AnyAsync(region => region.Name.ToLower() == lower && region.Id != exceptId, cancellationToken);
+    }
+
+    public Task<List<string>> CodesStartingWithAsync(string prefix, CancellationToken cancellationToken = default)
+        => _context.BillingRegions.AsNoTracking().Where(region => region.Code.StartsWith(prefix)).Select(region => region.Code).ToListAsync(cancellationToken);
 
     public async Task<List<string>> UnknownCountriesAsync(IReadOnlyCollection<string> countryCodes, CancellationToken cancellationToken = default)
     {

@@ -871,6 +871,9 @@ namespace Billing.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Currency")
                         .HasColumnType("integer");
 
@@ -885,8 +888,10 @@ namespace Billing.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer");
+                    b.Property<string>("NameLower")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(\"Name\")", true);
 
                     b.HasKey("Id");
 
@@ -898,6 +903,10 @@ namespace Billing.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_BillingRegions_OneDefault")
                         .HasFilter("\"IsDefault\" = TRUE");
+
+                    b.HasIndex("NameLower")
+                        .IsUnique()
+                        .HasDatabaseName("IX_BillingRegions_Name_Lower");
 
                     b.ToTable("BillingRegions", t =>
                         {

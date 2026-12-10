@@ -1,0 +1,132 @@
+<script setup lang="ts">
+import type { DataColumn } from '@/components/data/columns'
+import type { GatewaySort } from '@/services/gateways'
+import { RefreshCw } from '@lucide/vue'
+import { computed, ref } from 'vue'
+import DataPagination from '@/components/data/DataPagination.vue'
+import DataTable from '@/components/data/DataTable.vue'
+import SearchInput from '@/components/data/SearchInput.vue'
+import StatusCapsule from '@/components/display/StatusCapsule.vue'
+import AppAlert from '@/components/feedback/AppAlert.vue'
+import EmptyState from '@/components/feedback/EmptyState.vue'
+import PageHeader from '@/components/page/PageHeader.vue'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useListPage } from '@/composables/useListPage'
+import { listGateways } from '@/services/gateways'
+import RoleTile from '../../roles/components/RoleTile.vue'
+import GatewayDetailsDialog from '../components/GatewayDetailsDialog.vue'
+import { gatewayListQuery, pageSizes } from '../listQuery'
+
+const list = useListPage(gatewayListQuery, listGateways)
+const { state, searchText, items, totalItems, totalPages, hasFilters, loading, loaded, error } = list
+
+const columns: DataColumn<GatewaySort>[] = [
+  { key: 'name', label: 'Gateway' },
+  { key: 'type', label: 'Type' },
+  { key: 'merchant', label: 'Merchant of record' },
+  { key: 'status', label: 'Status' },
+  { key: 'view', label: 'Actions', align: 'right', class: 'w-24', srOnly: true },
+]
+
+const rows = computed(() => items.value.map(gateway => ({
+  ...gateway,
+  type: gateway.isCash ? 'Cash, recorded by an admin' : 'Online',
+  merchant: gateway.isMerchantOfRecord ? 'Yes' : 'No',
+})))
+
+const viewing = ref<string | null>(null)
+</script>
+
+<template>
+  <PageHeader
+    title="Gateways"
+    description="The ways customers can pay. Gateways are set up in code, so this list is read-only. Choose which ones each region offers on the Regions page."
+  />
+
+  <Card aria-label="Gateways list">
+    <div class="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-3">
+      <SearchInput v-model="searchText" label="Search gateways" placeholder="Search name or code" data-test="search" />
+      <button
+        v-if="hasFilters"
+        type="button"
+        class="h-9 px-1.5 text-[13px] font-medium text-muted-foreground underline underline-offset-3 hover:text-foreground"
+        @click="list.clearFilters"
+      >
+        Clear search
+      </button>
+    </div>
+
+    <AppAlert v-if="error" variant="danger" :title="`Couldn't load gateways. ${error}`" class="m-4">
+      <template #action>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button variant="ghost" size="icon-xs" aria-label="Try again" @click="list.reload">
+              <RefreshCw />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Try again</TooltipContent>
+        </Tooltip>
+      </template>
+    </AppAlert>
+
+    <DataTable label="Gateways" :columns="columns" :rows="rows" :loading="loading" :loaded="loaded">
+      <template #cell-name="{ row }">
+        <div class="flex items-center gap-3">
+          <RoleTile :name="row.name" />
+          <div class="flex flex-col gap-0.5">
+            <button type="button" class="w-fit rounded text-left font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" @click="viewing = row.id">
+              {{ row.name }}
+            </button>
+            <span class="text-[13px] text-muted-foreground">{{ row.code }}</span>
+          </div>
+        </div>
+      </template>
+      <template #cell-status="{ row }">
+        <StatusCapsule :on="row.isActive">{{ row.isActive ? 'Active' : 'Inactive' }}</StatusCapsule>
+      </template>
+      <template #cell-view="{ row }">
+        <Button size="sm" variant="outline" :aria-label="`View ${row.name}`" :data-test="`view-${row.code}`" @click="viewing = row.id">View</Button>
+      </template>
+
+      <template #mobile="{ row }">
+        <button type="button" class="flex w-full flex-col gap-2 text-left" @click="viewing = row.id">
+          <span class="flex items-center gap-3">
+            <RoleTile :name="row.name" />
+            <span class="flex-1 font-medium">{{ row.name }}</span>
+            <StatusCapsule :on="row.isActive">{{ row.isActive ? 'Active' : 'Inactive' }}</StatusCapsule>
+          </span>
+          <span class="flex flex-wrap gap-3.5 pl-12 text-[13px] text-muted-foreground">
+            <span>{{ row.type }}</span>
+            <span>Merchant of record: {{ row.merchant }}</span>
+          </span>
+        </button>
+      </template>
+
+      <template #empty>
+        <template v-if="!error">
+          <EmptyState v-if="hasFilters" :title="`No gateway matches &quot;${state.search}&quot;`">
+            <Button variant="outline" @click="list.clearFilters">Clear search</Button>
+          </EmptyState>
+          <EmptyState v-else title="No gateways yet" description="Gateways are added by developers." />
+        </template>
+      </template>
+    </DataTable>
+
+    <DataPagination
+      v-if="loaded && totalItems > 0"
+      :page="state.page"
+      :total-pages="totalPages"
+      :total-items="totalItems"
+      :page-count="items.length"
+      :size="state.size"
+      :sizes="pageSizes"
+      :noun="['gateway', 'gateways']"
+      @update:page="page => list.update({ page })"
+      @update:size="size => list.update({ size })"
+    />
+  </Card>
+
+  <GatewayDetailsDialog :gateway-id="viewing" @close="viewing = null" />
+</template>
