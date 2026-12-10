@@ -17,4 +17,7 @@ public interface IApplicationRepository : IGenericRepository<ProductApplication>
 
     /// <summary>Every change to the feature, newest first, with who made it.</summary>
     Task<List<ApplicationFeatureHistoryDto>> GetFeatureHistoryAsync(Guid featureId, CancellationToken cancellationToken = default);
+
+    /// <summary>Enables every feature whose end time has passed, each with an automatic history entry. Returns how many.</summary>
+    Task<int> EnableExpiredFeaturesAsync(DateTime now, CancellationToken cancellationToken = default);
 }

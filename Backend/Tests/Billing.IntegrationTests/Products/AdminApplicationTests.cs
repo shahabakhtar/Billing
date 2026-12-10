@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Billing.Application.Services;
 using Billing.Core.Domain.Entities;
 using Billing.Infrastructure.Persistence;
 using Billing.IntegrationTests.Infrastructure;
@@ -38,6 +39,36 @@ public class AdminApplicationTests
         Assert.Equal(application.Name, row.GetProperty("name").GetString());
         Assert.Equal(3, row.GetProperty("featureCount").GetInt32());
         Assert.Equal(1, row.GetProperty("disabledFeatureCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task TimeLinks_ListsItsOptionalFeatures_AfterUsers()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+
+        using var response = await admin.GetAsync($"/api/admin/applications/{Applications.TimeLinksId}");
+
+        // Plan tests add test features to TimeLinks; only the ones defined in code are checked.
+        var inCode = ApplicationFeatures.FeatureSet().Select(feature => feature.Id).ToHashSet();
+        var features = (await DataAsync(response)).GetProperty("features").EnumerateArray()
+            .Where(feature => inCode.Contains(feature.GetProperty("id").GetGuid()))
+            .ToArray();
+        Assert.Equal(
+            [
+                ApplicationFeatures.UsersCode,
+                ApplicationFeatures.BlurScreenshotsCode,
+                ApplicationFeatures.AiDaySummaryCode,
+                ApplicationFeatures.RetentionPeriodCode,
+                ApplicationFeatures.ClientManagementCode,
+                ApplicationFeatures.ProjectManagementCode
+            ],
+            features.Select(feature => feature.GetProperty("code").GetString()).ToArray());
+        Assert.All(features.Skip(1), feature =>
+        {
+            Assert.Equal("Boolean", feature.GetProperty("kind").GetString());
+            Assert.False(feature.GetProperty("isMandatory").GetBoolean());
+            Assert.False(feature.GetProperty("isDisabled").GetBoolean());
+        });
     }
 
     [Fact]
@@ -98,6 +129,79 @@ public class AdminApplicationTests
         var feature = FeatureIn(await DataAsync(details), features[1].Id);
         Assert.False(feature.GetProperty("isDisabled").GetBoolean());
         Assert.True(IsEmpty(feature, "disabledUntil"));
+    }
+
+    [Fact]
+    public async Task TheJob_EnablesAFeatureWhoseEndTimeHasPassed_AndLogsItAsAutomatic()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var (application, features) = await SeedApplicationAsync();
+        var until = DateTime.UtcNow.AddMinutes(-1);
+        await DisableInDatabaseAsync(features[1], until);
+        await DisableInDatabaseAsync(features[2], DateTime.UtcNow.AddHours(1));
+
+        await RunJobAsync();
+        await RunJobAsync();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var expired = await context.ApplicationFeatures.AsNoTracking().SingleAsync(item => item.Id == features[1].Id);
+            var running = await context.ApplicationFeatures.AsNoTracking().SingleAsync(item => item.Id == features[2].Id);
+            Assert.False(expired.IsDisabled);
+            Assert.Null(expired.DisabledReason);
+            Assert.Null(expired.DisabledUntil);
+            Assert.True(running.IsDisabled);
+        }
+
+        using var history = await admin.GetAsync(FeatureUrl(application.Id, features[1].Id, "history"));
+        var entry = Assert.Single((await DataAsync(history)).EnumerateArray());
+        Assert.Equal("EnabledAutomatically", entry.GetProperty("change").GetString());
+        Assert.True(IsEmpty(entry, "changedByName"));
+        Assert.Equal(until, entry.GetProperty("changedAt").GetDateTime(), TimeSpan.FromMilliseconds(1));
+        using var otherHistory = await admin.GetAsync(FeatureUrl(application.Id, features[2].Id, "history"));
+        Assert.Empty((await DataAsync(otherHistory)).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task ADeprecatedFeature_HasNoEndTime()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var (application, features) = await SeedApplicationAsync();
+
+        using var withEnd = await DisableAsync(admin, application.Id, features[1].Id, new { reason = "Deprecated", until = DateTime.UtcNow.AddDays(1) });
+        using var withoutEnd = await DisableAsync(admin, application.Id, features[1].Id, new { reason = "Deprecated" });
+        using var changedToEnd = await DisableAsync(admin, application.Id, features[1].Id, new { reason = "Deprecated", until = DateTime.UtcNow.AddDays(1) });
+        using var anotherReasonWithEnd = await DisableAsync(admin, application.Id, features[1].Id, new { reason = "Maintenance", until = DateTime.UtcNow.AddDays(1) });
+
+        Assert.Equal("Until", await ErrorKeyAsync(withEnd));
+        Assert.Equal(HttpStatusCode.OK, withoutEnd.StatusCode);
+        Assert.Equal("Until", await ErrorKeyAsync(changedToEnd));
+        Assert.Equal(HttpStatusCode.OK, anotherReasonWithEnd.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stored = await context.ApplicationFeatures.SingleAsync(item => item.Id == features[2].Id);
+        stored.IsDisabled = true;
+        stored.DisabledReason = FeatureDisabledReason.Deprecated;
+        stored.DisabledUntil = DateTime.UtcNow.AddDays(1);
+        stored.DisabledAt = DateTime.UtcNow;
+        stored.DisabledBy = Guid.NewGuid();
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task TheDatabase_RefusesAnAdminChangeWithoutAnAdmin()
+    {
+        var (_, features) = await SeedApplicationAsync();
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.ApplicationFeatureHistory.Add(new ApplicationFeatureHistory
+        {
+            Id = Guid.NewGuid(), ApplicationFeatureId = features[1].Id, Change = ApplicationFeatureChange.Enabled, ChangedAt = DateTime.UtcNow
+        });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
     }
 
     [Fact]
@@ -262,6 +366,12 @@ public class AdminApplicationTests
         stored.DisabledAt = DateTime.UtcNow.AddHours(-2);
         stored.DisabledBy = Guid.NewGuid();
         await context.SaveChangesAsync();
+    }
+
+    private async Task RunJobAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<ApplicationService>().EnableExpiredFeatures();
     }
 
     private static string FeatureUrl(Guid applicationId, Guid featureId, string action)

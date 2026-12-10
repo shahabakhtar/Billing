@@ -78,6 +78,7 @@ public sealed class ApplicationRepository : GenericRepository<ProductApplication
             .Include(feature => feature.Application)
             .FirstOrDefaultAsync(feature => feature.Id == featureId && feature.ApplicationId == applicationId, cancellationToken);
 
+  
     public async Task SaveFeatureChangeAsync(ApplicationFeatureHistory entry, CancellationToken cancellationToken = default)
     {
         _context.ApplicationFeatureHistory.Add(entry);
@@ -101,7 +102,48 @@ public sealed class ApplicationRepository : GenericRepository<ProductApplication
                     .IgnoreQueryFilters()
                     .Where(user => user.Id == entry.ChangedBy)
                     .Select(user => user.FirstName + " " + user.LastName)
-                    .FirstOrDefault() ?? string.Empty
+                    .FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
+
+    // Used by the background job (FeatureScheduleWorker). Only features disabled with an end time that has passed are enabled.
+    public async Task<int> EnableExpiredFeaturesAsync(DateTime now, CancellationToken cancellationToken = default)
+    {
+        var due = await _context.ApplicationFeatures
+            .AsNoTracking()
+            .Where(feature => feature.IsDisabled && feature.DisabledUntil != null && feature.DisabledUntil <= now)
+            .Select(feature => new { feature.Id, Until = feature.DisabledUntil!.Value })
+            .ToListAsync(cancellationToken);
+
+        var enabled = 0;
+        foreach (var feature in due)
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            // Matching the end time too means a feature disabled again since the query, or enabled by another run, is left alone.
+            var changed = await _context.ApplicationFeatures
+                .Where(entity => entity.Id == feature.Id && entity.IsDisabled && entity.DisabledUntil == feature.Until)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(entity => entity.IsDisabled, false)
+                    .SetProperty(entity => entity.DisabledReason, (FeatureDisabledReason?)null)
+                    .SetProperty(entity => entity.DisabledMessage, (string?)null)
+                    .SetProperty(entity => entity.DisabledUntil, (DateTime?)null)
+                    .SetProperty(entity => entity.DisabledAt, (DateTime?)null)
+                    .SetProperty(entity => entity.DisabledBy, (Guid?)null), cancellationToken);
+            if (changed == 0)
+                continue;
+
+            _context.ApplicationFeatureHistory.Add(new ApplicationFeatureHistory
+            {
+                Id = Guid.NewGuid(),
+                ApplicationFeatureId = feature.Id,
+                Change = ApplicationFeatureChange.EnabledAutomatically,
+                ChangedAt = feature.Until
+            });
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            _context.ChangeTracker.Clear();
+            enabled++;
+        }
+        return enabled;
+    }
 }

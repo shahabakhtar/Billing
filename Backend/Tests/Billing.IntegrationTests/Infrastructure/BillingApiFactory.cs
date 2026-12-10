@@ -56,6 +56,7 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
             ["EmailConfiguration:FromEmail"] = TestSettings.SenderEmail,
             // Tests send emails themselves (EmailOutboxProcessor) so results are deterministic.
             ["EmailOutbox:Enabled"] = "false",
+            ["FeatureSchedule:Enabled"] = "false",
             ["AdminPortal:Url"] = TestSettings.AdminPortalUrl
         }));
     }

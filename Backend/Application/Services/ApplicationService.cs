@@ -70,6 +70,8 @@ public sealed class ApplicationService
             throw new UserVisibleException($"{feature.Name} is required in every plan of {feature.Application.Name}, so it can't be disabled.");
         if (!feature.Application.IsActive)
             throw new UserVisibleException($"{feature.Application.Name} is inactive, so its features can't be disabled.");
+        if (request.Until != null && request.Reason == FeatureDisabledReason.Deprecated)
+            throw new UserVisibleException("A deprecated feature has no end time. Enable it by hand if it comes back.", key: nameof(DisableFeatureRequest.Until));
         if (request.Until != null && request.Until <= now)
             throw new UserVisibleException("Choose a time in the future.", key: nameof(DisableFeatureRequest.Until));
 
@@ -105,6 +107,10 @@ public sealed class ApplicationService
 
     private async Task<ApplicationFeature> FeatureAsync(Guid applicationId, Guid featureId, CancellationToken cancellationToken)
         => await _applications.GetFeatureAsync(applicationId, featureId, cancellationToken) ?? throw new NotFoundException("Feature", featureId);
+
+  
+    public Task<int> EnableExpiredFeatures(CancellationToken cancellationToken = default)
+        => _applications.EnableExpiredFeaturesAsync(Now(), cancellationToken);
 
     private ApplicationFeatureHistory History(
         ApplicationFeature feature, ApplicationFeatureChange change, DateTime now,

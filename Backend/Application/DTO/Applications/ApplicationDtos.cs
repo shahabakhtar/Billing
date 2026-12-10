@@ -51,7 +51,8 @@ public sealed class ApplicationFeatureHistoryDto
     public string? Message { get; set; }
     public DateTime? Until { get; set; }
     public DateTime ChangedAt { get; set; }
-    public string ChangedByName { get; set; } = string.Empty;
+    /// <summary>Empty when the change was automatic.</summary>
+    public string? ChangedByName { get; set; }
 }
 
 public sealed class DisableFeatureRequest

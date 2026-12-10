@@ -36,7 +36,7 @@ export const navigation: NavGroup[] = [
     title: 'Catalog',
     items: [
       { label: 'Plans', to: '/admin/plans', icon: List, permission: Permissions.PlansRead },
-      { label: 'Applications', to: '/admin/applications', icon: LayoutGrid },
+      { label: 'Applications', to: '/admin/applications', icon: LayoutGrid, permission: Permissions.ApplicationsRead },
       { label: 'Regions', to: '/admin/regions', icon: Globe, permission: Permissions.RegionsRead },
       { label: 'Gateways', to: '/admin/gateways', icon: Wallet, permission: Permissions.GatewaysRead },
     ],

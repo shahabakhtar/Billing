@@ -5,6 +5,7 @@ using Billing.Application.Emails;
 using Billing.Infrastructure.Emails;
 using Billing.Infrastructure.Injectors;
 using Billing.Infrastructure.Interceptors;
+using Billing.Infrastructure.Jobs;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Repositories;
 using Billing.Infrastructure.Security;
@@ -48,6 +49,9 @@ public static class DependencyInjection
         });
 
         AddEmail(services, configuration);
+
+        services.AddOptions<FeatureScheduleConfig>().Bind(configuration.GetSection("FeatureSchedule"));
+        services.AddHostedService<FeatureScheduleWorker>();
 
         return services;
     }
