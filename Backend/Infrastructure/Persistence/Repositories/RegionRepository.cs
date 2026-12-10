@@ -42,8 +42,8 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
                         GatewayIsActive = link.Gateway.IsActive,
                         IsEnabled = link.IsEnabled,
                         SortOrder = link.SortOrder,
-                        PriceCount = _context.BillingPlanPriceGateways.Count(priceGateway =>
-                            priceGateway.BillingGatewayId == link.BillingGatewayId && priceGateway.Price.BillingRegionId == region.Id)
+                        PriceCount = _context.BillingPlanPrices.Count(price =>
+                            price.BillingGatewayId == link.BillingGatewayId && price.BillingRegionId == region.Id)
                     })
                     .ToList()
             })
@@ -323,8 +323,8 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
                 && link.IsEnabled
                 && link.Gateway.IsActive
                 && !link.Gateway.IsCash, cancellationToken);
-        var priceCount = await _context.BillingPlanPriceGateways
-            .CountAsync(priceGateway => priceGateway.BillingGatewayId == gateway.Id && priceGateway.Price.BillingRegionId == regionId, cancellationToken);
+        var priceCount = await _context.BillingPlanPrices
+            .CountAsync(price => price.BillingGatewayId == gateway.Id && price.BillingRegionId == regionId, cancellationToken);
 
         return new GatewayImpactDto
         {

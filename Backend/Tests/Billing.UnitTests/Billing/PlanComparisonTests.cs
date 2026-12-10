@@ -169,29 +169,12 @@ public class PlanComparisonTests
         var (plan, version, price, extras) = SamplePlan();
         var subscription = CopyOf(version, price, extras);
 
-        var fromPlan = PlanTerms.FromPlan(plan, version, price, extras);
+        var fromPlan = PlanTerms.FromPlan(plan, version, price);
         var fromSubscription = PlanTerms.FromSubscription(subscription);
 
         Assert.Empty(PlanComparison.Compare(fromSubscription, fromPlan));
         Assert.Equal(300m, fromPlan.Applications.Single().Features.Single(feature => feature.ApplicationFeatureId == Users).ExtraUnitAmount);
         Assert.Null(fromPlan.Applications.Single().Features.Single(feature => feature.ApplicationFeatureId == Projects).ExtraUnitAmount);
-    }
-
-    [Fact]
-    public void FromPlan_IgnoresExtrasOfOtherRegions()
-    {
-        var (plan, version, price, extras) = SamplePlan();
-        var otherRegion = new BillingPlanPriceFeatureExtra
-        {
-            Id = Guid.NewGuid(),
-            BillingPlanPriceId = Guid.NewGuid(),
-            BillingPlanFeatureId = extras.Single().BillingPlanFeatureId,
-            ExtraUnitAmount = 10m
-        };
-
-        var terms = PlanTerms.FromPlan(plan, version, price, [.. extras, otherRegion]);
-
-        Assert.Equal(300m, terms.Applications.Single().Features.Single(feature => feature.ApplicationFeatureId == Users).ExtraUnitAmount);
     }
 
     [Fact]
@@ -221,6 +204,7 @@ public class PlanComparisonTests
         {
             new() { Id = Guid.NewGuid(), BillingPlanPriceId = price.Id, BillingPlanFeatureId = users.Id, ExtraUnitAmount = 300m }
         };
+        price.FeatureExtras = extras;
         return (new BillingPlan { Interval = BillingInterval.Monthly }, version, price, extras);
     }
 

@@ -19,7 +19,9 @@ public enum SubscriptionStatus
     /// <summary>A renewal invoice is issued and within its 7-day due period. Still active; paying returns it to Active.</summary>
     Grace = 6,
     /// <summary>The interval completed and the next subscription continues it (linked through ReplacedSubscriptionId). Never current again.</summary>
-    Renewed = 7
+    Renewed = 7,
+    /// <summary>Stopped by an admin action, such as switching its plan off while an invoice was unpaid. Never current again; data is kept.</summary>
+    Suspended = 8
 }
 
 public class TenantSubscription : IEntity, ITenant, IFinancialRecord
@@ -47,6 +49,11 @@ public class TenantSubscription : IEntity, ITenant, IFinancialRecord
     public DateOnly CurrentPeriodEnd { get; set; }
     public DateTime? TrialEndsAt { get; set; }
     public DateTime? CanceledAt { get; set; }
+    public DateTime? SuspendedAt { get; set; }
+    public string? StatusReason { get; set; }
+    /// <summary>Set when the plan is switched off while this subscription is paid: it runs to its cycle end and is not renewed.</summary>
+    public DateTime? RenewalStoppedAt { get; set; }
+    public string? RenewalStoppedReason { get; set; }
 
     public Guid? ReplacedSubscriptionId { get; set; }
     public TenantSubscription? ReplacedSubscription { get; set; }

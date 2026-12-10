@@ -46,14 +46,24 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
      │   ├─ BillingPlanFeature  ApplicationFeatureId, IsEnabled, Quantity,
      │   │                      MaxAdditionalQuantity, AdditionalQuantityStep, SeatBillingModel (users only, labels)
      │   └─ BillingPlanPresentation   pricing-card content per application
-     └─ BillingPlanPrice        Region, Currency, Amount, IsActive    one active per region
-         ├─ BillingPlanPriceGateway
-         └─ BillingPlanPriceFeatureExtra   BillingPlanFeatureId, ExtraUnitAmount
+     └─ BillingPlanPrice        Region, Gateway, Currency, Amount, IsActive    one active per region and gateway
+         └─ BillingPlanPriceFeatureExtra   BillingPlanFeatureId, ExtraUnitAmount   one per feature that sells extras
 ```
 
 - The billing interval lives on **`BillingPlan`** and is removed from the price. `Quarterly` is removed.
 - Only **version 1** is created per plan for the next 6–7 months. The version table stays for later.
-- Prices are per region. Each price lists the gateways that may collect it, and those gateways must be enabled on that region.
+- **Prices are per region and per gateway (decided 2026-12-10).** A price belongs to one region and one gateway attached to that region, for example Pakistan + Polar 5,000 and Pakistan + Cash 4,500. Every price in a region uses the region's currency, Cash included. Each price has its own extra-unit price for every feature, in every application of the plan, that sells extras (for example Pakistan + Polar: Suite360 extra user 300, TimeLinks extra user 250, Mattermost extra user 200).
+- **The gateway decides the price (decided 2026-12-10).** The customer or admin chooses how to pay before the invoice is issued; the subscription copies that gateway's price and the invoice records the gateway. If an invoice is unpaid, an admin can issue it again for another gateway (the old one is Cancelled, "Payment method changed") and collect the payment there.
+- **Renewal gateway (decided 2026-12-10):** a renewal is issued at an online gateway's price first (the first enabled online gateway in the region's checkout order that has a price). If no online gateway can be used, it is issued at the Cash price.
+- **Draft and publish (decided 2026-12-10):** a plan is never on sale half-built. It stays a **Draft** (version 1 Draft, plan inactive) while it is put together in steps, and is **published** only when it has a name, at least one application, at least one feature in each, a price in the default region (other regions optional), and an extra price for every feature that sells extras on every price.
+- **Plan basics (decided 2026-12-10):** the plan code is made from the name on create and never changes; plan names are unique. Running subscriptions keep their copy, so an edit applies from the next renewal. Plans are never deleted. Two admins saving the same plan: the later save is refused (`xmin` check).
+- **Interval lock (decided 2026-12-10):** the interval can change only until the plan has any subscription; after that it is fixed, like a region's currency. For another interval, create another plan.
+- **Switching a plan off (decided 2026-12-10):** an admin can always do it, after a confirmation that shows the effect:
+  - unpaid invoices on the plan are **Voided** ("Plan switched off") and their subscriptions **Suspended** at once;
+  - a subscription in its **trial**: its First invoice is **Cancelled**, the subscription Canceled, and the organization's trial record (`TrialUsedAt`) is reset so it can try another plan;
+  - paid, running subscriptions run to their cycle end and are marked **will not renew** (`RenewalStoppedAt`, reason "Plan switched off");
+  - online payments in progress are marked Failed ("Plan switched off") and the gateway is told not to collect, once gateways are integrated. A payment that still arrives after the void goes to the customer's balance (`CustomerBalanceEntry`) and is flagged for an admin;
+  - switching the plan back on changes nothing already done: suspended subscriptions stay suspended and voided or cancelled invoices stay as they are.
 
 ### Seats
 
@@ -120,7 +130,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **Merchant of record** = the legal seller: on the card statement, responsible for sales tax/VAT and chargebacks. Polar is one; Stripe is a payment processor (we are the seller) and Cash is us. Stripe's flag was corrected to false.
 - **Cash is attached to every region** automatically (new regions on create, existing ones at startup) and can never be detached or disabled. Admins with `record_payments` can always record cash.
 - A region lists its gateways in **checkout order**. A gateway used by **any plan price in the region** (active or not) **cannot be detached, only disabled**. A gateway switched off in code cannot be newly attached; existing links stay and checkout hides it.
-- A plan price may list **no online gateway**: Cash is always allowed. The regions list warns **"No online gateway"** or **"No active online gateway"**.
+- A region may have **no online gateway**: Cash is always attached, so its plans can be priced for Cash only. The regions list warns **"No online gateway"** or **"No active online gateway"**.
 - **Disable check (warning only, never blocks):** before disabling, the admin sees payments in progress on that gateway in the region, unpaid invoices in the region, renewals due in the next **14 days** (a setting later) and whether it is the region's **last online gateway**.
 - **An invoice is not tied to a gateway:** the customer is offered the gateways enabled for their region at the moment they pay. With no online gateway, the invoice page says online payment is unavailable and to contact us to pay in cash.
 - **Gateway confirmations are always processed:** a payment started before a gateway was disabled (or switched off in code) is still completed by the gateway's webhook. Region settings only decide what new checkouts offer.
@@ -222,7 +232,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 - Choosing a plan with trial days creates the subscription as **Trialing** and issues its invoice at once. After sign-up and plan selection the frontend sends the customer straight to their dashboard.
 - **Paying during the trial ends the trial that day**; the subscription becomes Active and the cycle starts on the payment date.
-- **One trial per organization and per owner email.** The organization records it (`TrialUsedAt`, set when a trial starts). The owner-email check looks for any organization of that owner with `TrialUsedAt` set.
+- **One trial per organization and per owner email.** The organization records it (`TrialUsedAt`, set when a trial starts, by the customer or an admin). The only reset is a plan switched off during the trial. The owner-email check looks for any organization of that owner with `TrialUsedAt` set.
 - During the trial the subscription is **Trialing**. The First invoice is issued at sign-up and **due on the trial end date**.
 - **Trial ends unpaid:** the invoice becomes Overdue and the subscription Pending. The invoice stays payable until one interval after the trial end, then Expired (same as a plan change).
 - Trial days may exceed the interval (e.g. 60 days on a monthly plan); the payable window counts from the trial end. `TrialDays` is limited to 0–365 by a database check (T18c).
@@ -238,7 +248,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 | Paid | Full amount recorded | Active; paid after the due date restarts the cycle on the payment date; extras granted |
 | Expired | Unpaid when the interval ends; no longer payable | Subscription Canceled; no new invoice from the system. Extras: nothing granted (expires 1 day after issue) |
 | Cancelled | Replaced by a new invoice, or its subscription was superseded by a plan change | None |
-| Voided | Issued by mistake; nothing owed, nothing replaces it | None |
+| Voided | Issued by mistake, or its plan was switched off before it was paid; nothing owed, nothing replaces it | Plan switched off: subscription Suspended |
 | PartiallyPaid | Not used yet | None |
 
 ### Invoice numbering
@@ -262,7 +272,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 ### Statuses and invoice lines
 
-- **Subscription status:** Pending, Trialing, Active, Grace, PastDue, Canceled, Superseded. Trialing, Pending, Active, Grace and PastDue can be current.
+- **Subscription status:** Pending, Trialing, Active, Grace, PastDue, Canceled, Superseded, Renewed, Suspended (an admin action such as switching the plan off; reason and time recorded). Trialing, Pending, Active, Grace and PastDue can be current.
 - **Invoice status:** Open, Overdue, PartiallyPaid, Paid, Expired, Voided, Cancelled.
 - **Invoice line:** `LineType` (Plan, ExtraSeats, ExtraFeature, UpgradeCharge, UpgradeCredit, Manual), `ApplicationId?`, `ApplicationFeatureId?`, Description (copied at issue), Quantity, UnitAmount, LineTotal, PeriodStart, PeriodEnd, `TenantFeatureAdjustmentId?`, SortOrder.
 
@@ -276,6 +286,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 ### Parked
 
+- **Plan history, built at the end (recorded 2026-12-10).** Record every plan change (who, when, what changed), like the feature history.
 - **Feature history window, improve at the end (recorded 2026-12-10).** The History window on the application page is a plain list for now; redesign it once billing is complete.
 - Shared users across applications (decided 2026-12-07: separate per application for now).
 - Partial payments.
@@ -414,9 +425,12 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T25a | Applications backend: paged list with search and feature counts, details with features, feature history; disable (reason, message, optional end time) and enable; seeder never deletes and never changes the disabled state; `ApplicationFeatureHistory`; two permissions |
 | T25b | Applications screens designed on the canvas for approval: applications list, application details with features, disable window, enable confirmation, history |
 | T25c | Applications screens: paged list (features, disabled now, status) and an application page with its features. Disable or change the reason (reason, message, optional automatic end time in the admin's time zone), enable with a confirmation, and history per feature. Mandatory features have no Disable; admins without `disable_application_features` see the page read-only. Background job enables features at their end time and logs it as automatic; Deprecated has no end time |
-| T26 | Plan create and edit: basics, interval, version 1 |
+| T26a | Plan classes (built 2026-12-10): a price per region **and gateway** (`BillingPlanPrice.BillingGatewayId`, one active per version, region and gateway; `BillingPlanPriceGateway` removed), extras listed on each price, the gateway copied into `SubscriptionPlanPrice` and recorded on the invoice, subscription status **Suspended** with `SuspendedAt` and `StatusReason`, `RenewalStoppedAt` and its reason, `xmin` on `BillingPlan`; migration `PlanPricesPerGateway` |
+| T26b | Plans backend, draft basics: paged list (search; filters active, public, interval), details, create as a draft with version 1, edit basics (name, description, interval, trial days, public), name check while typing; code from the name; interval locked once subscribed |
+| T26c | Plan screens designed on the canvas for approval, then built in Vue |
 | T27 | Plan applications, features and lines |
-| T28 | Plan prices per region, gateways and feature extras |
+| T28 | Plan prices per region and gateway, with an extra price per feature on each |
+| T28b | Publish (completeness check) and switch off/on with its effect on subscriptions and invoices, and the warning before it |
 | T29 | Unrestricted internal plan seed |
 
 ### Organizations

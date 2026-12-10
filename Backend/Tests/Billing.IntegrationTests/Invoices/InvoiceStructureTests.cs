@@ -67,6 +67,7 @@ public class InvoiceStructureTests
         {
             invoice.BillingPlanVersionId = null;
             invoice.BillingPlanPriceId = null;
+            invoice.BillingGatewayId = null;
         }
 
         await SaveAsync(invoice);
@@ -82,6 +83,7 @@ public class InvoiceStructureTests
         var invoice = NewInvoice(subscription, kind);
         invoice.BillingPlanVersionId = null;
         invoice.BillingPlanPriceId = null;
+        invoice.BillingGatewayId = null;
 
         await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(invoice));
     }
@@ -154,6 +156,7 @@ public class InvoiceStructureTests
         TenantSubscriptionId = subscription.Id,
         BillingPlanVersionId = subscription.BillingPlanVersionId,
         BillingPlanPriceId = subscription.BillingPlanPriceId,
+        BillingGatewayId = subscription.BillingPlanPrice.BillingGatewayId,
         Number = $"INV-TEST-{Guid.NewGuid():N}",
         Kind = kind,
         Status = InvoiceStatus.Open,
@@ -202,7 +205,11 @@ public class InvoiceStructureTests
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var regionId = Guid.NewGuid();
         var region = new BillingRegion { Id = regionId, Code = $"R{regionId:N}"[..10], Name = $"Test {regionId:N}", Currency = Currency.PKR };
-        var price = new BillingPlanPrice { Id = Guid.NewGuid(), Region = region, Currency = Currency.PKR, Amount = 5000m, CreatedAt = DateTime.UtcNow };
+        var cashId = await context.BillingGateways.Where(gateway => gateway.Code == BillingGateways.Cash).Select(gateway => gateway.Id).SingleAsync();
+        var price = new BillingPlanPrice
+        {
+            Id = Guid.NewGuid(), Region = region, BillingGatewayId = cashId, Currency = Currency.PKR, Amount = 5000m, CreatedAt = DateTime.UtcNow
+        };
         var version = new BillingPlanVersion { Id = Guid.NewGuid(), VersionNumber = 1, CreatedAt = DateTime.UtcNow, Prices = [price] };
         context.BillingPlans.Add(new BillingPlan
         {
@@ -218,6 +225,7 @@ public class InvoiceStructureTests
             TenantId = Guid.NewGuid(),
             BillingPlanVersionId = version.Id,
             BillingPlanPriceId = price.Id,
+            BillingPlanPrice = price,
             CountryCode = "PK",
             Status = SubscriptionStatus.Active,
             StartedAt = DateTime.UtcNow,

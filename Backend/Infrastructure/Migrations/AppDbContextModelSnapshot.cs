@@ -260,6 +260,9 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("BillingGatewayId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("BillingPlanPriceId")
                         .HasColumnType("uuid");
 
@@ -375,6 +378,8 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BillingGatewayId");
+
                     b.HasIndex("BillingPlanPriceId");
 
                     b.HasIndex("BillingPlanVersionId");
@@ -393,7 +398,7 @@ namespace Billing.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_BillingInvoices_Period", "\"PeriodEnd\" >= \"PeriodStart\"");
 
-                            t.HasCheckConstraint("CK_BillingInvoices_Plan", "(\"BillingPlanVersionId\" IS NULL) = (\"BillingPlanPriceId\" IS NULL) AND (\"BillingPlanVersionId\" IS NOT NULL OR \"Kind\" = 4)");
+                            t.HasCheckConstraint("CK_BillingInvoices_Plan", "(\"BillingPlanVersionId\" IS NULL) = (\"BillingPlanPriceId\" IS NULL) AND (\"BillingPlanVersionId\" IS NULL) = (\"BillingGatewayId\" IS NULL) AND (\"BillingPlanVersionId\" IS NOT NULL OR \"Kind\" = 4)");
 
                             t.HasCheckConstraint("CK_BillingInvoices_Total", "\"Total\" >= 0");
                         });
@@ -565,6 +570,12 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 
@@ -781,6 +792,9 @@ namespace Billing.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid>("BillingGatewayId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("BillingPlanVersionId")
                         .HasColumnType("uuid");
 
@@ -807,11 +821,13 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BillingGatewayId");
+
                     b.HasIndex("BillingRegionId");
 
                     b.HasIndex("ReplacedPriceId");
 
-                    b.HasIndex("BillingPlanVersionId", "BillingRegionId")
+                    b.HasIndex("BillingPlanVersionId", "BillingRegionId", "BillingGatewayId")
                         .IsUnique()
                         .HasFilter("\"IsActive\" = TRUE");
 
@@ -842,28 +858,6 @@ namespace Billing.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("BillingPlanPriceFeatureExtras");
-                });
-
-            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanPriceGateway", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("BillingGatewayId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("BillingPlanPriceId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BillingGatewayId");
-
-                    b.HasIndex("BillingPlanPriceId", "BillingGatewayId")
-                        .IsUnique();
-
-                    b.ToTable("BillingPlanPriceGateways");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanVersion", b =>
@@ -1441,6 +1435,9 @@ namespace Billing.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid>("BillingGatewayId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("BillingRegionId")
                         .HasColumnType("uuid");
 
@@ -1457,6 +1454,8 @@ namespace Billing.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BillingGatewayId");
 
                     b.HasIndex("BillingRegionId");
 
@@ -1657,6 +1656,12 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("RenewalStoppedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RenewalStoppedReason")
+                        .HasColumnType("text");
+
                     b.Property<Guid?>("ReplacedSubscriptionId")
                         .HasColumnType("uuid");
 
@@ -1665,6 +1670,12 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
+
+                    b.Property<string>("StatusReason")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("SuspendedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -1699,7 +1710,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.ToTable("TenantSubscriptions", t =>
                         {
-                            t.HasCheckConstraint("CK_TenantSubscriptions_Current", "NOT \"IsCurrent\" OR \"Status\" NOT IN (3, 4, 7)");
+                            t.HasCheckConstraint("CK_TenantSubscriptions_Current", "NOT \"IsCurrent\" OR \"Status\" NOT IN (3, 4, 7, 8)");
 
                             t.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
                         });
@@ -2362,6 +2373,11 @@ namespace Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingInvoice", b =>
                 {
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingGateway", null)
+                        .WithMany()
+                        .HasForeignKey("BillingGatewayId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", null)
                         .WithMany()
                         .HasForeignKey("BillingPlanPriceId")
@@ -2514,6 +2530,12 @@ namespace Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", b =>
                 {
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingGateway", "Gateway")
+                        .WithMany()
+                        .HasForeignKey("BillingGatewayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanVersion", "Version")
                         .WithMany("Prices")
                         .HasForeignKey("BillingPlanVersionId")
@@ -2531,6 +2553,8 @@ namespace Billing.Infrastructure.Migrations
                         .HasForeignKey("ReplacedPriceId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.Navigation("Gateway");
+
                     b.Navigation("Region");
 
                     b.Navigation("ReplacedPrice");
@@ -2546,30 +2570,13 @@ namespace Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", null)
-                        .WithMany()
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", "Price")
+                        .WithMany("FeatureExtras")
                         .HasForeignKey("BillingPlanPriceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("PlanFeature");
-                });
-
-            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanPriceGateway", b =>
-                {
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingGateway", "Gateway")
-                        .WithMany()
-                        .HasForeignKey("BillingGatewayId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", "Price")
-                        .WithMany("Gateways")
-                        .HasForeignKey("BillingPlanPriceId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Gateway");
 
                     b.Navigation("Price");
                 });
@@ -2745,6 +2752,12 @@ namespace Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.SubscriptionPlanPrice", b =>
                 {
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingGateway", "Gateway")
+                        .WithMany()
+                        .HasForeignKey("BillingGatewayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingRegion", "Region")
                         .WithMany()
                         .HasForeignKey("BillingRegionId")
@@ -2757,6 +2770,8 @@ namespace Billing.Infrastructure.Migrations
                         .HasPrincipalKey("Billing.Core.Domain.Entities.Billing.TenantSubscription", "Id", "TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Gateway");
 
                     b.Navigation("Region");
 
@@ -3037,7 +3052,7 @@ namespace Billing.Infrastructure.Migrations
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", b =>
                 {
-                    b.Navigation("Gateways");
+                    b.Navigation("FeatureExtras");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanVersion", b =>

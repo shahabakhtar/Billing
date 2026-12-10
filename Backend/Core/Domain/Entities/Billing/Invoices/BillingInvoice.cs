@@ -28,7 +28,7 @@ public enum InvoiceStatus
     Paid = 3,
     /// <summary>The interval ended unpaid. No longer payable; the subscription is Canceled and the system issues no new invoice.</summary>
     Expired = 4,
-    /// <summary>Issued by mistake. Nothing is owed and nothing replaces it.</summary>
+    /// <summary>Issued by mistake, or its plan was switched off before it was paid. Nothing is owed and nothing replaces it.</summary>
     Voided = 5,
     /// <summary>Replaced by a new invoice, or its subscription was superseded by a plan change. No longer payable.</summary>
     Cancelled = 6
@@ -42,6 +42,8 @@ public class BillingInvoice : IEntity, ITenant, IFinancialRecord
     public Guid TenantSubscriptionId { get; set; }
     public Guid? BillingPlanVersionId { get; set; }
     public Guid? BillingPlanPriceId { get; set; }
+    /// <summary>The gateway whose price the invoice was issued at. Empty only on a manual invoice without a plan.</summary>
+    public Guid? BillingGatewayId { get; set; }
 
     public string Number { get; set; } = string.Empty;
     public InvoiceKind Kind { get; set; }

@@ -99,7 +99,8 @@ public class InvoicePaymentTests
 
         var replacement = InvoiceStructureTests.NewInvoice(
             new TenantSubscription { Id = invoice.TenantSubscriptionId, TenantId = invoice.TenantId,
-                BillingPlanVersionId = invoice.BillingPlanVersionId!.Value, BillingPlanPriceId = invoice.BillingPlanPriceId!.Value },
+                BillingPlanVersionId = invoice.BillingPlanVersionId!.Value, BillingPlanPriceId = invoice.BillingPlanPriceId!.Value,
+                BillingPlanPrice = new BillingPlanPrice { BillingGatewayId = invoice.BillingGatewayId!.Value } },
             InvoiceKind.Renewal);
         replacement.ReplacesInvoiceId = invoice.Id;
         await SaveAsync(replacement);

@@ -63,7 +63,6 @@ public class AppDbContext : DbContext
     public DbSet<BillingPlanApplication> BillingPlanApplications => Set<BillingPlanApplication>();
     public DbSet<BillingPlanFeature> BillingPlanFeatures => Set<BillingPlanFeature>();
     public DbSet<BillingPlanPrice> BillingPlanPrices => Set<BillingPlanPrice>();
-    public DbSet<BillingPlanPriceGateway> BillingPlanPriceGateways => Set<BillingPlanPriceGateway>();
     public DbSet<BillingPlanPriceFeatureExtra> BillingPlanPriceFeatureExtras => Set<BillingPlanPriceFeatureExtra>();
 
     #endregion
@@ -319,6 +318,9 @@ public class AppDbContext : DbContext
             .HasIndex(plan => plan.Code)
             .IsUnique();
         modelBuilder.Entity<BillingPlan>()
+            .Property(plan => plan.Version)
+            .IsRowVersion();
+        modelBuilder.Entity<BillingPlan>()
             .HasMany(plan => plan.Versions)
             .WithOne(version => version.Plan)
             .HasForeignKey(version => version.BillingPlanId)
@@ -391,7 +393,7 @@ public class AppDbContext : DbContext
             .HasPrincipalKey(applicationFeature => new { applicationFeature.Id, applicationFeature.ApplicationId })
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingPlanPrice>()
-            .HasIndex(price => new { price.BillingPlanVersionId, price.BillingRegionId })
+            .HasIndex(price => new { price.BillingPlanVersionId, price.BillingRegionId, price.BillingGatewayId })
             .IsUnique()
             .HasFilter("\"IsActive\" = TRUE");
         modelBuilder.Entity<BillingPlanPrice>()
@@ -408,17 +410,9 @@ public class AppDbContext : DbContext
             .HasForeignKey(price => price.ReplacedPriceId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingPlanPrice>()
-            .HasMany(price => price.Gateways)
-            .WithOne(gateway => gateway.Price)
-            .HasForeignKey(gateway => gateway.BillingPlanPriceId)
-            .OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<BillingPlanPriceGateway>()
-            .HasIndex(gateway => new { gateway.BillingPlanPriceId, gateway.BillingGatewayId })
-            .IsUnique();
-        modelBuilder.Entity<BillingPlanPriceGateway>()
-            .HasOne(gateway => gateway.Gateway)
+            .HasOne(price => price.Gateway)
             .WithMany()
-            .HasForeignKey(gateway => gateway.BillingGatewayId)
+            .HasForeignKey(price => price.BillingGatewayId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingPlanPriceFeatureExtra>()
             .HasIndex(extra => new { extra.BillingPlanPriceId, extra.BillingPlanFeatureId })
@@ -427,8 +421,8 @@ public class AppDbContext : DbContext
             .Property(extra => extra.ExtraUnitAmount)
             .HasPrecision(18, 2);
         modelBuilder.Entity<BillingPlanPriceFeatureExtra>()
-            .HasOne<BillingPlanPrice>()
-            .WithMany()
+            .HasOne(extra => extra.Price)
+            .WithMany(price => price.FeatureExtras)
             .HasForeignKey(extra => extra.BillingPlanPriceId)
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<BillingPlanPriceFeatureExtra>()
@@ -493,10 +487,10 @@ public class AppDbContext : DbContext
             .ToTable(table =>
             {
                 table.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
-                // Canceled, Superseded and Renewed subscriptions are history and can never be current.
+                // Canceled, Superseded, Renewed and Suspended subscriptions are history and can never be current.
                 table.HasCheckConstraint(
                     "CK_TenantSubscriptions_Current",
-                    $"NOT \"IsCurrent\" OR \"Status\" NOT IN ({(int)SubscriptionStatus.Canceled}, {(int)SubscriptionStatus.Superseded}, {(int)SubscriptionStatus.Renewed})");
+                    $"NOT \"IsCurrent\" OR \"Status\" NOT IN ({(int)SubscriptionStatus.Canceled}, {(int)SubscriptionStatus.Superseded}, {(int)SubscriptionStatus.Renewed}, {(int)SubscriptionStatus.Suspended})");
             });
         modelBuilder.Entity<TenantSubscription>()
             .HasOne(subscription => subscription.BillingPlanVersion)
@@ -646,10 +640,11 @@ public class AppDbContext : DbContext
                 table.HasCheckConstraint(
                     "CK_BillingInvoices_DueOn",
                     "\"DueOn\" >= \"OriginalDueOn\" AND \"DueOn\" <= \"OriginalDueOn\" + 7");
-                // Plan version and price are set together; only Manual invoices may have neither.
+                // Plan version, price and gateway are set together; only Manual invoices may have none.
                 table.HasCheckConstraint(
                     "CK_BillingInvoices_Plan",
                     "(\"BillingPlanVersionId\" IS NULL) = (\"BillingPlanPriceId\" IS NULL)"
+                    + " AND (\"BillingPlanVersionId\" IS NULL) = (\"BillingGatewayId\" IS NULL)"
                     + $" AND (\"BillingPlanVersionId\" IS NOT NULL OR \"Kind\" = {(int)InvoiceKind.Manual})");
             });
         modelBuilder.Entity<BillingInvoice>()
@@ -661,6 +656,11 @@ public class AppDbContext : DbContext
             .HasOne<TenantSubscription>()
             .WithMany(subscription => subscription.Invoices)
             .HasForeignKey(invoice => invoice.TenantSubscriptionId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<BillingInvoice>()
+            .HasOne<BillingGateway>()
+            .WithMany()
+            .HasForeignKey(invoice => invoice.BillingGatewayId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BillingInvoice>()
             .HasOne<BillingPlanVersion>()
@@ -899,6 +899,10 @@ public class AppDbContext : DbContext
             price.HasOne(entity => entity.Region)
                 .WithMany()
                 .HasForeignKey(entity => entity.BillingRegionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            price.HasOne(entity => entity.Gateway)
+                .WithMany()
+                .HasForeignKey(entity => entity.BillingGatewayId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

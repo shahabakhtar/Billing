@@ -220,6 +220,7 @@ public class SubscriptionSnapshotTests
         TenantId = subscription.TenantId,
         TenantSubscriptionId = subscription.Id,
         BillingRegionId = regionId,
+        BillingGatewayId = subscription.BillingPlanPrice.BillingGatewayId,
         Currency = Currency.PKR,
         Amount = 5000m,
         Interval = BillingInterval.Monthly
