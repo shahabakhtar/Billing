@@ -30,8 +30,17 @@ public interface IPlanRepository : IGenericRepository<BillingPlan>
 
     Task<PlanApplicationsDto?> GetPlanApplicationsAsync(Guid planId, CancellationToken cancellationToken = default);
 
-    /// <summary>The plan with its current version's applications, features and prices with their extras, tracked for editing.</summary>
-    Task<BillingPlan?> GetPlanWithApplicationsAndPricesAsync(Guid planId, CancellationToken cancellationToken = default);
+    /// <summary>Active regions with the gateways attached and switched on there (and on in code), in checkout order.</summary>
+    Task<List<PlanPriceRegionDto>> GetRegionsForPricesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Saves the plan (with the old price already switched off), then adds <paramref name="replacement"/>, in one
+    /// transaction, so the one-active-price rule never sees both rows active.
+    /// </summary>
+    Task<PlanSaveResult> ReplacePriceAsync(BillingPlan plan, BillingPlanPrice replacement, uint? expectedVersion, CancellationToken cancellationToken = default);
+
+    /// <summary>Null when the price is not one of the plan's.</summary>
+    Task<PlanPriceSwitchOffImpactDto?> GetPriceSwitchOffImpactAsync(Guid planId, Guid priceId, CancellationToken cancellationToken = default);
 
     /// <summary>Whether any organization has ever subscribed to the plan, in any status.</summary>
     Task<bool> HasSubscriptionsAsync(Guid planId, CancellationToken cancellationToken = default);
@@ -42,5 +51,6 @@ public enum PlanSaveResult
     Saved,
     CodeUsed,
     NameUsed,
-    ChangedByAnotherAdmin
+    ChangedByAnotherAdmin,
+    PriceAlreadyExists
 }
