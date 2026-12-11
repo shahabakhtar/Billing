@@ -1,0 +1,14 @@
+@inherits EmailTemplate<PlanPublishFailedEmail>
+
+<EmailLayout Title="@($"{Model.PlanName} wasn't published")"
+             Preheader="The plan still has things missing, so it stays a draft">
+  <p>Hi @Model.FirstName,</p>
+  <p>You scheduled <strong>@Model.PlanName</strong> to go on sale at @Model.ScheduledAt.ToString("d MMM yyyy, HH:mm") UTC. It wasn't published, because the plan still has things missing:</p>
+  <ul>
+    @foreach (var problem in Model.Problems)
+    {
+      <li>@problem</li>
+    }
+  </ul>
+  <p>It stays a draft and the schedule was cleared. Fix these in the plan, then publish it or schedule it again.</p>
+</EmailLayout>

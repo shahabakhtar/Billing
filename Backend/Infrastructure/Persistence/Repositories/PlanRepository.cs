@@ -263,6 +263,23 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
             .ToListAsync(cancellationToken);
     }
 
+    // Used by the background job (PlanPublishScheduleWorker).
+    public Task<List<Guid>> GetPlanIdsDueToPublishAsync(DateTime now, CancellationToken cancellationToken = default)
+        => _context.BillingPlanVersions
+            .AsNoTracking()
+            .Where(version => version.IsCurrent && version.Status == BillingPlanVersionStatus.Draft
+                && version.PublishScheduledAt != null && version.PublishScheduledAt <= now)
+            .OrderBy(version => version.PublishScheduledAt)
+            .Select(version => version.BillingPlanId)
+            .ToListAsync(cancellationToken);
+
+    public Task<AdminContactDto?> GetAdminContactAsync(Guid userId, CancellationToken cancellationToken = default)
+        => _context.Users
+            .AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(user => new AdminContactDto(user.Email, user.FirstName, (user.FirstName + " " + user.LastName).Trim()))
+            .FirstOrDefaultAsync(cancellationToken);
+
     public Task<bool> HasSubscriptionsAsync(Guid planId, CancellationToken cancellationToken = default)
         => _context.TenantSubscriptions
             .IgnoreQueryFilters()

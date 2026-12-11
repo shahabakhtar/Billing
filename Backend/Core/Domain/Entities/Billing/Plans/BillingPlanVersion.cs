@@ -25,6 +25,12 @@ public class BillingPlanVersion : IEntity
 
     public DateTime CreatedAt { get; set; }
     public DateTime? PublishedAt { get; set; }
+    /// <summary>When a background job publishes this draft. Set together with PublishScheduledBy.</summary>
+    public DateTime? PublishScheduledAt { get; set; }
+    /// <summary>The admin who scheduled it; emailed if the scheduled publish fails.</summary>
+    public Guid? PublishScheduledBy { get; set; }
+    /// <summary>Why the last scheduled publish failed; cleared when the plan is published or scheduled again.</summary>
+    public string? PublishFailedReason { get; set; }
     public Guid? ReplacedVersionId { get; set; }
     public BillingPlanVersion? ReplacedVersion { get; set; }
 

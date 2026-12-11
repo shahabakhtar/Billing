@@ -154,7 +154,7 @@ public class PlanPricesTests
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var setup = await SetUpAsync(admin);
-        var defaultRegionId = await DefaultRegionIdAsync();
+        var defaultRegionId = await PlanPublishTests.DefaultRegionIdAsync(_factory, admin);
         using var saved = await SavePricesAsync(admin, setup.PlanId, Price(defaultRegionId, setup.CashId, 5000m, 300m));
         var priceId = PriceIdFor(await DataAsync(saved), setup.CashId);
         await PublishAsync(setup.PlanId);
@@ -254,13 +254,6 @@ public class PlanPricesTests
         using var scope = _factory.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingGateways
             .Where(gateway => gateway.Code == code).Select(gateway => gateway.Id).SingleAsync();
-    }
-
-    private async Task<Guid> DefaultRegionIdAsync()
-    {
-        using var scope = _factory.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingRegions
-            .Where(region => region.IsDefault).Select(region => region.Id).SingleAsync();
     }
 
     private async Task SetRegionActiveAsync(Guid regionId, bool isActive)

@@ -839,6 +839,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("BillingPlanVersionId", "BillingRegionId", "BillingGatewayId")
                         .IsUnique()
+                        .HasDatabaseName("IX_BillingPlanPrices_BillingPlanVersionId_BillingRegionId_Bill~")
                         .HasFilter("\"IsActive\" = TRUE");
 
                     b.ToTable("BillingPlanPrices");
@@ -885,6 +886,16 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("PublishFailedReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime?>("PublishScheduledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PublishScheduledBy")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("PublishedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -915,6 +926,9 @@ namespace Billing.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("\"IsCurrent\" = TRUE");
 
+                    b.HasIndex("PublishScheduledAt")
+                        .HasFilter("\"PublishScheduledAt\" IS NOT NULL");
+
                     b.HasIndex("ReplacedVersionId");
 
                     b.HasIndex("BillingPlanId", "VersionNumber")
@@ -922,6 +936,8 @@ namespace Billing.Infrastructure.Migrations
 
                     b.ToTable("BillingPlanVersions", t =>
                         {
+                            t.HasCheckConstraint("CK_BillingPlanVersions_PublishSchedule", "(\"PublishScheduledAt\" IS NULL) = (\"PublishScheduledBy\" IS NULL)");
+
                             t.HasCheckConstraint("CK_BillingPlanVersions_TrialDays", "\"TrialDays\" BETWEEN 0 AND 365");
                         });
                 });
