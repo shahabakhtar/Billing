@@ -28,7 +28,7 @@ public sealed class PlanService
         _clock = clock;
     }
 
-    public Task<PaginatedResponse<PlanDto>> GetList(PaginationRequest? request)
+    public async Task<PaginatedResponse<PlanDto>> GetList(PaginationRequest? request)
     {
         var specification = new PlanSpecification
         {
@@ -37,7 +37,7 @@ public sealed class PlanService
             SortDescending = string.Equals(request?.SortMode, "desc", StringComparison.OrdinalIgnoreCase)
         };
         specification.BindFilters(request?.Filters);
-        return _plans.GetPaginatedListBySpec(specification, Page(request), plan => new PlanDto
+        var page = await _plans.GetPaginatedListBySpec(specification, Page(request), plan => new PlanDto
         {
             Id = plan.Id,
             Code = plan.Code,
@@ -54,10 +54,20 @@ public sealed class PlanService
                     Status = version.Status,
                     TrialDays = version.TrialDays,
                     ApplicationCount = version.Applications.Count,
-                    ActivePriceCount = version.Prices.Count(price => price.IsActive)
+                    ApplicationNames = version.Applications.OrderBy(application => application.SortOrder).Select(application => application.Application.Name).ToList(),
+                    ActivePriceCount = version.Prices.Count(price => price.IsActive),
+                    PublishScheduledAt = version.PublishScheduledAt
                 })
                 .First()
         });
+
+        var planIds = page.Items.Select(plan => plan.Id).ToList();
+        var current = await _subscriptions.GetListBySpec(
+            new SubscriptionSpecification { PlanIds = planIds, IsCurrent = true, IgnoreQueryFilters = true },
+            subscription => subscription.BillingPlanVersion.BillingPlanId);
+        foreach (var plan in page.Items)
+            plan.CurrentSubscriptionCount = current.Count(planId => planId == plan.Id);
+        return page;
     }
 
     public async Task<PlanDetailsDto> Get(Guid id, CancellationToken cancellationToken = default)
@@ -160,6 +170,23 @@ public sealed class PlanService
     /// model and interval (a new version will allow changing them); its basics can change, and its prices are added or
     /// replaced (the old row is kept). A price left out is not touched: switching a price off is its own action.
     /// </summary>
+    /// <summary>Deletes a draft that was never published and never subscribed to, with its applications and prices.</summary>
+    public async Task Delete(Guid id, uint? rowVersion, CancellationToken cancellationToken = default)
+    {
+        var plan = await _plans.GetBySpec(WholePlan(id, tracked: true)) ?? throw new NotFoundException("Plan", id);
+        if (rowVersion != null && rowVersion != plan.Version)
+            throw ChangedByAnotherAdminError();
+
+        var neverPublished = plan.Versions.All(version =>
+            version.Status == BillingPlanVersionStatus.Draft && version.PublishedAt == null && version.VersionNumber == 1);
+        if (!neverPublished)
+            throw new UserVisibleException($"{plan.Name} has been published, so it can't be deleted. Switch it off instead.");
+        if (await _subscriptions.AnyBySpec(new SubscriptionSpecification { PlanId = id, IgnoreQueryFilters = true }))
+            throw new UserVisibleException($"Organizations have subscribed to {plan.Name}, so it can't be deleted.");
+
+        ThrowIfNotSaved(await _plans.DeletePlanAsync(plan, rowVersion, cancellationToken), plan);
+    }
+
     public async Task<PlanDetailsDto> Update(Guid id, SavePlanRequest request, CancellationToken cancellationToken = default)
     {
         var name = request.Name.Trim();

@@ -5,7 +5,30 @@ public static class ApplicationFeatures
     public const string UsersCode = "users";
 
     #region Suites
+    public const string ProjectsCode = "projects";
+    public const string BoardsCode = "boards";
+    public const string LeavesCode = "leaves";
+    public const string AttendanceCode = "attendance";
+    public const string ReimbursementsCode = "reimbursements";
+    public const string AssetsCode = "assets";
+    public const string JobsCode = "jobs";
+    public const string CalendarCode = "calendar";
+    public const string EvaluationsCode = "evaluations";
+    public const string ResourcingCode = "resourcing";
+    public const string IntegrationsCode = "integrations";
+
     public static readonly Guid SuitesUsersId = Guid.Parse("b3f1c6a2-8d47-4e15-9a0c-5e2d7f4b1a91");
+    public static readonly Guid SuitesProjectsId = Guid.Parse("9dc77ad8-f286-4b1b-8c54-d715d4dcea18");
+    public static readonly Guid SuitesBoardsId = Guid.Parse("7b3eff1b-e3ee-4ccc-a677-6ad91d6a78f5");
+    public static readonly Guid SuitesLeavesId = Guid.Parse("455ad1dd-e32e-442b-b437-a418c8fe0d74");
+    public static readonly Guid SuitesAttendanceId = Guid.Parse("f1f97683-73ad-43ad-b725-1009f6a9e8a1");
+    public static readonly Guid SuitesReimbursementsId = Guid.Parse("5aade2ae-5624-4355-b813-2a6560666928");
+    public static readonly Guid SuitesAssetsId = Guid.Parse("94a2e5c4-dc0e-4a95-b054-dde907b61183");
+    public static readonly Guid SuitesJobsId = Guid.Parse("914f020b-3255-49e7-9121-f0ca9d9d06fb");
+    public static readonly Guid SuitesCalendarId = Guid.Parse("ca01e3eb-8c21-482f-8ebe-4bc1e63f165e");
+    public static readonly Guid SuitesEvaluationsId = Guid.Parse("e045fdeb-81ca-47ad-bfb9-10a31d097cc1");
+    public static readonly Guid SuitesResourcingId = Guid.Parse("4590948e-97ad-4059-963a-768a9b6bd646");
+    public static readonly Guid SuitesIntegrationsId = Guid.Parse("fc102d41-8cd0-4d5b-bc0c-6531c5b20cd3");
     #endregion
 
     #region TimeLinks
@@ -31,15 +54,26 @@ public static class ApplicationFeatures
     [
         #region Suites
         Users(SuitesUsersId, Applications.SuitesId),
+        Quota(SuitesProjectsId, Applications.SuitesId, ProjectsCode, "Projects", "Maximum projects.", "projects", 1),
+        Quota(SuitesBoardsId, Applications.SuitesId, BoardsCode, "Boards", "Boards module and the maximum number of boards.", "boards", 2),
+        Boolean(SuitesLeavesId, Applications.SuitesId, LeavesCode, "Leaves", "Leave management module.", 3),
+        Boolean(SuitesAttendanceId, Applications.SuitesId, AttendanceCode, "Attendance", "Attendance module.", 4),
+        Boolean(SuitesReimbursementsId, Applications.SuitesId, ReimbursementsCode, "Reimbursements", "Reimbursements module.", 5),
+        Boolean(SuitesAssetsId, Applications.SuitesId, AssetsCode, "Assets", "Assets module.", 6),
+        Boolean(SuitesJobsId, Applications.SuitesId, JobsCode, "Jobs", "Jobs and recruitment module.", 7),
+        Boolean(SuitesCalendarId, Applications.SuitesId, CalendarCode, "Calendar", "Calendar module.", 8),
+        Boolean(SuitesEvaluationsId, Applications.SuitesId, EvaluationsCode, "Evaluations", "Evaluations module.", 9),
+        Boolean(SuitesResourcingId, Applications.SuitesId, ResourcingCode, "Resourcing", "Resourcing module.", 10),
+        Boolean(SuitesIntegrationsId, Applications.SuitesId, IntegrationsCode, "Integrations", "ZKTeco, TimeLinks and Google Calendar integrations.", 11),
         #endregion
 
         #region TimeLinks
         Users(TimeLinksUsersId, Applications.TimeLinksId),
-        Boolean(TimeLinksBlurScreenshotsId, BlurScreenshotsCode, "Blur Screenshots", "Setting to blur captured screenshots to protect sensitive on-screen content.", 1),
-        Boolean(TimeLinksAiDaySummaryId, AiDaySummaryCode, "AI Day Summary", "AI-generated summaries of each member's daily activity and work.", 2),
-        Boolean(TimeLinksRetentionPeriodId, RetentionPeriodCode, "Retention Period", "Storage retention settings: how long screenshots and activity data are kept before deletion.", 3),
-        Boolean(TimeLinksClientManagementId, ClientManagementCode, "Client Management", "Client pages and APIs: create, edit, archive and list clients.", 4),
-        Boolean(TimeLinksProjectManagementId, ProjectManagementCode, "Project Management", "Project administration: create projects, assign members, set budgets and manage project settings.", 5),
+        Boolean(TimeLinksBlurScreenshotsId, Applications.TimeLinksId, BlurScreenshotsCode, "Blur Screenshots", "Setting to blur captured screenshots to protect sensitive on-screen content.", 1),
+        Boolean(TimeLinksAiDaySummaryId, Applications.TimeLinksId, AiDaySummaryCode, "AI Day Summary", "AI-generated summaries of each member's daily activity and work.", 2),
+        Boolean(TimeLinksRetentionPeriodId, Applications.TimeLinksId, RetentionPeriodCode, "Retention Period", "Storage retention settings: how long screenshots and activity data are kept before deletion.", 3),
+        Boolean(TimeLinksClientManagementId, Applications.TimeLinksId, ClientManagementCode, "Client Management", "Client pages and APIs: create, edit, archive and list clients.", 4),
+        Boolean(TimeLinksProjectManagementId, Applications.TimeLinksId, ProjectManagementCode, "Project Management", "Project administration: create projects, assign members, set budgets and manage project settings.", 5),
         #endregion
 
         #region Mattermost
@@ -60,10 +94,24 @@ public static class ApplicationFeatures
         SortOrder = 0
     };
 
-    private static ApplicationFeature Boolean(Guid id, string code, string name, string description, int sortOrder) => new()
+    private static ApplicationFeature Quota(
+        Guid id, Guid applicationId, string code, string name, string description, string unitLabel, int sortOrder) => new()
     {
         Id = id,
-        ApplicationId = Applications.TimeLinksId,
+        ApplicationId = applicationId,
+        Code = code,
+        Name = name,
+        Description = description,
+        Kind = FeatureKind.Quota,
+        UnitLabel = unitLabel,
+        IsMandatory = false,
+        SortOrder = sortOrder
+    };
+
+    private static ApplicationFeature Boolean(Guid id, Guid applicationId, string code, string name, string description, int sortOrder) => new()
+    {
+        Id = id,
+        ApplicationId = applicationId,
         Code = code,
         Name = name,
         Description = description,

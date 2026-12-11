@@ -205,6 +205,23 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
         }
     }
 
+    public async Task<PlanSaveResult> DeletePlanAsync(BillingPlan plan, uint? expectedVersion, CancellationToken cancellationToken = default)
+    {
+        if (expectedVersion != null)
+            _context.Entry(plan).Property(entity => entity.Version).OriginalValue = expectedVersion.Value;
+        _context.BillingPlans.Remove(plan);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+            return PlanSaveResult.Saved;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _context.ChangeTracker.Clear();
+            return PlanSaveResult.ChangedByAnotherAdmin;
+        }
+    }
+
     public Task<bool> IsNameUsedAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default)
     {
         var lower = name.Trim().ToLower();

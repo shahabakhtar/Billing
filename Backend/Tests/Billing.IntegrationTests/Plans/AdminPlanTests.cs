@@ -210,7 +210,28 @@ public class AdminPlanTests
         Assert.Equal([monthlyPublic], await IdsAsync(admin, marker, new { isPublic = true }));
         Assert.Equal([monthlyPublic, yearlyPrivate], await IdsAsync(admin, marker, new { status = "Draft", isActive = false }));
         Assert.Empty(await IdsAsync(admin, marker, new { status = "Published" }));
+        Assert.Equal([monthlyPublic, yearlyPrivate], await IdsAsync(admin, marker, new { interval = new[] { "Monthly", "Yearly" } }));
+        Assert.Equal([monthlyPublic, yearlyPrivate], await IdsAsync(admin, marker, new { status = new[] { "Draft", "Published" } }));
+        Assert.Equal([monthlyPublic, yearlyPrivate], await IdsAsync(admin, marker, new { sale = new[] { "NotOnSale" } }));
+        Assert.Empty(await IdsAsync(admin, marker, new { sale = new[] { "Active", "Inactive" } }));
         Assert.Equal([yearlyPrivate, monthlyPublic], await IdsAsync(admin, marker, sortBy: "name", sortMode: "desc"));
+    }
+
+    [Fact]
+    public async Task List_ShowsAPublishedPlanOnSale()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var plan = await PlanPublishTests.CreateCompletePlanAsync(_factory, admin);
+        using (var published = await admin.PostAsJsonAsync($"/api/admin/plans/{plan.Id}/publish", new { }))
+            published.EnsureSuccessStatusCode();
+
+        Assert.Equal([plan.Id], await IdsAsync(admin, plan.Name, new { sale = new[] { "Active" }, status = new[] { "Published" } }));
+        Assert.Empty(await IdsAsync(admin, plan.Name, new { sale = new[] { "Inactive", "NotOnSale" } }));
+
+        using var response = await admin.PostAsJsonAsync("/api/admin/plans/list", new { searchTerm = plan.Name });
+        var row = (await DataAsync(response)).GetProperty("items")[0];
+        Assert.Equal(0, row.GetProperty("currentSubscriptionCount").GetInt32());
+        Assert.Equal(["TimeLinks"], row.GetProperty("currentVersion").GetProperty("applicationNames").EnumerateArray().Select(name => name.GetString()));
     }
 
     [Fact]
@@ -251,6 +272,56 @@ public class AdminPlanTests
         Assert.False(await CodeTakenAsync(admin, $"typed-{marker}", exceptId: id));
         Assert.False(await CodeTakenAsync(admin, $"free-{Marker()}"));
         Assert.False(await CodeTakenAsync(admin, "   "));
+    }
+
+    [Fact]
+    public async Task ADraft_CanBeDeleted_WithItsApplicationsAndPrices_AndItsNameReused()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var plan = await PlanPublishTests.CreateCompletePlanAsync(_factory, admin);
+
+        using var deleted = await admin.DeleteAsync($"/api/admin/plans/{plan.Id}");
+        using var gone = await admin.GetAsync($"/api/admin/plans/{plan.Id}");
+        using var again = await admin.PostAsJsonAsync("/api/admin/plans", Save(plan.Name));
+
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task APublishedOrSubscribedPlan_CantBeDeleted()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var plan = await PlanPublishTests.CreateCompletePlanAsync(_factory, admin);
+        using (var published = await admin.PostAsJsonAsync($"/api/admin/plans/{plan.Id}/publish", new { }))
+            published.EnsureSuccessStatusCode();
+        var subscribed = await PlanOfAsync(await InvoiceStructureTests.SeedSubscriptionAsync(_factory));
+
+        using var publishedDelete = await admin.DeleteAsync($"/api/admin/plans/{plan.Id}");
+        using var subscribedDelete = await admin.DeleteAsync($"/api/admin/plans/{subscribed}");
+        using var stillThere = await admin.GetAsync($"/api/admin/plans/{plan.Id}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, publishedDelete.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, subscribedDelete.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, stillThere.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeletingADraft_NeedsTheDeletePermission_AndAnUpToDateCopy()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var id = await CreateAsync(admin, $"To delete {Marker()}");
+        var editor = await AdminRegionTests.ClientWithPermissionsAsync(_factory, Permissions.PlansRead, Permissions.PlansUpdate);
+        var stale = await VersionAsync(admin, id);
+        using (var changed = await admin.PutAsJsonAsync($"/api/admin/plans/{id}", Save($"Changed {Marker()}")))
+            changed.EnsureSuccessStatusCode();
+
+        using var editorDelete = await editor.DeleteAsync($"/api/admin/plans/{id}");
+        using var staleDelete = await admin.DeleteAsync($"/api/admin/plans/{id}?rowVersion={stale}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, editorDelete.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, staleDelete.StatusCode);
     }
 
     [Fact]
