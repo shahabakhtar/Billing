@@ -2,7 +2,7 @@ using Billing.Core.Domain.Common;
 
 namespace Billing.Core.Domain.Entities.Billing;
 
-/// <summary>Only changes the labels on screen (Minimum users vs Included users); both are billed from Quantity.</summary>
+/// <summary>Chosen once per plan. Only changes the labels on screen (Minimum users vs Included users); both are billed from Quantity.</summary>
 public enum SeatBillingModel
 {
     PerSeat = 0,
@@ -24,6 +24,4 @@ public class BillingPlanFeature : IEntity
     public int? Quantity { get; set; }
     public int MaxAdditionalQuantity { get; set; }
     public int AdditionalQuantityStep { get; set; } = 1;
-    /// <summary>Set only on the users feature.</summary>
-    public SeatBillingModel? SeatBillingModel { get; set; }
 }

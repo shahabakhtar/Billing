@@ -210,11 +210,11 @@ public class InvoiceStructureTests
         {
             Id = Guid.NewGuid(), Region = region, BillingGatewayId = cashId, Currency = Currency.PKR, Amount = 5000m, CreatedAt = DateTime.UtcNow
         };
-        var version = new BillingPlanVersion { Id = Guid.NewGuid(), VersionNumber = 1, CreatedAt = DateTime.UtcNow, Prices = [price] };
+        var version = new BillingPlanVersion { Id = Guid.NewGuid(), VersionNumber = 1, IsCurrent = true, CreatedAt = DateTime.UtcNow, Prices = [price] };
         context.BillingPlans.Add(new BillingPlan
         {
             Id = Guid.NewGuid(),
-            Code = $"plan-{Guid.NewGuid():N}",
+            Code = $"PLAN-{Guid.NewGuid():N}".ToUpperInvariant(),
             Name = $"Business {Guid.NewGuid():N}",
             CreatedAt = DateTime.UtcNow,
             Versions = [version]

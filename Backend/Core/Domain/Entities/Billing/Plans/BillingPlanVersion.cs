@@ -20,6 +20,8 @@ public class BillingPlanVersion : IEntity
     public bool IsCurrent { get; set; }
 
     public int TrialDays { get; set; }
+    /// <summary>Applies to the users feature of every application in the plan.</summary>
+    public SeatBillingModel SeatBillingModel { get; set; }
 
     public DateTime CreatedAt { get; set; }
     public DateTime? PublishedAt { get; set; }

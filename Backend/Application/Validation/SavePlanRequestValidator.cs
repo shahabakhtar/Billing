@@ -20,6 +20,7 @@ public sealed class SavePlanRequestValidator : AbstractValidator<SavePlanRequest
             .Must(description => (description ?? string.Empty).Trim().Length <= DescriptionMaxLength)
             .WithMessage($"Use at most {DescriptionMaxLength} characters.");
         RuleFor(request => request.Interval).IsInEnum().WithMessage("Choose monthly or yearly.");
+        RuleFor(request => request.SeatBillingModel).IsInEnum().WithMessage("Choose per seat or bundle.");
         RuleFor(request => request.TrialDays)
             .InclusiveBetween(0, TrialDaysMax).WithMessage($"Enter 0 to {TrialDaysMax} days.");
         RuleFor(request => request.Code)

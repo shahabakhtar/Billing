@@ -70,10 +70,11 @@ public class AdminPlanTests
     }
 
     [Fact]
-    public async Task Update_WithoutACode_MakesOneFromTheNewName()
+    public async Task Update_SavesTheBasics_AndKeepsTheCodeWhenNoneIsTyped()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var id = await CreateAsync(admin, $"Team {Marker()}");
+        var code = await CodeAsync(admin, id);
         var marker = Marker();
         var newName = $"Team Plus {marker}";
 
@@ -83,7 +84,7 @@ public class AdminPlanTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var data = await DataAsync(response);
         Assert.Equal(newName, data.GetProperty("name").GetString());
-        Assert.Equal($"TEAM-PLUS-{marker.ToUpperInvariant()}", data.GetProperty("code").GetString());
+        Assert.Equal(code, data.GetProperty("code").GetString());
         Assert.Equal("Yearly", data.GetProperty("interval").GetString());
         Assert.Equal(30, data.GetProperty("trialDays").GetInt32());
         Assert.Equal("For growing teams", data.GetProperty("description").GetString());
@@ -91,17 +92,18 @@ public class AdminPlanTests
     }
 
     [Fact]
-    public async Task AProvidedCode_IsStoredInCapitals_AndATakenOneGetsASuffix()
+    public async Task ATypedCode_IsStoredInCapitals_AndATakenOneIsRefused()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var marker = Marker();
         var code = $"custom-{marker}";
 
         var first = await CreateAsync(admin, $"Custom {marker}", code: $"  {code} ");
-        var second = await CreateAsync(admin, $"Custom Two {marker}", code: code.ToUpperInvariant());
+        using var second = await admin.PostAsJsonAsync("/api/admin/plans", Save($"Custom Two {marker}", code: code.ToUpperInvariant()));
 
         Assert.Equal(code.ToUpperInvariant(), await CodeAsync(admin, first));
-        Assert.Equal($"{code.ToUpperInvariant()}-2", await CodeAsync(admin, second));
+        Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
+        Assert.Equal("Code", (await FirstErrorAsync(second)).GetProperty("key").GetString());
     }
 
     [Fact]
@@ -121,7 +123,7 @@ public class AdminPlanTests
         Assert.Equal(HttpStatusCode.OK, monthly.StatusCode);
         var data = await DataAsync(monthly);
         Assert.Equal(name, data.GetProperty("name").GetString());
-        Assert.Equal(code, data.GetProperty("code").GetString());
+        Assert.Equal(code!.ToUpperInvariant(), data.GetProperty("code").GetString());
         Assert.True(data.GetProperty("hasSubscriptions").GetBoolean());
     }
 
@@ -139,8 +141,7 @@ public class AdminPlanTests
 
         Assert.Equal(HttpStatusCode.BadRequest, changed.StatusCode);
         Assert.Equal("Code", (await FirstErrorAsync(changed)).GetProperty("key").GetString());
-        Assert.Equal(HttpStatusCode.BadRequest, fromName.StatusCode);
-        Assert.Equal("Code", (await FirstErrorAsync(fromName)).GetProperty("key").GetString());
+        Assert.Equal(HttpStatusCode.OK, fromName.StatusCode);
         Assert.Equal(code, await CodeAsync(admin, planId));
     }
 

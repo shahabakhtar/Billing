@@ -14,7 +14,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
     {
     }
 
-    public Task<RegionDetailsDto?> GetDetailsAsync(Guid id, CancellationToken cancellationToken = default)
+    public Task<RegionDetailsDto?> GetRegionDetailsAsync(Guid id, CancellationToken cancellationToken = default)
         => _context.BillingRegions
             .AsNoTracking()
             .Where(region => region.Id == id)
@@ -77,7 +77,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
     public Task<bool> HasPricesAsync(Guid regionId, CancellationToken cancellationToken = default)
         => _context.BillingPlanPrices.AnyAsync(price => price.BillingRegionId == regionId, cancellationToken);
 
-    public async Task<RegionSaveResult> TrySaveAsync(BillingRegion region, bool isNew, CancellationToken cancellationToken = default)
+    public async Task<RegionSaveResult> SaveRegionAsync(BillingRegion region, bool isNew, CancellationToken cancellationToken = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         try
@@ -104,20 +104,20 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
         {
             await transaction.RollbackAsync(cancellationToken);
             _context.ChangeTracker.Clear();
-            return violation.ConstraintName == AppDbContext.RegionNameIndex ? RegionSaveResult.NameTaken : RegionSaveResult.CodeTaken;
+            return violation.ConstraintName == AppDbContext.RegionNameIndex ? RegionSaveResult.NameUsed : RegionSaveResult.CodeUsed;
         }
     }
 
-    public Task<bool> NameTakenAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default)
+    public Task<bool> IsNameUsedAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default)
     {
         var lower = name.Trim().ToLower();
         return _context.BillingRegions.AnyAsync(region => region.Name.ToLower() == lower && region.Id != exceptId, cancellationToken);
     }
 
-    public Task<List<string>> CodesStartingWithAsync(string prefix, CancellationToken cancellationToken = default)
+    public Task<List<string>> GetCodesStartingWithAsync(string prefix, CancellationToken cancellationToken = default)
         => _context.BillingRegions.AsNoTracking().Where(region => region.Code.StartsWith(prefix)).Select(region => region.Code).ToListAsync(cancellationToken);
 
-    public async Task<List<string>> UnknownCountriesAsync(IReadOnlyCollection<string> countryCodes, CancellationToken cancellationToken = default)
+    public async Task<List<string>> GetUnknownCountriesAsync(IReadOnlyCollection<string> countryCodes, CancellationToken cancellationToken = default)
     {
         var known = await _context.Countries
             .Where(country => countryCodes.Contains(country.Code))
@@ -126,7 +126,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
         return countryCodes.Except(known).ToList();
     }
 
-    public Task<List<CountryOptionDto>> CountriesInOtherRegionsAsync(
+    public Task<List<CountryOptionDto>> GetCountriesInOtherRegionsAsync(
         Guid regionId, IReadOnlyCollection<string> countryCodes, CancellationToken cancellationToken = default)
         => _context.BillingCountries
             .Where(mapping => countryCodes.Contains(mapping.CountryCode) && mapping.BillingRegionId != regionId)
@@ -140,7 +140,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
             })
             .ToListAsync(cancellationToken);
 
-    public async Task<bool> TryAddCountryAsync(Guid regionId, string countryCode, CancellationToken cancellationToken = default)
+    public async Task<bool> AddCountryAsync(Guid regionId, string countryCode, CancellationToken cancellationToken = default)
     {
         _context.BillingCountries.Add(new BillingCountry { Id = Guid.NewGuid(), BillingRegionId = regionId, CountryCode = countryCode });
         return await TrySaveUniqueAsync(cancellationToken);
@@ -156,7 +156,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
         var moved = await _context.BillingCountries
             .Where(mapping => mapping.CountryCode == countryCode)
             .ExecuteUpdateAsync(setters => setters.SetProperty(mapping => mapping.BillingRegionId, regionId), cancellationToken);
-        if (moved == 0 && !await TryAddCountryAsync(regionId, countryCode, cancellationToken))
+        if (moved == 0 && !await AddCountryAsync(regionId, countryCode, cancellationToken))
             // Another admin added it at the same moment; move that row instead.
             await _context.BillingCountries
                 .Where(mapping => mapping.CountryCode == countryCode)
@@ -210,7 +210,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
         };
     }
 
-    public Task<List<GatewayDto>> ListGatewaysAsync(CancellationToken cancellationToken = default)
+    public Task<List<GatewayDto>> GetAllGatewaysAsync(CancellationToken cancellationToken = default)
         => _context.BillingGateways
             .AsNoTracking()
             .OrderByDescending(gateway => gateway.IsCash)
@@ -242,7 +242,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
             .OrderBy(link => link.SortOrder)
             .ToListAsync(cancellationToken);
 
-    public async Task<bool> TryAddGatewayAsync(Guid regionId, Guid gatewayId, bool isEnabled, CancellationToken cancellationToken = default)
+    public async Task<bool> AddGatewayAsync(Guid regionId, Guid gatewayId, bool isEnabled, CancellationToken cancellationToken = default)
     {
         var last = await _context.BillingRegionGateways
             .Where(link => link.BillingRegionId == regionId)
@@ -339,7 +339,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
         };
     }
 
-    public async Task<RegionOptionDto?> ResolveAsync(string countryCode, CancellationToken cancellationToken = default)
+    public async Task<RegionOptionDto?> GetRegionForCountryAsync(string countryCode, CancellationToken cancellationToken = default)
     {
         var code = countryCode.Trim().ToUpperInvariant();
         return await _context.BillingCountries
