@@ -154,7 +154,7 @@ public class PlanApplicationsTests
 
         using var response = await SaveAsync(admin, id, TimeLinks(Users(ApplicationFeatures.TimeLinksUsersId, quantity: 5)));
         using var seatModel = await admin.PutAsJsonAsync($"/api/admin/plans/{id}",
-            new { name = $"Locked {Marker()}", interval = "Monthly", seatBillingModel = "SeatBundle" });
+            new { name = $"Locked {Marker()}", interval = "Monthly", currentVersion = new { seatBillingModel = "SeatBundle" } });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, seatModel.StatusCode);

@@ -456,7 +456,9 @@ public class AppDbContext : DbContext
             .HasOne(extra => extra.PlanFeature)
             .WithMany()
             .HasForeignKey(extra => extra.BillingPlanFeatureId)
-            .OnDelete(DeleteBehavior.Restrict);
+            // A draft feature removed in a save takes its extra prices with it; the database still refuses to delete a
+            // feature that other rows point at.
+            .OnDelete(DeleteBehavior.ClientCascade);
 
         #endregion
 

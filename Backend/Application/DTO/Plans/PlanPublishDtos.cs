@@ -21,14 +21,14 @@ public sealed class PlanPublishIssueDto
 
 public sealed class PublishPlanRequest
 {
-    public uint? Version { get; set; }
+    public uint? RowVersion { get; set; }
 }
 
 public sealed class SchedulePlanPublishRequest
 {
     // UTC. In the future and at most a year ahead.
     public DateTime PublishAt { get; set; }
-    public uint? Version { get; set; }
+    public uint? RowVersion { get; set; }
 }
 
 public sealed record AdminContactDto(string Email, string FirstName, string FullName);
@@ -54,5 +54,5 @@ public sealed class PlanSwitchOffImpactDto
 public sealed class SwitchPlanOffRequest
 {
     public string Reason { get; set; } = string.Empty;
-    public uint? Version { get; set; }
+    public uint? RowVersion { get; set; }
 }

@@ -2596,7 +2596,7 @@ namespace Billing.Infrastructure.Migrations
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanFeature", "PlanFeature")
                         .WithMany()
                         .HasForeignKey("BillingPlanFeatureId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired();
 
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", "Price")

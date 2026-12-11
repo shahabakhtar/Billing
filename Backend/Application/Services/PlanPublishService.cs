@@ -21,6 +21,7 @@ public sealed class PlanPublishService
     private const string SwitchedOff = "Plan switched off";
 
     private readonly IPlanRepository _plans;
+    private readonly PlanService _planService;
     private readonly ISubscriptionRepository _subscriptions;
     private readonly IPaymentRepository _payments;
     private readonly IOrganizationRepository _organizations;
@@ -29,10 +30,11 @@ public sealed class PlanPublishService
     private readonly TimeProvider _clock;
 
     public PlanPublishService(
-        IPlanRepository plans, ISubscriptionRepository subscriptions, IPaymentRepository payments, IOrganizationRepository organizations,
+        IPlanRepository plans, PlanService planService, ISubscriptionRepository subscriptions, IPaymentRepository payments, IOrganizationRepository organizations,
         IEmailService emails, ICurrentUser currentUser, TimeProvider clock)
     {
         _plans = plans;
+        _planService = planService;
         _subscriptions = subscriptions;
         _payments = payments;
         _organizations = organizations;
@@ -49,18 +51,18 @@ public sealed class PlanPublishService
 
     public async Task<PlanDetailsDto> Publish(Guid id, PublishPlanRequest request, CancellationToken cancellationToken = default)
     {
-        var plan = await GetDraftToChangeAsync(id, request.Version, cancellationToken);
+        var plan = await GetDraftToChangeAsync(id, request.RowVersion, cancellationToken);
         var check = await CheckPlan(plan, cancellationToken);
         ThrowIfProblems(check);
 
         MarkPublished(plan);
-        await SaveAsync(plan, request.Version, cancellationToken);
-        return await _plans.GetPlanDetailsAsync(id, cancellationToken) ?? throw new NotFoundException("Plan", id);
+        await SaveAsync(plan, request.RowVersion, cancellationToken);
+        return await _planService.Get(id, cancellationToken);
     }
 
     public async Task<PlanPublishCheckDto> SchedulePublish(Guid id, SchedulePlanPublishRequest request, CancellationToken cancellationToken = default)
     {
-        var plan = await GetDraftToChangeAsync(id, request.Version, cancellationToken);
+        var plan = await GetDraftToChangeAsync(id, request.RowVersion, cancellationToken);
         var publishAt = DateTime.SpecifyKind(request.PublishAt, DateTimeKind.Utc);
         var now = Now();
         if (publishAt <= now)
@@ -73,7 +75,7 @@ public sealed class PlanPublishService
         version.PublishScheduledAt = publishAt;
         version.PublishScheduledBy = _currentUser.UserId ?? throw new UnauthorizedException();
         version.PublishFailedReason = null;
-        await SaveAsync(plan, request.Version, cancellationToken);
+        await SaveAsync(plan, request.RowVersion, cancellationToken);
         return await GetPublishCheck(id, cancellationToken);
     }
 
@@ -153,7 +155,7 @@ public sealed class PlanPublishService
             throw new UserVisibleException($"Keep the reason to {MaxReasonLength} characters.", key: nameof(SwitchPlanOffRequest.Reason));
 
         var plan = await _plans.GetPlanToEditAsync(id, cancellationToken) ?? throw new NotFoundException("Plan", id);
-        if (request.Version != null && request.Version != plan.Version)
+        if (request.RowVersion != null && request.RowVersion != plan.Version)
             throw ChangedByAnotherAdminError();
         ThrowIfNotPublished(plan);
         if (!plan.IsActive)
@@ -223,7 +225,7 @@ public sealed class PlanPublishService
         }
 
         plan.IsActive = false;
-        await SaveAsync(plan, request.Version, cancellationToken);
+        await SaveAsync(plan, request.RowVersion, cancellationToken);
         return impact;
 
         void End(TenantSubscription subscription)
@@ -240,16 +242,16 @@ public sealed class PlanPublishService
     {
         var plan = await _plans.GetBySpec(new PlanSpecification { Id = id, IncludeApplications = true, IncludePrices = true, AsNoTracking = false })
             ?? throw new NotFoundException("Plan", id);
-        if (request.Version != null && request.Version != plan.Version)
+        if (request.RowVersion != null && request.RowVersion != plan.Version)
             throw ChangedByAnotherAdminError();
         ThrowIfNotPublished(plan);
         if (!plan.IsActive)
         {
             ThrowIfProblems(await CheckPlan(plan, cancellationToken));
             plan.IsActive = true;
-            await SaveAsync(plan, request.Version, cancellationToken);
+            await SaveAsync(plan, request.RowVersion, cancellationToken);
         }
-        return await _plans.GetPlanDetailsAsync(id, cancellationToken) ?? throw new NotFoundException("Plan", id);
+        return await _planService.Get(id, cancellationToken);
     }
 
     private enum SwitchOffOutcome
@@ -443,5 +445,5 @@ public sealed class PlanPublishService
     private static UserVisibleException PublishError(string message) => new(message, key: "Publish");
 
     private static UserVisibleException ChangedByAnotherAdminError()
-        => new("Someone else changed this plan. Reload it and try again.", key: "Version");
+        => new("Someone else changed this plan. Reload it and try again.", key: nameof(SavePlanRequest.RowVersion));
 }

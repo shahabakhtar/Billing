@@ -9,6 +9,7 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddValidatorsFromAssembly(ApplicationAssembly.Assembly);
+        services.AddAutoMapper(ApplicationAssembly.Assembly);
         services.AddScoped<AuthService>();
         services.AddScoped<AdminUserService>();
         services.AddScoped<InvitationService>();

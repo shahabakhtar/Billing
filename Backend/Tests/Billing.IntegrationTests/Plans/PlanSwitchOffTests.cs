@@ -97,14 +97,14 @@ public class PlanSwitchOffTests
         using var blank = await admin.PostAsJsonAsync($"/api/admin/plans/{planId}/switch-off", new { reason = "  " });
         using var tooLong = await admin.PostAsJsonAsync($"/api/admin/plans/{planId}/switch-off", new { reason = new string('x', 501) });
         using var notPublished = await admin.PostAsJsonAsync($"/api/admin/plans/{draft.Id}/switch-off", new { reason = "Test" });
-        using var stale = await admin.PostAsJsonAsync($"/api/admin/plans/{planId}/switch-off", new { reason = "Test", version = 1u });
+        using var stale = await admin.PostAsJsonAsync($"/api/admin/plans/{planId}/switch-off", new { reason = "Test", rowVersion = 1u });
 
         Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
         Assert.Equal("Reason", (await ErrorsAsync(blank))[0].GetProperty("key").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, notPublished.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
-        Assert.Equal("Version", (await ErrorsAsync(stale))[0].GetProperty("key").GetString());
+        Assert.Equal("RowVersion", (await ErrorsAsync(stale))[0].GetProperty("key").GetString());
 
         using var scope = _factory.Services.CreateScope();
         Assert.True((await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingPlans.SingleAsync(plan => plan.Id == planId)).IsActive);

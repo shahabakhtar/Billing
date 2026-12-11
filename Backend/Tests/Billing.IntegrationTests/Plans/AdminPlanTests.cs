@@ -34,9 +34,12 @@ public class AdminPlanTests
         var data = await DataAsync(response);
         Assert.Equal($"BUSINESS-{marker.ToUpperInvariant()}", data.GetProperty("code").GetString());
         Assert.Equal($"Business {marker}", data.GetProperty("name").GetString());
-        Assert.Equal("Draft", data.GetProperty("status").GetString());
-        Assert.Equal(1, data.GetProperty("versionNumber").GetInt32());
-        Assert.Equal(14, data.GetProperty("trialDays").GetInt32());
+        var version = data.GetProperty("currentVersion");
+        Assert.Equal("Draft", version.GetProperty("status").GetString());
+        Assert.Equal(1, version.GetProperty("versionNumber").GetInt32());
+        Assert.Equal(14, version.GetProperty("trialDays").GetInt32());
+        Assert.Empty(version.GetProperty("applications").EnumerateArray());
+        Assert.Empty(version.GetProperty("prices").EnumerateArray());
         Assert.False(data.GetProperty("isActive").GetBoolean());
         Assert.True(data.GetProperty("isPublic").GetBoolean());
         Assert.False(data.GetProperty("hasSubscriptions").GetBoolean());
@@ -86,7 +89,7 @@ public class AdminPlanTests
         Assert.Equal(newName, data.GetProperty("name").GetString());
         Assert.Equal(code, data.GetProperty("code").GetString());
         Assert.Equal("Yearly", data.GetProperty("interval").GetString());
-        Assert.Equal(30, data.GetProperty("trialDays").GetInt32());
+        Assert.Equal(30, data.GetProperty("currentVersion").GetProperty("trialDays").GetInt32());
         Assert.Equal("For growing teams", data.GetProperty("description").GetString());
         Assert.False(data.GetProperty("isActive").GetBoolean());
     }
@@ -178,7 +181,7 @@ public class AdminPlanTests
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
-        Assert.Equal("Version", (await FirstErrorAsync(second)).GetProperty("key").GetString());
+        Assert.Equal("RowVersion", (await FirstErrorAsync(second)).GetProperty("key").GetString());
     }
 
     [Theory]
@@ -277,7 +280,7 @@ public class AdminPlanTests
 
     private static object Save(
         string name, string interval = "Monthly", int trialDays = 0, bool isPublic = false, string? description = null, uint? version = null, string? code = null)
-        => new { name, description, interval, trialDays, isPublic, version, code };
+        => new { name, description, interval, isPublic, rowVersion = version, code, currentVersion = new { trialDays, seatBillingModel = "PerSeat" } };
 
     private static async Task<Guid> CreateAsync(HttpClient admin, string name, string interval = "Monthly", bool isPublic = false, string? code = null)
     {
@@ -295,7 +298,7 @@ public class AdminPlanTests
     private static async Task<uint> VersionAsync(HttpClient admin, Guid id)
     {
         using var response = await admin.GetAsync($"/api/admin/plans/{id}");
-        return (await DataAsync(response)).GetProperty("version").GetUInt32();
+        return (await DataAsync(response)).GetProperty("rowVersion").GetUInt32();
     }
 
     private static async Task<Guid[]> IdsAsync(
