@@ -653,9 +653,6 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<int?>("Quantity")
                         .HasColumnType("integer");
 
-                    b.Property<int?>("SeatBillingModel")
-                        .HasColumnType("integer");
-
                     b.HasKey("Id");
 
                     b.HasIndex("ApplicationFeatureId", "ApplicationId");
@@ -893,6 +890,9 @@ namespace Billing.Infrastructure.Migrations
 
                     b.Property<Guid?>("ReplacedVersionId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("SeatBillingModel")
+                        .HasColumnType("integer");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");

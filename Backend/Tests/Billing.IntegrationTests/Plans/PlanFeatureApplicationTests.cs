@@ -67,7 +67,6 @@ public class PlanFeatureApplicationTests
             feature.Quantity = 10;
             feature.MaxAdditionalQuantity = 10;
             feature.AdditionalQuantityStep = 2;
-            feature.SeatBillingModel = SeatBillingModel.PerSeat;
         });
     }
 

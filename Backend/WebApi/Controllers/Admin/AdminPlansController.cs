@@ -39,13 +39,29 @@ public class AdminPlansController : BaseController
     public Task<PlanDetailsDto> Update(Guid id, [FromBody] SavePlanRequest request, CancellationToken cancellationToken)
         => _plans.Update(id, request, cancellationToken);
 
+    // Applications and features for the applications step.
+    [HttpGet("plans/catalog")]
+    [RequiredPermissions(Permissions.PlansRead, Permissions.PlansCreate, Permissions.PlansUpdate)]
+    public Task<List<PlanCatalogApplicationDto>> ApplicationsWithFeatures(CancellationToken cancellationToken)
+        => _plans.GetApplicationsWithFeatures(cancellationToken);
+
+    [HttpGet("plans/{id:guid}/applications")]
+    [RequiredPermissions(Permissions.PlansRead)]
+    public Task<PlanApplicationsDto> PlanApplications(Guid id, CancellationToken cancellationToken)
+        => _plans.GetPlanApplications(id, cancellationToken);
+
+    [HttpPut("plans/{id:guid}/applications")]
+    [RequiredPermissions(Permissions.PlansUpdate)]
+    public Task<PlanApplicationsDto> SavePlanApplications(Guid id, [FromBody] SavePlanApplicationsRequest request, CancellationToken cancellationToken)
+        => _plans.SavePlanApplications(id, request, cancellationToken);
+
     [HttpGet("plans/name-taken")]
     [RequiredPermissions(Permissions.PlansCreate, Permissions.PlansUpdate)]
-    public Task<PlanNameTakenDto> NameTaken([FromQuery] string? name, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
-        => _plans.NameTaken(name, exceptId, cancellationToken);
+    public Task<PlanNameTakenDto> IsNameUsed([FromQuery] string? name, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
+        => _plans.IsNameUsed(name, exceptId, cancellationToken);
 
     [HttpGet("plans/code-taken")]
     [RequiredPermissions(Permissions.PlansCreate, Permissions.PlansUpdate)]
-    public Task<PlanCodeTakenDto> CodeTaken([FromQuery] string? code, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
-        => _plans.CodeTaken(code, exceptId, cancellationToken);
+    public Task<PlanCodeTakenDto> IsCodeUsed([FromQuery] string? code, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
+        => _plans.IsCodeUsed(code, exceptId, cancellationToken);
 }

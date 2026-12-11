@@ -52,8 +52,8 @@ public class AdminRegionsController : BaseController
 
     [HttpGet("regions/name-taken")]
     [RequiredPermissions(Permissions.RegionsCreate, Permissions.RegionsUpdate)]
-    public Task<RegionNameTakenDto> NameTaken([FromQuery] string? name, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
-        => _regions.NameTaken(name, exceptId, cancellationToken);
+    public Task<RegionNameTakenDto> IsNameUsed([FromQuery] string? name, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
+        => _regions.IsNameUsed(name, exceptId, cancellationToken);
 
     [HttpPost("regions/{id:guid}/countries")]
     [RequiredPermissions(Permissions.RegionsUpdate)]
@@ -73,8 +73,8 @@ public class AdminRegionsController : BaseController
     // Every gateway at once, for the region and plan price pickers.
     [HttpGet("gateways")]
     [RequiredPermissions(Permissions.GatewaysRead, Permissions.RegionsRead, Permissions.PlansRead, Permissions.PlansCreate, Permissions.PlansUpdate)]
-    public Task<List<GatewayDto>> Gateways(CancellationToken cancellationToken)
-        => _regions.ListGateways(cancellationToken);
+    public Task<List<GatewayDto>> AllGateways(CancellationToken cancellationToken)
+        => _regions.GetAllGateways(cancellationToken);
 
     [HttpPost("regions/{id:guid}/gateways")]
     [RequiredPermissions(Permissions.RegionsUpdate)]

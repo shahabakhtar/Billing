@@ -19,5 +19,6 @@ public class SubscriptionPlanFeature : IEntity, ITenant, IFinancialRecord
     public int? Quantity { get; set; }
     public int MaxAdditionalQuantity { get; set; }
     public int AdditionalQuantityStep { get; set; } = 1;
+    /// <summary>Copied from the plan version onto the users feature only.</summary>
     public SeatBillingModel? SeatBillingModel { get; set; }
 }

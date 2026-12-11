@@ -6,7 +6,7 @@ namespace Billing.Application.Abstractions;
 
 public interface IRegionRepository : IGenericRepository<BillingRegion>
 {
-    Task<RegionDetailsDto?> GetDetailsAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<RegionDetailsDto?> GetRegionDetailsAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>World countries for the picker, by name, with the region each is in now.</summary>
     Task<PaginatedResponse<CountryOptionDto>> LookupCountriesAsync(string? searchTerm, PaginationRequest page, CancellationToken cancellationToken = default);
@@ -17,22 +17,22 @@ public interface IRegionRepository : IGenericRepository<BillingRegion>
     /// Adds the region when it is new, makes it the only default when it is marked default, and saves. Saves nothing
     /// when its code or name clashes with another region's, and says which.
     /// </summary>
-    Task<RegionSaveResult> TrySaveAsync(BillingRegion region, bool isNew, CancellationToken cancellationToken = default);
+    Task<RegionSaveResult> SaveRegionAsync(BillingRegion region, bool isNew, CancellationToken cancellationToken = default);
 
     /// <summary>Whether another region has this name, ignoring case.</summary>
-    Task<bool> NameTakenAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default);
+    Task<bool> IsNameUsedAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default);
 
     /// <summary>Existing codes that start with the prefix, so a new code can take the next free suffix.</summary>
-    Task<List<string>> CodesStartingWithAsync(string prefix, CancellationToken cancellationToken = default);
+    Task<List<string>> GetCodesStartingWithAsync(string prefix, CancellationToken cancellationToken = default);
 
     /// <summary>Codes among <paramref name="countryCodes"/> that are not world countries.</summary>
-    Task<List<string>> UnknownCountriesAsync(IReadOnlyCollection<string> countryCodes, CancellationToken cancellationToken = default);
+    Task<List<string>> GetUnknownCountriesAsync(IReadOnlyCollection<string> countryCodes, CancellationToken cancellationToken = default);
 
     /// <summary>Countries among <paramref name="countryCodes"/> that are in a region other than <paramref name="regionId"/>.</summary>
-    Task<List<CountryOptionDto>> CountriesInOtherRegionsAsync(Guid regionId, IReadOnlyCollection<string> countryCodes, CancellationToken cancellationToken = default);
+    Task<List<CountryOptionDto>> GetCountriesInOtherRegionsAsync(Guid regionId, IReadOnlyCollection<string> countryCodes, CancellationToken cancellationToken = default);
 
     /// <summary>Adds the country to the region; false, saving nothing, when it is already in a region.</summary>
-    Task<bool> TryAddCountryAsync(Guid regionId, string countryCode, CancellationToken cancellationToken = default);
+    Task<bool> AddCountryAsync(Guid regionId, string countryCode, CancellationToken cancellationToken = default);
 
     /// <summary>False when the country is not in the region.</summary>
     Task<bool> RemoveCountryAsync(Guid regionId, string countryCode, CancellationToken cancellationToken = default);
@@ -43,7 +43,7 @@ public interface IRegionRepository : IGenericRepository<BillingRegion>
     Task<CountryRemovalImpactDto> GetCountryRemovalImpactAsync(
         Guid regionId, string countryCode, DateOnly today, int renewalWindowDays, CancellationToken cancellationToken = default);
 
-    Task<List<GatewayDto>> ListGatewaysAsync(CancellationToken cancellationToken = default);
+    Task<List<GatewayDto>> GetAllGatewaysAsync(CancellationToken cancellationToken = default);
 
     Task<List<BillingGateway>> GetGatewaysAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default);
 
@@ -52,7 +52,7 @@ public interface IRegionRepository : IGenericRepository<BillingRegion>
     Task<List<BillingRegionGateway>> GetRegionGatewaysAsync(Guid regionId, CancellationToken cancellationToken = default);
 
     /// <summary>Attaches the gateway last in the checkout order; false, saving nothing, when it is already attached.</summary>
-    Task<bool> TryAddGatewayAsync(Guid regionId, Guid gatewayId, bool isEnabled, CancellationToken cancellationToken = default);
+    Task<bool> AddGatewayAsync(Guid regionId, Guid gatewayId, bool isEnabled, CancellationToken cancellationToken = default);
 
     Task RemoveGatewayAsync(Guid regionId, Guid gatewayId, CancellationToken cancellationToken = default);
 
@@ -65,12 +65,12 @@ public interface IRegionRepository : IGenericRepository<BillingRegion>
         Guid regionId, BillingGateway gateway, DateOnly today, int renewalWindowDays, CancellationToken cancellationToken = default);
 
     /// <summary>The country's active region, otherwise the default region; null when neither exists.</summary>
-    Task<RegionOptionDto?> ResolveAsync(string countryCode, CancellationToken cancellationToken = default);
+    Task<RegionOptionDto?> GetRegionForCountryAsync(string countryCode, CancellationToken cancellationToken = default);
 }
 
 public enum RegionSaveResult
 {
     Saved,
-    CodeTaken,
-    NameTaken
+    CodeUsed,
+    NameUsed
 }

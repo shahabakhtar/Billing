@@ -539,7 +539,7 @@ public class AdminRegionTests
     private async Task<Billing.Application.DTO.RegionOptionDto?> ResolveAsync(string countryCode)
     {
         using var scope = _factory.Services.CreateScope();
-        return await scope.ServiceProvider.GetRequiredService<RegionService>().ResolveForCountry(countryCode);
+        return await scope.ServiceProvider.GetRequiredService<RegionService>().GetRegionForCountry(countryCode);
     }
 
     private async Task<Guid> RegionOfPriceAsync(Guid priceId)

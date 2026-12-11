@@ -29,6 +29,7 @@ public sealed class PlanDetailsDto
     public BillingPlanVersionStatus Status { get; set; }
     public int VersionNumber { get; set; }
     public int TrialDays { get; set; }
+    public SeatBillingModel SeatBillingModel { get; set; }
     public int ApplicationCount { get; set; }
     public int PriceCount { get; set; }
 
@@ -53,6 +54,9 @@ public sealed class SavePlanRequest
     public BillingInterval Interval { get; set; }
     public int TrialDays { get; set; }
     public bool IsPublic { get; set; }
+
+    // Per seat or bundle, for the whole plan. Locked once the plan is published.
+    public SeatBillingModel SeatBillingModel { get; set; }
 
     // Optional. Stored in capitals. Left out, the code is made from the name. It cannot change once any organization has subscribed.
     public string? Code { get; set; }
