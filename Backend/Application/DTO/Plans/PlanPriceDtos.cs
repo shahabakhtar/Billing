@@ -8,7 +8,7 @@ public sealed class PlanPricesDto
     public Guid PlanId { get; set; }
     public BillingPlanVersionStatus Status { get; set; }
     public bool IsActive { get; set; }
-    public uint Version { get; set; }
+    public uint RowVersion { get; set; }
 
     // Every price row, newest first within each region and gateway; switched-off and replaced rows included.
     public List<PlanPriceDto> Prices { get; set; } = [];
@@ -44,6 +44,8 @@ public sealed class PlanPriceDto
 public sealed class PlanPriceExtraDto
 {
     public Guid ApplicationFeatureId { get; set; }
+    public string ApplicationName { get; set; } = string.Empty;
+    public string FeatureName { get; set; } = string.Empty;
     public decimal Amount { get; set; }
 }
 
@@ -87,8 +89,8 @@ public sealed class SavePlanPricesRequest
 {
     public List<SavePlanPriceRequest> Prices { get; set; } = [];
 
-    // The plan version the admin loaded. Left out, the save is not checked against other admins' changes.
-    public uint? Version { get; set; }
+    // The rowVersion the admin loaded. Left out, the save is not checked against other admins' changes.
+    public uint? RowVersion { get; set; }
 }
 
 public class SavePlanPriceRequest
@@ -102,7 +104,7 @@ public class SavePlanPriceRequest
 /// <summary>A price for a new region or gateway on a published plan.</summary>
 public sealed class AddPlanPriceRequest : SavePlanPriceRequest
 {
-    public uint? Version { get; set; }
+    public uint? RowVersion { get; set; }
 }
 
 /// <summary>New amounts for a price of a published plan. The old row is kept, switched off.</summary>
@@ -110,7 +112,7 @@ public sealed class ChangePlanPriceRequest
 {
     public decimal Amount { get; set; }
     public List<SavePlanPriceExtraRequest> Extras { get; set; } = [];
-    public uint? Version { get; set; }
+    public uint? RowVersion { get; set; }
 }
 
 public sealed class SavePlanPriceExtraRequest

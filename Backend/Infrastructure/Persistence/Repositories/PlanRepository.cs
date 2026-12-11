@@ -14,42 +14,6 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
     {
     }
 
-    public async Task<PlanDetailsDto?> GetPlanDetailsAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        var details = await _context.BillingPlans
-            .AsNoTracking()
-            .Where(plan => plan.Id == id)
-            .Select(plan => new PlanDetailsDto
-            {
-                Id = plan.Id,
-                Code = plan.Code,
-                Name = plan.Name,
-                Description = plan.Description,
-                Interval = plan.Interval,
-                IsActive = plan.IsActive,
-                IsPublic = plan.IsPublic,
-                Status = plan.Versions.Where(version => version.IsCurrent).Select(version => version.Status).FirstOrDefault(),
-                VersionNumber = plan.Versions.Where(version => version.IsCurrent).Select(version => version.VersionNumber).FirstOrDefault(),
-                TrialDays = plan.Versions.Where(version => version.IsCurrent).Select(version => version.TrialDays).FirstOrDefault(),
-                SeatBillingModel = plan.Versions.Where(version => version.IsCurrent).Select(version => version.SeatBillingModel).FirstOrDefault(),
-                ApplicationCount = plan.Versions.Where(version => version.IsCurrent).SelectMany(version => version.Applications).Count(),
-                PriceCount = plan.Versions.Where(version => version.IsCurrent).SelectMany(version => version.Prices).Count(price => price.IsActive),
-                CreatedAt = plan.CreatedAt,
-                UpdatedAt = plan.UpdatedAt,
-                Version = plan.Version
-            })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (details == null)
-            return null;
-
-        var subscriptions = _context.TenantSubscriptions
-            .IgnoreQueryFilters()
-            .Where(subscription => subscription.BillingPlanVersion.BillingPlanId == id);
-        details.HasSubscriptions = await subscriptions.AnyAsync(cancellationToken);
-        details.CurrentSubscriptionCount = await subscriptions.CountAsync(subscription => subscription.IsCurrent, cancellationToken);
-        return details;
-    }
-
     public Task<List<PlanCatalogApplicationDto>> GetApplicationsWithFeaturesAsync(CancellationToken cancellationToken = default)
         => _context.Applications
             .AsNoTracking()
@@ -86,7 +50,7 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
                 PlanId = version.BillingPlanId,
                 Status = version.Status,
                 SeatBillingModel = version.SeatBillingModel,
-                Version = version.Plan.Version,
+                RowVersion = version.Plan.Version,
                 Applications = version.Applications
                     .OrderBy(planApplication => planApplication.SortOrder)
                     .Select(planApplication => new PlanApplicationDto
@@ -140,8 +104,8 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
             })
             .ToListAsync(cancellationToken);
 
-    public async Task<PlanSaveResult> ReplacePriceAsync(
-        BillingPlan plan, BillingPlanPrice replacement, uint? expectedVersion, CancellationToken cancellationToken = default)
+    public async Task<PlanSaveResult> ReplacePricesAsync(
+        BillingPlan plan, IReadOnlyCollection<BillingPlanPrice> newPrices, uint? expectedVersion, CancellationToken cancellationToken = default)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         if (expectedVersion != null)
@@ -149,7 +113,7 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
-            _context.BillingPlanPrices.Add(replacement);
+            _context.BillingPlanPrices.AddRange(newPrices);
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return PlanSaveResult.Saved;
@@ -160,17 +124,25 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
             _context.ChangeTracker.Clear();
             return PlanSaveResult.ChangedByAnotherAdmin;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
-        {
-            SqlState: PostgresErrorCodes.UniqueViolation,
-            ConstraintName: AppDbContext.PlanActivePriceIndex
-        })
+        catch (DbUpdateException exception) when (UniqueRule(exception) is { } result)
         {
             await transaction.RollbackAsync(cancellationToken);
             _context.ChangeTracker.Clear();
-            return PlanSaveResult.PriceAlreadyExists;
+            return result;
         }
     }
+
+    // Which plan rule a unique-index violation broke; null for anything else.
+    private static PlanSaveResult? UniqueRule(DbUpdateException exception)
+        => exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } violation
+            ? violation.ConstraintName switch
+            {
+                AppDbContext.PlanNameIndex => PlanSaveResult.NameUsed,
+                AppDbContext.PlanCodeIndex => PlanSaveResult.CodeUsed,
+                AppDbContext.PlanActivePriceIndex => PlanSaveResult.PriceAlreadyExists,
+                _ => null
+            }
+            : null;
 
     public async Task<PlanPriceSwitchOffImpactDto?> GetPriceSwitchOffImpactAsync(Guid planId, Guid priceId, CancellationToken cancellationToken = default)
     {
@@ -226,19 +198,10 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
             _context.ChangeTracker.Clear();
             return PlanSaveResult.ChangedByAnotherAdmin;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
-        {
-            SqlState: PostgresErrorCodes.UniqueViolation,
-            ConstraintName: AppDbContext.PlanCodeIndex or AppDbContext.PlanNameIndex or AppDbContext.PlanActivePriceIndex
-        } violation)
+        catch (DbUpdateException exception) when (UniqueRule(exception) is { } result)
         {
             _context.ChangeTracker.Clear();
-            return violation.ConstraintName switch
-            {
-                AppDbContext.PlanNameIndex => PlanSaveResult.NameUsed,
-                AppDbContext.PlanActivePriceIndex => PlanSaveResult.PriceAlreadyExists,
-                _ => PlanSaveResult.CodeUsed
-            };
+            return result;
         }
     }
 
@@ -279,9 +242,4 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
             .Where(user => user.Id == userId)
             .Select(user => new AdminContactDto(user.Email, user.FirstName, (user.FirstName + " " + user.LastName).Trim()))
             .FirstOrDefaultAsync(cancellationToken);
-
-    public Task<bool> HasSubscriptionsAsync(Guid planId, CancellationToken cancellationToken = default)
-        => _context.TenantSubscriptions
-            .IgnoreQueryFilters()
-            .AnyAsync(subscription => subscription.BillingPlanVersion.BillingPlanId == planId, cancellationToken);
 }

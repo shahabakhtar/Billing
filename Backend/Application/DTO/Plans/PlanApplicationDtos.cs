@@ -29,7 +29,7 @@ public sealed class PlanApplicationsDto
     public Guid PlanId { get; set; }
     public BillingPlanVersionStatus Status { get; set; }
     public SeatBillingModel SeatBillingModel { get; set; }
-    public uint Version { get; set; }
+    public uint RowVersion { get; set; }
 
     // In plan order.
     public List<PlanApplicationDto> Applications { get; set; } = [];
@@ -61,8 +61,8 @@ public sealed class SavePlanApplicationsRequest
 {
     public List<SavePlanApplicationRequest> Applications { get; set; } = [];
 
-    // The plan version the admin loaded. Left out, the save is not checked against other admins' changes.
-    public uint? Version { get; set; }
+    // The rowVersion the admin loaded. Left out, the save is not checked against other admins' changes.
+    public uint? RowVersion { get; set; }
 }
 
 public sealed class SavePlanApplicationRequest

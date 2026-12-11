@@ -9,7 +9,8 @@ namespace Billing.Application.Services;
 
 /// <summary>
 /// Step 4 of the plan stepper: what the plan costs in each region and gateway, and each extra unit. A draft saves all
-/// its prices at once; a published plan adds, changes and switches prices one at a time.
+/// its prices at once; a published plan adds, changes and switches prices one at a time. The same rules apply when
+/// the whole plan is saved in <see cref="PlanService"/>.
 /// </summary>
 public sealed class PlanPriceService
 {
@@ -33,7 +34,7 @@ public sealed class PlanPriceService
             PlanId = plan.Id,
             Status = version.Status,
             IsActive = plan.IsActive,
-            Version = plan.Version,
+            RowVersion = plan.Version,
             Regions = regions,
             ExtraFeatures = ExtraFeatures(version)
                 .Select(feature => new PlanExtraFeatureDto
@@ -45,80 +46,28 @@ public sealed class PlanPriceService
                     MaxAdditionalQuantity = feature.MaxAdditionalQuantity
                 })
                 .ToList(),
-            Prices = version.Prices
-                .OrderBy(price => price.Region.Name)
-                .ThenBy(price => price.Gateway.Name)
-                .ThenByDescending(price => price.CreatedAt)
-                .Select(price => new PlanPriceDto
-                {
-                    Id = price.Id,
-                    RegionId = price.BillingRegionId,
-                    RegionName = price.Region.Name,
-                    GatewayId = price.BillingGatewayId,
-                    GatewayName = price.Gateway.Name,
-                    Currency = price.Currency,
-                    Amount = price.Amount,
-                    IsActive = price.IsActive,
-                    CreatedAt = price.CreatedAt,
-                    DeactivatedAt = price.DeactivatedAt,
-                    ReplacedPriceId = price.ReplacedPriceId,
-                    IsReplaced = version.Prices.Any(newer => newer.ReplacedPriceId == price.Id),
-                    Extras = price.FeatureExtras
-                        .Select(extra => new PlanPriceExtraDto
-                        {
-                            ApplicationFeatureId = FeatureOf(version, extra.BillingPlanFeatureId)?.ApplicationFeatureId ?? Guid.Empty,
-                            Amount = extra.ExtraUnitAmount
-                        })
-                        .ToList()
-                })
-                .ToList()
+            Prices = MapPrices(version)
         };
     }
 
     /// <summary>Replaces all of a draft's prices with the request. Rows for the same region and gateway are kept and updated.</summary>
     public async Task<PlanPricesDto> SaveDraftPrices(Guid id, SavePlanPricesRequest request, CancellationToken cancellationToken = default)
     {
-        var plan = await GetPlanToChangeAsync(id, request.Version, cancellationToken);
+        var plan = await GetPlanToChangeAsync(id, request.RowVersion, cancellationToken);
         var version = plan.Versions.Single();
         if (version.Status != BillingPlanVersionStatus.Draft)
             throw PricesError($"{plan.Name} is published, so its prices are added, changed and switched one at a time.");
 
-        if (request.Prices.Select(price => (price.RegionId, price.GatewayId)).Distinct().Count() != request.Prices.Count)
-            throw PricesError("Each region and gateway can have only one price.");
-
         var regions = (await _plans.GetRegionsForPricesAsync(cancellationToken)).ToDictionary(region => region.Id);
-        var now = Now();
-        foreach (var wanted in request.Prices)
-        {
-            var region = ValidateRegionAndGateway(regions, wanted.RegionId, wanted.GatewayId);
-            ValidateAmounts(version, region, wanted.Amount, wanted.Extras);
+        ApplyDraftPrices(version, request.Prices, regions, Now());
 
-            var price = version.Prices.FirstOrDefault(existing =>
-                existing.BillingRegionId == wanted.RegionId && existing.BillingGatewayId == wanted.GatewayId);
-            if (price == null)
-            {
-                price = new BillingPlanPrice { BillingRegionId = wanted.RegionId, BillingGatewayId = wanted.GatewayId, CreatedAt = now };
-                version.Prices.Add(price);
-            }
-
-            price.Currency = region.Currency;
-            price.Amount = wanted.Amount;
-            price.IsActive = true;
-            price.DeactivatedAt = null;
-            SetExtras(version, price, wanted.Extras);
-        }
-
-        foreach (var removed in version.Prices.Where(existing => request.Prices.All(wanted =>
-                     wanted.RegionId != existing.BillingRegionId || wanted.GatewayId != existing.BillingGatewayId)).ToList())
-            version.Prices.Remove(removed);
-
-        await SaveAsync(plan, request.Version, cancellationToken);
+        await SaveAsync(plan, request.RowVersion, cancellationToken);
         return await GetPlanPrices(id, cancellationToken);
     }
 
     public async Task<PlanPricesDto> AddPrice(Guid id, AddPlanPriceRequest request, CancellationToken cancellationToken = default)
     {
-        var plan = await GetPlanToChangeAsync(id, request.Version, cancellationToken);
+        var plan = await GetPlanToChangeAsync(id, request.RowVersion, cancellationToken);
         var version = ThrowIfDraft(plan);
         var regions = (await _plans.GetRegionsForPricesAsync(cancellationToken)).ToDictionary(region => region.Id);
         var region = ValidateRegionAndGateway(regions, request.RegionId, request.GatewayId);
@@ -136,7 +85,7 @@ public sealed class PlanPriceService
         SetExtras(version, price, request.Extras);
         version.Prices.Add(price);
 
-        await SaveAsync(plan, request.Version, cancellationToken);
+        await SaveAsync(plan, request.RowVersion, cancellationToken);
         return await GetPlanPrices(id, cancellationToken);
     }
 
@@ -146,7 +95,7 @@ public sealed class PlanPriceService
     /// </summary>
     public async Task<PlanPricesDto> ChangePrice(Guid id, Guid priceId, ChangePlanPriceRequest request, CancellationToken cancellationToken = default)
     {
-        var plan = await GetPlanToChangeAsync(id, request.Version, cancellationToken);
+        var plan = await GetPlanToChangeAsync(id, request.RowVersion, cancellationToken);
         var version = ThrowIfDraft(plan);
         var old = version.Prices.FirstOrDefault(price => price.Id == priceId) ?? throw new NotFoundException("Price", priceId);
         if (!old.IsActive)
@@ -171,7 +120,7 @@ public sealed class PlanPriceService
         old.IsActive = false;
         old.DeactivatedAt = replacement.CreatedAt;
         plan.UpdatedAt = replacement.CreatedAt;
-        ThrowIfNotSaved(await _plans.ReplacePriceAsync(plan, replacement, request.Version, cancellationToken), plan, region, old.BillingGatewayId);
+        ThrowIfNotSaved(await _plans.ReplacePricesAsync(plan, [replacement], request.RowVersion, cancellationToken), plan, region, old.BillingGatewayId);
         return await GetPlanPrices(id, cancellationToken);
     }
 
@@ -207,6 +156,132 @@ public sealed class PlanPriceService
         price.DeactivatedAt = null;
         await SaveAsync(plan, expectedVersion, cancellationToken);
         return await GetPlanPrices(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Replaces a draft's prices with these, in memory: rows for the same region and gateway are kept and updated, the
+    /// rest removed. A price sent back unchanged is not checked again, so a region or gateway switched off since then
+    /// doesn't block the save (publishing warns about it).
+    /// </summary>
+    public static void ApplyDraftPrices(
+        BillingPlanVersion version, List<SavePlanPriceRequest> wanted, Dictionary<Guid, PlanPriceRegionDto> regions, DateTime now)
+    {
+        ThrowIfDuplicates(wanted);
+        foreach (var request in wanted)
+        {
+            var price = version.Prices.FirstOrDefault(existing =>
+                existing.BillingRegionId == request.RegionId && existing.BillingGatewayId == request.GatewayId);
+            if (price != null && price.IsActive && HasSameAmounts(version, price, request))
+                continue;
+
+            var region = ValidateRegionAndGateway(regions, request.RegionId, request.GatewayId);
+            ValidateAmounts(version, region, request.Amount, request.Extras);
+            if (price == null)
+            {
+                price = new BillingPlanPrice { BillingRegionId = request.RegionId, BillingGatewayId = request.GatewayId, CreatedAt = now };
+                version.Prices.Add(price);
+            }
+
+            price.Currency = region.Currency;
+            price.Amount = request.Amount;
+            price.IsActive = true;
+            price.DeactivatedAt = null;
+            SetExtras(version, price, request.Extras);
+        }
+
+        foreach (var removed in version.Prices.Where(existing => wanted.All(request =>
+                     request.RegionId != existing.BillingRegionId || request.GatewayId != existing.BillingGatewayId)).ToList())
+            version.Prices.Remove(removed);
+    }
+
+    /// <summary>
+    /// For a published plan: a new region and gateway gets a new price; changed amounts switch the active price off and
+    /// add a new row linked to it. Prices left out, or unchanged, are not touched. Returns the new rows, to add after the
+    /// plan is saved (<see cref="IPlanRepository.ReplacePricesAsync"/>).
+    /// </summary>
+    public static List<BillingPlanPrice> ApplyPublishedPrices(
+        BillingPlanVersion version, List<SavePlanPriceRequest> wanted, Dictionary<Guid, PlanPriceRegionDto> regions, DateTime now)
+    {
+        ThrowIfDuplicates(wanted);
+        var added = new List<BillingPlanPrice>();
+        foreach (var request in wanted)
+        {
+            var active = version.Prices.FirstOrDefault(price => price.IsActive
+                && price.BillingRegionId == request.RegionId && price.BillingGatewayId == request.GatewayId);
+            if (active != null && HasSameAmounts(version, active, request))
+                continue;
+
+            var region = ValidateRegionAndGateway(regions, request.RegionId, request.GatewayId);
+            ValidateAmounts(version, region, request.Amount, request.Extras);
+            var price = new BillingPlanPrice
+            {
+                BillingPlanVersionId = version.Id,
+                BillingRegionId = request.RegionId,
+                BillingGatewayId = request.GatewayId,
+                Currency = region.Currency,
+                Amount = request.Amount,
+                CreatedAt = now,
+                ReplacedPriceId = active?.Id
+            };
+            SetExtras(version, price, request.Extras);
+            if (active != null)
+            {
+                active.IsActive = false;
+                active.DeactivatedAt = now;
+            }
+            added.Add(price);
+        }
+        return added;
+    }
+
+    public static List<PlanPriceDto> MapPrices(BillingPlanVersion version)
+        => version.Prices
+            .OrderBy(price => price.Region.Name)
+            .ThenBy(price => price.Gateway.Name)
+            .ThenByDescending(price => price.CreatedAt)
+            .Select(price => new PlanPriceDto
+            {
+                Id = price.Id,
+                RegionId = price.BillingRegionId,
+                RegionName = price.Region.Name,
+                GatewayId = price.BillingGatewayId,
+                GatewayName = price.Gateway.Name,
+                Currency = price.Currency,
+                Amount = price.Amount,
+                IsActive = price.IsActive,
+                CreatedAt = price.CreatedAt,
+                DeactivatedAt = price.DeactivatedAt,
+                ReplacedPriceId = price.ReplacedPriceId,
+                IsReplaced = version.Prices.Any(newer => newer.ReplacedPriceId == price.Id),
+                Extras = price.FeatureExtras
+                    .Select(extra => (Extra: extra, Feature: FeatureOf(version, extra.BillingPlanFeatureId)))
+                    .Select(pair => new PlanPriceExtraDto
+                    {
+                        ApplicationFeatureId = pair.Feature?.ApplicationFeatureId ?? Guid.Empty,
+                        ApplicationName = pair.Feature?.PlanApplication.Application.Name ?? string.Empty,
+                        FeatureName = pair.Feature?.ApplicationFeature.Name ?? string.Empty,
+                        Amount = pair.Extra.ExtraUnitAmount
+                    })
+                    .ToList()
+            })
+            .ToList();
+
+    private static void ThrowIfDuplicates(List<SavePlanPriceRequest> wanted)
+    {
+        if (wanted.Select(price => (price.RegionId, price.GatewayId)).Distinct().Count() != wanted.Count)
+            throw PricesError("Each region and gateway can have only one price.");
+    }
+
+    private static bool HasSameAmounts(BillingPlanVersion version, BillingPlanPrice price, SavePlanPriceRequest request)
+    {
+        if (price.Amount != request.Amount || price.FeatureExtras.Count != request.Extras.Count)
+            return false;
+        return price.FeatureExtras.All(extra =>
+        {
+            var feature = FeatureOf(version, extra.BillingPlanFeatureId);
+            return feature != null && request.Extras.Any(wanted =>
+                wanted.ApplicationFeatureId == feature.ApplicationFeatureId && wanted.Amount == extra.ExtraUnitAmount);
+        });
     }
 
     public async Task<PlanPriceSwitchOffImpactDto> GetSwitchOffImpact(Guid id, Guid priceId, CancellationToken cancellationToken = default)
@@ -298,23 +373,27 @@ public sealed class PlanPriceService
         }
     }
 
-    // The request was validated, so every extra matches a feature that sells extras.
+    // The request was validated, so every extra matches a feature that sells extras. Features are matched by reference
+    // as well as id, because a feature added in the same save has no id yet.
     private static void SetExtras(BillingPlanVersion version, BillingPlanPrice price, List<SavePlanPriceExtraRequest> wanted)
     {
         var features = ExtraFeatures(version).ToDictionary(feature => feature.ApplicationFeatureId);
         foreach (var extra in wanted)
         {
             var feature = features[extra.ApplicationFeatureId];
-            var existing = price.FeatureExtras.FirstOrDefault(row => row.BillingPlanFeatureId == feature.Id);
+            var existing = price.FeatureExtras.FirstOrDefault(row => IsFor(row, feature));
             if (existing == null)
-                price.FeatureExtras.Add(new BillingPlanPriceFeatureExtra { BillingPlanFeatureId = feature.Id, ExtraUnitAmount = extra.Amount });
+                price.FeatureExtras.Add(new BillingPlanPriceFeatureExtra { PlanFeature = feature, ExtraUnitAmount = extra.Amount });
             else
                 existing.ExtraUnitAmount = extra.Amount;
         }
 
-        var keep = wanted.Select(extra => features[extra.ApplicationFeatureId].Id).ToHashSet();
-        price.FeatureExtras.RemoveAll(row => !keep.Contains(row.BillingPlanFeatureId));
+        var keep = wanted.Select(extra => features[extra.ApplicationFeatureId]).ToList();
+        price.FeatureExtras.RemoveAll(row => !keep.Any(feature => IsFor(row, feature)));
     }
+
+    private static bool IsFor(BillingPlanPriceFeatureExtra row, BillingPlanFeature feature)
+        => ReferenceEquals(row.PlanFeature, feature) || (feature.Id != Guid.Empty && row.BillingPlanFeatureId == feature.Id);
 
     private static IEnumerable<BillingPlanFeature> ExtraFeatures(BillingPlanVersion version)
         => version.Applications
@@ -334,5 +413,5 @@ public sealed class PlanPriceService
     private static UserVisibleException PricesError(string message) => new(message, key: "Prices");
 
     private static UserVisibleException ChangedByAnotherAdminError()
-        => new("Someone else changed this plan. Reload it and try again.", key: "Version");
+        => new("Someone else changed this plan. Reload it and try again.", key: nameof(SavePlanRequest.RowVersion));
 }

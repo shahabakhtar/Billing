@@ -193,11 +193,11 @@ public class PlanPublishTests
         var editor = await AdminRegionTests.ClientWithPermissionsAsync(_factory, Permissions.PlansUpdate);
 
         using var forbidden = await editor.PostAsJsonAsync($"/api/admin/plans/{plan.Id}/publish", new { });
-        using var stale = await admin.PostAsJsonAsync($"/api/admin/plans/{plan.Id}/publish", new { version = 1u });
+        using var stale = await admin.PostAsJsonAsync($"/api/admin/plans/{plan.Id}/publish", new { rowVersion = 1u });
 
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
-        Assert.Equal("Version", (await ErrorsAsync(stale))[0].GetProperty("key").GetString());
+        Assert.Equal("RowVersion", (await ErrorsAsync(stale))[0].GetProperty("key").GetString());
     }
 
     internal sealed record Plan(Guid Id, string Name, Guid DefaultRegionId, Guid CashId);

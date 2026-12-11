@@ -103,13 +103,13 @@ public class AdminPlansController : BaseController
 
     [HttpPost("plans/{id:guid}/prices/{priceId:guid}/switch-off")]
     [RequiredPermissions(Permissions.PlansUpdate)]
-    public Task<PlanPricesDto> SwitchPriceOff(Guid id, Guid priceId, [FromQuery] uint? version, CancellationToken cancellationToken)
-        => _prices.SwitchPriceOff(id, priceId, version, cancellationToken);
+    public Task<PlanPricesDto> SwitchPriceOff(Guid id, Guid priceId, [FromQuery] uint? rowVersion, CancellationToken cancellationToken)
+        => _prices.SwitchPriceOff(id, priceId, rowVersion, cancellationToken);
 
     [HttpPost("plans/{id:guid}/prices/{priceId:guid}/switch-on")]
     [RequiredPermissions(Permissions.PlansUpdate)]
-    public Task<PlanPricesDto> SwitchPriceOn(Guid id, Guid priceId, [FromQuery] uint? version, CancellationToken cancellationToken)
-        => _prices.SwitchPriceOn(id, priceId, version, cancellationToken);
+    public Task<PlanPricesDto> SwitchPriceOn(Guid id, Guid priceId, [FromQuery] uint? rowVersion, CancellationToken cancellationToken)
+        => _prices.SwitchPriceOn(id, priceId, rowVersion, cancellationToken);
     #endregion
 
     #region Publishing
@@ -130,8 +130,8 @@ public class AdminPlansController : BaseController
 
     [HttpDelete("plans/{id:guid}/publish-schedule")]
     [RequiredPermissions(Permissions.PlansPublish)]
-    public Task<PlanPublishCheckDto> CancelScheduledPublish(Guid id, [FromQuery] uint? version, CancellationToken cancellationToken)
-        => _publishing.CancelScheduledPublish(id, version, cancellationToken);
+    public Task<PlanPublishCheckDto> CancelScheduledPublish(Guid id, [FromQuery] uint? rowVersion, CancellationToken cancellationToken)
+        => _publishing.CancelScheduledPublish(id, rowVersion, cancellationToken);
     #endregion
 
     #region Switching the plan off and on
