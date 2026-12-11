@@ -6,6 +6,7 @@ namespace Billing.Application.Specifications;
 public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscription>
 {
     public Guid? PlanId { get; set; }
+    public List<Guid>? PlanIds { get; set; }
     public bool? IsCurrent { get; set; }
 
     // Loads only the unpaid invoices: Open, Overdue and PartiallyPaid.
@@ -21,6 +22,8 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
     {
         if (PlanId != null)
             query = query.Where(subscription => subscription.BillingPlanVersion.BillingPlanId == PlanId);
+        if (PlanIds != null)
+            query = query.Where(subscription => PlanIds.Contains(subscription.BillingPlanVersion.BillingPlanId));
         if (IsCurrent != null)
             query = query.Where(subscription => subscription.IsCurrent == IsCurrent);
         return query;

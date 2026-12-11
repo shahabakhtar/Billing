@@ -24,6 +24,7 @@ public static class Permissions
     public const string PlansCreate = "create_plans";
     public const string PlansUpdate = "update_plans";
     public const string PlansPublish = "publish_plans";
+    public const string PlansDelete = "delete_plans";
 
     public const string RegionsRead = "read_regions";
     public const string RegionsCreate = "create_regions";
@@ -62,6 +63,7 @@ public static class Permissions
         Item(PlansCreate, "Plans", "Create", "Create Plans", PlansRead),
         Item(PlansUpdate, "Plans", "Update", "Update Plans", PlansRead),
         Item(PlansPublish, "Plans", "Publish", "Publish Plans", PlansRead),
+        Item(PlansDelete, "Plans", "Delete", "Delete Draft Plans", PlansRead),
         #endregion
 
         #region Regions

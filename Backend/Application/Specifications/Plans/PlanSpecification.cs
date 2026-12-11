@@ -8,10 +8,11 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
     public Guid? Id { get; set; }
     public bool? IsActive { get; set; }
     public bool? IsPublic { get; set; }
-    public BillingInterval? Interval { get; set; }
-
+    public List<BillingInterval>? Intervals { get; set; }
     // The status of the plan's current version: Draft or Published.
-    public BillingPlanVersionStatus? Status { get; set; }
+    public List<BillingPlanVersionStatus>? Statuses { get; set; }
+    // Active and Inactive are published plans on or off sale; NotOnSale is a draft.
+    public List<PlanSale>? Sales { get; set; }
     public string? SearchTerm { get; set; }
 
     /// <summary>createdAt or name. Anything else keeps creation order.</summary>
@@ -31,8 +32,9 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
 
         BindBool(filters, "isActive", "IsActive", value => IsActive = value);
         BindBool(filters, "isPublic", "IsPublic", value => IsPublic = value);
-        BindEnum<BillingInterval>(filters, "interval", "Interval", value => Interval = value);
-        BindEnum<BillingPlanVersionStatus>(filters, "status", "Status", value => Status = value);
+        BindEnumList<BillingInterval>(filters, "interval", "Interval", values => Intervals = values);
+        BindEnumList<BillingPlanVersionStatus>(filters, "status", "Status", values => Statuses = values);
+        BindEnumList<PlanSale>(filters, "sale", "Sale", values => Sales = values);
     }
 
     public override IQueryable<BillingPlan> ApplyIncludes(IQueryable<BillingPlan> query)
@@ -68,10 +70,20 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
             query = query.Where(plan => plan.IsActive == IsActive);
         if (IsPublic != null)
             query = query.Where(plan => plan.IsPublic == IsPublic);
-        if (Interval != null)
-            query = query.Where(plan => plan.Interval == Interval);
-        if (Status != null)
-            query = query.Where(plan => plan.Versions.Any(version => version.IsCurrent && version.Status == Status));
+        if (Intervals != null)
+            query = query.Where(plan => Intervals.Contains(plan.Interval));
+        if (Statuses != null)
+            query = query.Where(plan => plan.Versions.Any(version => version.IsCurrent && Statuses.Contains(version.Status)));
+        if (Sales != null)
+        {
+            var active = Sales.Contains(PlanSale.Active);
+            var inactive = Sales.Contains(PlanSale.Inactive);
+            var notOnSale = Sales.Contains(PlanSale.NotOnSale);
+            query = query.Where(plan => plan.Versions.Any(version => version.IsCurrent
+                && (version.Status == BillingPlanVersionStatus.Published
+                    ? (plan.IsActive ? active : inactive)
+                    : notOnSale)));
+        }
         return query;
     }
 

@@ -15,6 +15,9 @@ public interface IPlanRepository : IGenericRepository<BillingPlan>
     Task<PlanSaveResult> SavePlanAsync(BillingPlan plan, bool isNew, uint? expectedVersion, CancellationToken cancellationToken = default);
 
     /// <summary>Whether another plan has this name, ignoring case and outer spaces.</summary>
+    /// <summary>Removes the plan with everything loaded under it. A stale <paramref name="expectedVersion"/> answers ChangedByAnotherAdmin.</summary>
+    Task<PlanSaveResult> DeletePlanAsync(BillingPlan plan, uint? expectedVersion, CancellationToken cancellationToken = default);
+
     Task<bool> IsNameUsedAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default);
 
     /// <summary>Whether another plan has this code, ignoring case and outer spaces.</summary>

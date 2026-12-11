@@ -40,6 +40,11 @@ public class AdminPlansController : BaseController
     public Task<PlanDetailsDto> Create([FromBody] SavePlanRequest request, CancellationToken cancellationToken)
         => _plans.Create(request, cancellationToken);
 
+    [HttpDelete("plans/{id:guid}")]
+    [RequiredPermissions(Permissions.PlansDelete)]
+    public Task Delete(Guid id, [FromQuery] uint? rowVersion, CancellationToken cancellationToken)
+        => _plans.Delete(id, rowVersion, cancellationToken);
+
     [HttpPut("plans/{id:guid}")]
     [RequiredPermissions(Permissions.PlansUpdate)]
     public Task<PlanDetailsDto> Update(Guid id, [FromBody] SavePlanRequest request, CancellationToken cancellationToken)

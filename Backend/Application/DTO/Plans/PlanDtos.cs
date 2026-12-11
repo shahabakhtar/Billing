@@ -12,6 +12,7 @@ public sealed class PlanDto
     public bool IsActive { get; set; }
     public bool IsPublic { get; set; }
     public DateTime CreatedAt { get; set; }
+    public int CurrentSubscriptionCount { get; set; }
     public PlanVersionSummaryDto CurrentVersion { get; set; } = new();
 }
 
@@ -23,7 +24,11 @@ public sealed class PlanVersionSummaryDto
     public BillingPlanVersionStatus Status { get; set; }
     public int TrialDays { get; set; }
     public int ApplicationCount { get; set; }
+
+    // In plan order.
+    public List<string> ApplicationNames { get; set; } = [];
     public int ActivePriceCount { get; set; }
+    public DateTime? PublishScheduledAt { get; set; }
 }
 
 /// <summary>One whole plan: its basics and its current version with the applications, features and prices.</summary>
