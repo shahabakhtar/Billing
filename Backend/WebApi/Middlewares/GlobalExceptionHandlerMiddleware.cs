@@ -40,7 +40,8 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next)
                 context,
                 StatusCodes.Status400BadRequest,
                 validationEx.Errors
-                    .Select(error => new ErrorObject(error, "Validation Failed", "ModelValidationException", false))
+                    .Select((error, index) => new ErrorObject(error, "Validation Failed", "ModelValidationException", false,
+                        validationEx.Keys.ElementAtOrDefault(index)))
                     .ToList()),
 
             NotFoundException notFoundEx => WriteDomainErrorAsync(

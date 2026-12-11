@@ -14,11 +14,14 @@ public class AdminPlansController : BaseController
 {
     private readonly PlanService _plans;
     private readonly PlanPriceService _prices;
+    private readonly PlanPublishService _publishing;
 
-    public AdminPlansController(PlanService plans, PlanPriceService prices, ControllerInjector controllerInjector) : base(controllerInjector)
+    public AdminPlansController(PlanService plans, PlanPriceService prices, PlanPublishService publishing, ControllerInjector controllerInjector)
+        : base(controllerInjector)
     {
         _plans = plans;
         _prices = prices;
+        _publishing = publishing;
     }
 
     [HttpPost("plans/list")]
@@ -92,6 +95,26 @@ public class AdminPlansController : BaseController
     [RequiredPermissions(Permissions.PlansUpdate)]
     public Task<PlanPricesDto> SwitchPriceOn(Guid id, Guid priceId, [FromQuery] uint? version, CancellationToken cancellationToken)
         => _prices.SwitchPriceOn(id, priceId, version, cancellationToken);
+
+    [HttpGet("plans/{id:guid}/publish-check")]
+    [RequiredPermissions(Permissions.PlansRead)]
+    public Task<PlanPublishCheckDto> PublishCheck(Guid id, CancellationToken cancellationToken)
+        => _publishing.GetPublishCheck(id, cancellationToken);
+
+    [HttpPost("plans/{id:guid}/publish")]
+    [RequiredPermissions(Permissions.PlansPublish)]
+    public Task<PlanDetailsDto> Publish(Guid id, [FromBody] PublishPlanRequest request, CancellationToken cancellationToken)
+        => _publishing.Publish(id, request, cancellationToken);
+
+    [HttpPut("plans/{id:guid}/publish-schedule")]
+    [RequiredPermissions(Permissions.PlansPublish)]
+    public Task<PlanPublishCheckDto> SchedulePublish(Guid id, [FromBody] SchedulePlanPublishRequest request, CancellationToken cancellationToken)
+        => _publishing.SchedulePublish(id, request, cancellationToken);
+
+    [HttpDelete("plans/{id:guid}/publish-schedule")]
+    [RequiredPermissions(Permissions.PlansPublish)]
+    public Task<PlanPublishCheckDto> CancelScheduledPublish(Guid id, [FromQuery] uint? version, CancellationToken cancellationToken)
+        => _publishing.CancelScheduledPublish(id, version, cancellationToken);
 
     [HttpGet("plans/name-taken")]
     [RequiredPermissions(Permissions.PlansCreate, Permissions.PlansUpdate)]

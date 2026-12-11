@@ -348,6 +348,15 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<BillingPlanVersion>()
             .ToTable(table => table.HasCheckConstraint("CK_BillingPlanVersions_TrialDays", "\"TrialDays\" BETWEEN 0 AND 365"));
         modelBuilder.Entity<BillingPlanVersion>()
+            .ToTable(table => table.HasCheckConstraint("CK_BillingPlanVersions_PublishSchedule",
+                "(\"PublishScheduledAt\" IS NULL) = (\"PublishScheduledBy\" IS NULL)"));
+        modelBuilder.Entity<BillingPlanVersion>()
+            .Property(version => version.PublishFailedReason)
+            .HasMaxLength(2000);
+        modelBuilder.Entity<BillingPlanVersion>()
+            .HasIndex(version => version.PublishScheduledAt)
+            .HasFilter("\"PublishScheduledAt\" IS NOT NULL");
+        modelBuilder.Entity<BillingPlanVersion>()
             .HasIndex(version => version.BillingPlanId)
             .IsUnique()
             .HasFilter("\"IsCurrent\" = TRUE");

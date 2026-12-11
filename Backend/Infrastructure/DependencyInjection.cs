@@ -53,6 +53,8 @@ public static class DependencyInjection
 
         services.AddOptions<FeatureScheduleConfig>().Bind(configuration.GetSection("FeatureSchedule"));
         services.AddHostedService<FeatureScheduleWorker>();
+        services.AddOptions<PlanPublishScheduleConfig>().Bind(configuration.GetSection("PlanPublishSchedule"));
+        services.AddHostedService<PlanPublishScheduleWorker>();
 
         return services;
     }

@@ -42,6 +42,12 @@ public interface IPlanRepository : IGenericRepository<BillingPlan>
     /// <summary>Null when the price is not one of the plan's.</summary>
     Task<PlanPriceSwitchOffImpactDto?> GetPriceSwitchOffImpactAsync(Guid planId, Guid priceId, CancellationToken cancellationToken = default);
 
+    /// <summary>Draft plans whose scheduled publish time is at or before <paramref name="now"/>.</summary>
+    Task<List<Guid>> GetPlanIdsDueToPublishAsync(DateTime now, CancellationToken cancellationToken = default);
+
+    /// <summary>Null when the user no longer exists.</summary>
+    Task<AdminContactDto?> GetAdminContactAsync(Guid userId, CancellationToken cancellationToken = default);
+
     /// <summary>Whether any organization has ever subscribed to the plan, in any status.</summary>
     Task<bool> HasSubscriptionsAsync(Guid planId, CancellationToken cancellationToken = default);
 }

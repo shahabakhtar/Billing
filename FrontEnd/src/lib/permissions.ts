@@ -3,6 +3,7 @@ export const Permissions = {
   PlansRead: 'read_plans',
   PlansCreate: 'create_plans',
   PlansUpdate: 'update_plans',
+  PlansPublish: 'publish_plans',
   RegionsRead: 'read_regions',
   RegionsCreate: 'create_regions',
   RegionsUpdate: 'update_regions',
