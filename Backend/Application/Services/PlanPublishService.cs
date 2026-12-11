@@ -9,23 +9,33 @@ using Billing.Core.Domain.Entities.Billing;
 namespace Billing.Application.Services;
 
 /// <summary>
-/// Puts a finished draft on sale, now or at a scheduled time. A completeness check lists every problem at once;
-/// publishing makes the version Published and the plan active, and can't be undone.
+/// Puts a finished draft on sale, now or at a scheduled time, and switches a published plan off and on. A completeness
+/// check lists every problem at once; publishing makes the version Published and the plan active, and can't be undone.
 /// </summary>
 public sealed class PlanPublishService
 {
     public const string BasicsStep = "Basics";
     public const string ApplicationsStep = "Applications";
     public const string PricesStep = "Prices";
+    public const int MaxReasonLength = 500;
+    private const string SwitchedOff = "Plan switched off";
 
     private readonly IPlanRepository _plans;
+    private readonly ISubscriptionRepository _subscriptions;
+    private readonly IPaymentRepository _payments;
+    private readonly IOrganizationRepository _organizations;
     private readonly IEmailService _emails;
     private readonly ICurrentUser _currentUser;
     private readonly TimeProvider _clock;
 
-    public PlanPublishService(IPlanRepository plans, IEmailService emails, ICurrentUser currentUser, TimeProvider clock)
+    public PlanPublishService(
+        IPlanRepository plans, ISubscriptionRepository subscriptions, IPaymentRepository payments, IOrganizationRepository organizations,
+        IEmailService emails, ICurrentUser currentUser, TimeProvider clock)
     {
         _plans = plans;
+        _subscriptions = subscriptions;
+        _payments = payments;
+        _organizations = organizations;
         _emails = emails;
         _currentUser = currentUser;
         _clock = clock;
@@ -33,7 +43,7 @@ public sealed class PlanPublishService
 
     public async Task<PlanPublishCheckDto> GetPublishCheck(Guid id, CancellationToken cancellationToken = default)
     {
-        var plan = await _plans.GetBySpec(new PlanWithApplicationsAndPricesSpecification(id)) ?? throw new NotFoundException("Plan", id);
+        var plan = await _plans.GetBySpec(new PlanSpecification { Id = id, IncludeApplications = true, IncludePrices = true }) ?? throw new NotFoundException("Plan", id);
         return await CheckPlan(plan, cancellationToken);
     }
 
@@ -90,7 +100,7 @@ public sealed class PlanPublishService
         var published = 0;
         foreach (var id in await _plans.GetPlanIdsDueToPublishAsync(Now(), cancellationToken))
         {
-            var plan = await _plans.GetBySpec(new PlanWithApplicationsAndPricesSpecification(id) { AsNoTracking = false });
+            var plan = await _plans.GetBySpec(new PlanSpecification { Id = id, IncludeApplications = true, IncludePrices = true, AsNoTracking = false });
             var version = plan?.Versions.SingleOrDefault();
             if (plan == null || version == null || version.Status != BillingPlanVersionStatus.Draft || version.PublishScheduledAt == null)
                 continue;
@@ -119,6 +129,200 @@ public sealed class PlanPublishService
                 published++;
         }
         return published;
+    }
+
+    public async Task<PlanSwitchOffImpactDto> GetSwitchOffImpact(Guid id, CancellationToken cancellationToken = default)
+    {
+        var plan = await _plans.GetPlanToEditAsync(id, cancellationToken) ?? throw new NotFoundException("Plan", id);
+        ThrowIfNotPublished(plan);
+        var subscriptions = await _subscriptions.GetListBySpec(CurrentSubscriptionsOnPlan(id, tracked: false));
+        return CountSwitchOff(subscriptions, await PendingPaymentsAsync(subscriptions, tracked: false));
+    }
+
+    /// <summary>
+    /// Takes the plan off sale and, in one save: ends trials (the organization can trial again), voids unpaid plan
+    /// invoices and suspends their subscriptions, voids unpaid Extras invoices, stops paid subscriptions from renewing
+    /// and fails pending payments on the invoices it voids or cancels. Switching back on changes none of this.
+    /// </summary>
+    public async Task<PlanSwitchOffImpactDto> SwitchOff(Guid id, SwitchPlanOffRequest request, CancellationToken cancellationToken = default)
+    {
+        var reasonText = (request.Reason ?? string.Empty).Trim();
+        if (reasonText.Length == 0)
+            throw new UserVisibleException("Enter why the plan is being switched off.", key: nameof(SwitchPlanOffRequest.Reason));
+        if (reasonText.Length > MaxReasonLength)
+            throw new UserVisibleException($"Keep the reason to {MaxReasonLength} characters.", key: nameof(SwitchPlanOffRequest.Reason));
+
+        var plan = await _plans.GetPlanToEditAsync(id, cancellationToken) ?? throw new NotFoundException("Plan", id);
+        if (request.Version != null && request.Version != plan.Version)
+            throw ChangedByAnotherAdminError();
+        ThrowIfNotPublished(plan);
+        if (!plan.IsActive)
+            throw PublishError($"{plan.Name} is already switched off.");
+
+        var adminId = _currentUser.UserId ?? throw new UnauthorizedException();
+        var now = Now();
+        var reason = $"{SwitchedOff}: {reasonText}";
+        var subscriptions = await _subscriptions.GetListBySpec(CurrentSubscriptionsOnPlan(id, tracked: true));
+        var payments = await PendingPaymentsAsync(subscriptions, tracked: true);
+        var impact = CountSwitchOff(subscriptions, payments);
+        var trialOrganizationIds = subscriptions
+            .Where(subscription => subscription.Status == SubscriptionStatus.Trialing).Select(subscription => subscription.TenantId).ToList();
+        var organizations = trialOrganizationIds.Count == 0
+            ? []
+            : (await _organizations.GetListBySpec(new OrganizationSpecification { Ids = trialOrganizationIds, AsNoTracking = false }))
+                .ToDictionary(organization => organization.Id);
+
+        foreach (var subscription in subscriptions)
+        {
+            foreach (var invoice in subscription.Invoices)
+            {
+                if (subscription.Status == SubscriptionStatus.Trialing && invoice.Kind == InvoiceKind.First)
+                {
+                    invoice.Status = InvoiceStatus.Cancelled;
+                    invoice.CancelledAt = now;
+                    invoice.CancelledBy = adminId;
+                }
+                else
+                {
+                    invoice.Status = InvoiceStatus.Voided;
+                    invoice.VoidedAt = now;
+                    invoice.VoidedBy = adminId;
+                }
+                invoice.StatusReason = reason;
+            }
+
+            switch (Outcome(subscription))
+            {
+                case SwitchOffOutcome.TrialEnded:
+                    subscription.Status = SubscriptionStatus.Canceled;
+                    subscription.CanceledAt = now;
+                    End(subscription);
+                    if (organizations.TryGetValue(subscription.TenantId, out var organization))
+                    {
+                        organization.TrialUsedAt = null;
+                        organization.UpdatedAt = now;
+                    }
+                    break;
+                case SwitchOffOutcome.Suspended:
+                    subscription.Status = SubscriptionStatus.Suspended;
+                    subscription.SuspendedAt = now;
+                    End(subscription);
+                    break;
+                case SwitchOffOutcome.NotRenewing:
+                    subscription.RenewalStoppedAt ??= now;
+                    subscription.RenewalStoppedReason ??= reason;
+                    subscription.UpdatedAt = now;
+                    break;
+            }
+        }
+
+        foreach (var payment in payments)
+        {
+            payment.Status = PaymentStatus.Failed;
+            payment.FailureReason = reason;
+        }
+
+        plan.IsActive = false;
+        await SaveAsync(plan, request.Version, cancellationToken);
+        return impact;
+
+        void End(TenantSubscription subscription)
+        {
+            subscription.IsCurrent = false;
+            subscription.EndedAt = now;
+            subscription.StatusReason = reason;
+            subscription.UpdatedAt = now;
+        }
+    }
+
+    /// <summary>Puts a switched-off plan back on sale after the publish check. Nothing done when it was switched off is undone.</summary>
+    public async Task<PlanDetailsDto> SwitchOn(Guid id, PublishPlanRequest request, CancellationToken cancellationToken = default)
+    {
+        var plan = await _plans.GetBySpec(new PlanSpecification { Id = id, IncludeApplications = true, IncludePrices = true, AsNoTracking = false })
+            ?? throw new NotFoundException("Plan", id);
+        if (request.Version != null && request.Version != plan.Version)
+            throw ChangedByAnotherAdminError();
+        ThrowIfNotPublished(plan);
+        if (!plan.IsActive)
+        {
+            ThrowIfProblems(await CheckPlan(plan, cancellationToken));
+            plan.IsActive = true;
+            await SaveAsync(plan, request.Version, cancellationToken);
+        }
+        return await _plans.GetPlanDetailsAsync(id, cancellationToken) ?? throw new NotFoundException("Plan", id);
+    }
+
+    private enum SwitchOffOutcome
+    {
+        TrialEnded,
+        Suspended,
+        NotRenewing
+    }
+
+    // Trialing ends the trial; a subscription waiting for its plan invoice is suspended; any other runs to its cycle end.
+    private static SwitchOffOutcome Outcome(TenantSubscription subscription) => subscription.Status switch
+    {
+        SubscriptionStatus.Trialing => SwitchOffOutcome.TrialEnded,
+        SubscriptionStatus.Grace or SubscriptionStatus.PastDue or SubscriptionStatus.Pending => SwitchOffOutcome.Suspended,
+        _ => SwitchOffOutcome.NotRenewing
+    };
+
+    private static PlanSwitchOffImpactDto CountSwitchOff(List<TenantSubscription> subscriptions, List<BillingInvoicePayment> payments)
+    {
+        var impact = new PlanSwitchOffImpactDto { PaymentsFailed = payments.Count };
+        foreach (var subscription in subscriptions)
+        {
+            var outcome = Outcome(subscription);
+            switch (outcome)
+            {
+                case SwitchOffOutcome.TrialEnded:
+                    impact.TrialsEnded++;
+                    break;
+                case SwitchOffOutcome.Suspended:
+                    impact.SubscriptionsSuspended++;
+                    break;
+                default:
+                    impact.SubscriptionsNotRenewing++;
+                    break;
+            }
+
+            foreach (var invoice in subscription.Invoices)
+            {
+                if (invoice.Kind == InvoiceKind.Extras)
+                    impact.ExtrasInvoicesVoided++;
+                else if (outcome != SwitchOffOutcome.TrialEnded || invoice.Kind != InvoiceKind.First)
+                    impact.PlanInvoicesVoided++;
+            }
+        }
+        return impact;
+    }
+
+    private async Task<List<BillingInvoicePayment>> PendingPaymentsAsync(List<TenantSubscription> subscriptions, bool tracked)
+    {
+        var invoiceIds = subscriptions.SelectMany(subscription => subscription.Invoices).Select(invoice => invoice.Id).ToList();
+        return invoiceIds.Count == 0 ? [] : await _payments.GetListBySpec(new PaymentSpecification
+            {
+                InvoiceIds = invoiceIds,
+                Status = PaymentStatus.Pending,
+                IgnoreQueryFilters = true,
+                AsNoTracking = !tracked
+            });
+    }
+
+    // Across organizations: switching a plan off acts on every organization on it.
+    private static SubscriptionSpecification CurrentSubscriptionsOnPlan(Guid planId, bool tracked) => new()
+    {
+        PlanId = planId,
+        IsCurrent = true,
+        IncludeUnpaidInvoices = true,
+        IgnoreQueryFilters = true,
+        AsNoTracking = !tracked
+    };
+
+    private static void ThrowIfNotPublished(BillingPlan plan)
+    {
+        if (plan.Versions.Single().Status != BillingPlanVersionStatus.Published)
+            throw PublishError($"{plan.Name} isn't published yet, so it isn't on sale.");
     }
 
     private async Task<PlanPublishCheckDto> CheckPlan(BillingPlan plan, CancellationToken cancellationToken)
@@ -196,7 +400,7 @@ public sealed class PlanPublishService
 
     private async Task<BillingPlan> GetDraftToChangeAsync(Guid id, uint? expectedVersion, CancellationToken cancellationToken)
     {
-        var plan = await _plans.GetBySpec(new PlanWithApplicationsAndPricesSpecification(id) { AsNoTracking = false })
+        var plan = await _plans.GetBySpec(new PlanSpecification { Id = id, IncludeApplications = true, IncludePrices = true, AsNoTracking = false })
             ?? throw new NotFoundException("Plan", id);
         if (expectedVersion != null && expectedVersion != plan.Version)
             throw ChangedByAnotherAdminError();

@@ -26,7 +26,7 @@ public class PlanPublishTests
     public async Task ACompleteDraft_Publishes_GoesOnSale_AndLocksItsSteps()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var plan = await CreateCompletePlanAsync(admin);
+        var plan = await CreateCompletePlanAsync(_factory, admin);
 
         using var check = await admin.GetAsync($"/api/admin/plans/{plan.Id}/publish-check");
         Assert.True((await DataAsync(check)).GetProperty("canPublish").GetBoolean());
@@ -72,7 +72,7 @@ public class PlanPublishTests
     public async Task AFeatureThatStartedSellingExtras_NeedsItsExtraPrice()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var plan = await CreateCompletePlanAsync(admin, usersMaxExtra: 0);
+        var plan = await CreateCompletePlanAsync(_factory, admin, usersMaxExtra: 0);
         (await SaveApplicationsAsync(admin, plan.Id, usersMaxExtra: 10)).EnsureSuccessStatusCode();
 
         using var check = await admin.GetAsync($"/api/admin/plans/{plan.Id}/publish-check");
@@ -86,7 +86,7 @@ public class PlanPublishTests
     public async Task AMissingMandatoryFeature_IsAProblem()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var plan = await CreateCompletePlanAsync(admin);
+        var plan = await CreateCompletePlanAsync(_factory, admin);
         using (var scope = _factory.Services.CreateScope())
         {
             await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingPlanFeatures
@@ -104,7 +104,7 @@ public class PlanPublishTests
     public async Task APriceInASwitchedOffRegion_IsOnlyAWarning()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var plan = await CreateCompletePlanAsync(admin);
+        var plan = await CreateCompletePlanAsync(_factory, admin);
         using var region = await admin.PostAsJsonAsync("/api/admin/regions", new { name = $"Publish {Marker()}", currency = "PKR", isActive = true, isDefault = false });
         var regionId = (await DataAsync(region)).GetProperty("id").GetGuid();
         (await SavePricesAsync(admin, plan.Id, (plan.DefaultRegionId, plan.CashId), (regionId, plan.CashId))).EnsureSuccessStatusCode();
@@ -125,7 +125,7 @@ public class PlanPublishTests
     public async Task Scheduling_NeedsAFutureTimeWithinAYear_AndACompletePlan_AndCanBeCancelled()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var plan = await CreateCompletePlanAsync(admin);
+        var plan = await CreateCompletePlanAsync(_factory, admin);
         var emptyId = await CreatePlanAsync(admin);
 
         using var past = await ScheduleAsync(admin, plan.Id, DateTime.UtcNow.AddMinutes(-1));
@@ -152,7 +152,7 @@ public class PlanPublishTests
     public async Task TheJob_PublishesAPlanWhoseTimeHasCome()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var plan = await CreateCompletePlanAsync(admin);
+        var plan = await CreateCompletePlanAsync(_factory, admin);
         (await ScheduleAsync(admin, plan.Id, DateTime.UtcNow.AddDays(1))).EnsureSuccessStatusCode();
         await MoveScheduleIntoThePastAsync(plan.Id);
 
@@ -168,7 +168,7 @@ public class PlanPublishTests
     public async Task TheJob_LeavesAPlanThatBecameIncompleteAsADraft_ClearsTheSchedule_AndEmailsTheAdmin()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var plan = await CreateCompletePlanAsync(admin);
+        var plan = await CreateCompletePlanAsync(_factory, admin);
         (await ScheduleAsync(admin, plan.Id, DateTime.UtcNow.AddDays(1))).EnsureSuccessStatusCode();
         (await SavePricesAsync(admin, plan.Id)).EnsureSuccessStatusCode();
         await MoveScheduleIntoThePastAsync(plan.Id);
@@ -189,7 +189,7 @@ public class PlanPublishTests
     public async Task Publishing_NeedsItsPermission_AndTheLoadedVersion()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var plan = await CreateCompletePlanAsync(admin);
+        var plan = await CreateCompletePlanAsync(_factory, admin);
         var editor = await AdminRegionTests.ClientWithPermissionsAsync(_factory, Permissions.PlansUpdate);
 
         using var forbidden = await editor.PostAsJsonAsync($"/api/admin/plans/{plan.Id}/publish", new { });
@@ -200,10 +200,10 @@ public class PlanPublishTests
         Assert.Equal("Version", (await ErrorsAsync(stale))[0].GetProperty("key").GetString());
     }
 
-    private sealed record Plan(Guid Id, string Name, Guid DefaultRegionId, Guid CashId);
+    internal sealed record Plan(Guid Id, string Name, Guid DefaultRegionId, Guid CashId);
 
     // A draft with TimeLinks (users and blur) and a Cash price in the default region.
-    private async Task<Plan> CreateCompletePlanAsync(HttpClient admin, int usersMaxExtra = 10)
+    internal static async Task<Plan> CreateCompletePlanAsync(BillingApiFactory factory, HttpClient admin, int usersMaxExtra = 10)
     {
         var name = $"Publish {Marker()}";
         using var created = await admin.PostAsJsonAsync("/api/admin/plans", new { name, interval = "Monthly" });
@@ -211,8 +211,8 @@ public class PlanPublishTests
         var id = (await DataAsync(created)).GetProperty("id").GetGuid();
         (await SaveApplicationsAsync(admin, id, usersMaxExtra)).EnsureSuccessStatusCode();
 
-        var defaultRegionId = await DefaultRegionIdAsync(_factory, admin);
-        using var scope = _factory.Services.CreateScope();
+        var defaultRegionId = await DefaultRegionIdAsync(factory, admin);
+        using var scope = factory.Services.CreateScope();
         var cashId = await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingGateways
             .Where(gateway => gateway.Code == BillingGateways.Cash).Select(gateway => gateway.Id).SingleAsync();
         var plan = new Plan(id, name, defaultRegionId, cashId);

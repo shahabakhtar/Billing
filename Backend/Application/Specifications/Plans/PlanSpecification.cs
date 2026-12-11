@@ -1,4 +1,5 @@
 using Billing.Core.Domain.Entities.Billing;
+using Microsoft.EntityFrameworkCore;
 
 namespace Billing.Application.Specifications;
 
@@ -17,6 +18,12 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
     public string SortBy { get; set; } = "";
     public bool SortDescending { get; set; }
 
+    // The current version with its applications and features (with their names).
+    public bool IncludeApplications { get; set; }
+
+    // The current version with every price, its region, gateway and extras.
+    public bool IncludePrices { get; set; }
+
     public override void BindFilters(Dictionary<string, object>? filters)
     {
         if (filters == null)
@@ -26,6 +33,31 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
         BindBool(filters, "isPublic", "IsPublic", value => IsPublic = value);
         BindEnum<BillingInterval>(filters, "interval", "Interval", value => Interval = value);
         BindEnum<BillingPlanVersionStatus>(filters, "status", "Status", value => Status = value);
+    }
+
+    public override IQueryable<BillingPlan> ApplyIncludes(IQueryable<BillingPlan> query)
+    {
+        if (IncludeApplications)
+            query = query
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Applications)
+                        .ThenInclude(planApplication => planApplication.Application)
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Applications)
+                        .ThenInclude(planApplication => planApplication.Features)
+                            .ThenInclude(feature => feature.ApplicationFeature);
+        if (IncludePrices)
+            query = query
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Prices)
+                        .ThenInclude(price => price.FeatureExtras)
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Prices)
+                        .ThenInclude(price => price.Region)
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Prices)
+                        .ThenInclude(price => price.Gateway);
+        return query;
     }
 
     public override IQueryable<BillingPlan> ApplyFilters(IQueryable<BillingPlan> query)

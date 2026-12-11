@@ -24,6 +24,7 @@ public class AdminPlansController : BaseController
         _publishing = publishing;
     }
 
+    #region Plans
     [HttpPost("plans/list")]
     [RequiredPermissions(Permissions.PlansRead)]
     public Task<PaginatedResponse<PlanDto>> List([FromBody] PaginationRequest? request)
@@ -44,7 +45,19 @@ public class AdminPlansController : BaseController
     public Task<PlanDetailsDto> Update(Guid id, [FromBody] SavePlanRequest request, CancellationToken cancellationToken)
         => _plans.Update(id, request, cancellationToken);
 
-    // Applications and features for the applications step.
+    [HttpGet("plans/name-taken")]
+    [RequiredPermissions(Permissions.PlansCreate, Permissions.PlansUpdate)]
+    public Task<PlanNameTakenDto> IsNameUsed([FromQuery] string? name, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
+        => _plans.IsNameUsed(name, exceptId, cancellationToken);
+
+    [HttpGet("plans/code-taken")]
+    [RequiredPermissions(Permissions.PlansCreate, Permissions.PlansUpdate)]
+    public Task<PlanCodeTakenDto> IsCodeUsed([FromQuery] string? code, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
+        => _plans.IsCodeUsed(code, exceptId, cancellationToken);
+    #endregion
+
+    #region Applications step
+    // Applications and features to choose from.
     [HttpGet("plans/catalog")]
     [RequiredPermissions(Permissions.PlansRead, Permissions.PlansCreate, Permissions.PlansUpdate)]
     public Task<List<PlanCatalogApplicationDto>> ApplicationsWithFeatures(CancellationToken cancellationToken)
@@ -59,8 +72,10 @@ public class AdminPlansController : BaseController
     [RequiredPermissions(Permissions.PlansUpdate)]
     public Task<PlanApplicationsDto> SavePlanApplications(Guid id, [FromBody] SavePlanApplicationsRequest request, CancellationToken cancellationToken)
         => _plans.SavePlanApplications(id, request, cancellationToken);
+    #endregion
 
-    // Prices step: a draft saves all its prices at once; a published plan changes them one at a time.
+    #region Prices step
+    // A draft saves all its prices at once; a published plan changes them one at a time.
     [HttpGet("plans/{id:guid}/prices")]
     [RequiredPermissions(Permissions.PlansRead)]
     public Task<PlanPricesDto> PlanPrices(Guid id, CancellationToken cancellationToken)
@@ -95,7 +110,9 @@ public class AdminPlansController : BaseController
     [RequiredPermissions(Permissions.PlansUpdate)]
     public Task<PlanPricesDto> SwitchPriceOn(Guid id, Guid priceId, [FromQuery] uint? version, CancellationToken cancellationToken)
         => _prices.SwitchPriceOn(id, priceId, version, cancellationToken);
+    #endregion
 
+    #region Publishing
     [HttpGet("plans/{id:guid}/publish-check")]
     [RequiredPermissions(Permissions.PlansRead)]
     public Task<PlanPublishCheckDto> PublishCheck(Guid id, CancellationToken cancellationToken)
@@ -115,14 +132,22 @@ public class AdminPlansController : BaseController
     [RequiredPermissions(Permissions.PlansPublish)]
     public Task<PlanPublishCheckDto> CancelScheduledPublish(Guid id, [FromQuery] uint? version, CancellationToken cancellationToken)
         => _publishing.CancelScheduledPublish(id, version, cancellationToken);
+    #endregion
 
-    [HttpGet("plans/name-taken")]
-    [RequiredPermissions(Permissions.PlansCreate, Permissions.PlansUpdate)]
-    public Task<PlanNameTakenDto> IsNameUsed([FromQuery] string? name, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
-        => _plans.IsNameUsed(name, exceptId, cancellationToken);
+    #region Switching the plan off and on
+    [HttpGet("plans/{id:guid}/switch-off-impact")]
+    [RequiredPermissions(Permissions.PlansPublish)]
+    public Task<PlanSwitchOffImpactDto> GetSwitchOffImpact(Guid id, CancellationToken cancellationToken)
+        => _publishing.GetSwitchOffImpact(id, cancellationToken);
 
-    [HttpGet("plans/code-taken")]
-    [RequiredPermissions(Permissions.PlansCreate, Permissions.PlansUpdate)]
-    public Task<PlanCodeTakenDto> IsCodeUsed([FromQuery] string? code, [FromQuery] Guid? exceptId, CancellationToken cancellationToken)
-        => _plans.IsCodeUsed(code, exceptId, cancellationToken);
+    [HttpPost("plans/{id:guid}/switch-off")]
+    [RequiredPermissions(Permissions.PlansPublish)]
+    public Task<PlanSwitchOffImpactDto> SwitchOff(Guid id, [FromBody] SwitchPlanOffRequest request, CancellationToken cancellationToken)
+        => _publishing.SwitchOff(id, request, cancellationToken);
+
+    [HttpPost("plans/{id:guid}/switch-on")]
+    [RequiredPermissions(Permissions.PlansPublish)]
+    public Task<PlanDetailsDto> SwitchOn(Guid id, [FromBody] PublishPlanRequest request, CancellationToken cancellationToken)
+        => _publishing.SwitchOn(id, request, cancellationToken);
+    #endregion
 }
