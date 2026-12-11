@@ -122,6 +122,8 @@ public class AppDbContext : DbContext
     public const string PlanCodeIndex = "IX_BillingPlans_Code";
     public const string PlanNameLower = "NameLower";
     public const string PlanNameIndex = "IX_BillingPlans_Name_Lower";
+    // The name Postgres gave it when it was created (cut to 63 characters).
+    public const string PlanActivePriceIndex = "IX_BillingPlanPrices_BillingPlanVersionId_BillingRegionId_Bill~";
     public const string RegionNameLower = "NameLower";
     public const string RegionNameIndex = "IX_BillingRegions_Name_Lower";
     public const string BillingCountryCodeIndex = "IX_BillingCountries_CountryCode";
@@ -410,7 +412,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<BillingPlanPrice>()
             .HasIndex(price => new { price.BillingPlanVersionId, price.BillingRegionId, price.BillingGatewayId })
             .IsUnique()
-            .HasFilter("\"IsActive\" = TRUE");
+            .HasFilter("\"IsActive\" = TRUE")
+            .HasDatabaseName(PlanActivePriceIndex);
         modelBuilder.Entity<BillingPlanPrice>()
             .Property(price => price.Amount)
             .HasPrecision(18, 2);

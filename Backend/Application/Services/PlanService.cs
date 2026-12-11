@@ -168,7 +168,7 @@ public sealed class PlanService
     /// </summary>
     public async Task<PlanApplicationsDto> SavePlanApplications(Guid id, SavePlanApplicationsRequest request, CancellationToken cancellationToken = default)
     {
-        var plan = await _plans.GetPlanWithApplicationsAndPricesAsync(id, cancellationToken) ?? throw new NotFoundException("Plan", id);
+        var plan = await _plans.GetBySpec(new PlanWithApplicationsAndPricesSpecification(id) { AsNoTracking = false }) ?? throw new NotFoundException("Plan", id);
         if (request.Version != null && request.Version != plan.Version)
             throw ChangedByAnotherAdminError();
         var version = plan.Versions.Single();

@@ -114,16 +114,95 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
             })
             .FirstOrDefaultAsync(cancellationToken);
 
-    public Task<BillingPlan?> GetPlanWithApplicationsAndPricesAsync(Guid planId, CancellationToken cancellationToken = default)
-        => _context.BillingPlans
-            .Include(plan => plan.Versions.Where(version => version.IsCurrent))
-                .ThenInclude(version => version.Applications)
-                    .ThenInclude(planApplication => planApplication.Features)
-            .Include(plan => plan.Versions.Where(version => version.IsCurrent))
-                .ThenInclude(version => version.Prices)
-                    .ThenInclude(price => price.FeatureExtras)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(plan => plan.Id == planId, cancellationToken);
+    public Task<List<PlanPriceRegionDto>> GetRegionsForPricesAsync(CancellationToken cancellationToken = default)
+        => _context.BillingRegions
+            .AsNoTracking()
+            .Where(region => region.IsActive)
+            .OrderByDescending(region => region.IsDefault)
+            .ThenBy(region => region.Name)
+            .Select(region => new PlanPriceRegionDto
+            {
+                Id = region.Id,
+                Name = region.Name,
+                Currency = region.Currency,
+                IsDefault = region.IsDefault,
+                Gateways = region.Gateways
+                    .Where(link => link.IsEnabled && link.Gateway.IsActive)
+                    .OrderBy(link => link.SortOrder)
+                    .Select(link => new PlanPriceGatewayDto
+                    {
+                        Id = link.BillingGatewayId,
+                        Code = link.Gateway.Code,
+                        Name = link.Gateway.Name,
+                        IsCash = link.Gateway.IsCash
+                    })
+                    .ToList()
+            })
+            .ToListAsync(cancellationToken);
+
+    public async Task<PlanSaveResult> ReplacePriceAsync(
+        BillingPlan plan, BillingPlanPrice replacement, uint? expectedVersion, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        if (expectedVersion != null)
+            _context.Entry(plan).Property(entity => entity.Version).OriginalValue = expectedVersion.Value;
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+            _context.BillingPlanPrices.Add(replacement);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return PlanSaveResult.Saved;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            _context.ChangeTracker.Clear();
+            return PlanSaveResult.ChangedByAnotherAdmin;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: AppDbContext.PlanActivePriceIndex
+        })
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            _context.ChangeTracker.Clear();
+            return PlanSaveResult.PriceAlreadyExists;
+        }
+    }
+
+    public async Task<PlanPriceSwitchOffImpactDto?> GetPriceSwitchOffImpactAsync(Guid planId, Guid priceId, CancellationToken cancellationToken = default)
+    {
+        var price = await _context.BillingPlanPrices
+            .AsNoTracking()
+            .Where(entity => entity.Id == priceId && entity.Version.BillingPlanId == planId && entity.Version.IsCurrent)
+            .Select(entity => new
+            {
+                entity.BillingPlanVersionId,
+                entity.BillingRegionId,
+                entity.IsActive,
+                IsDefaultRegion = entity.Region.IsDefault,
+                PlanIsActive = entity.Version.Plan.IsActive
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (price == null)
+            return null;
+
+        var otherActiveInRegion = await _context.BillingPlanPrices.AnyAsync(other =>
+            other.BillingPlanVersionId == price.BillingPlanVersionId && other.BillingRegionId == price.BillingRegionId
+            && other.IsActive && other.Id != priceId, cancellationToken);
+        var current = _context.TenantSubscriptions
+            .IgnoreQueryFilters()
+            .Where(subscription => subscription.IsCurrent && subscription.BillingPlanVersion.BillingPlanId == planId);
+
+        return new PlanPriceSwitchOffImpactDto
+        {
+            IsLastActivePriceInDefaultRegion = price.PlanIsActive && price.IsDefaultRegion && price.IsActive && !otherActiveInRegion,
+            CurrentSubscriptionsInRegion = await current.CountAsync(subscription => subscription.BillingPlanPrice.BillingRegionId == price.BillingRegionId, cancellationToken),
+            CurrentSubscriptionsOnThisPrice = await current.CountAsync(subscription => subscription.BillingPlanPriceId == priceId, cancellationToken)
+        };
+    }
 
     public Task<BillingPlan?> GetPlanToEditAsync(Guid id, CancellationToken cancellationToken = default)
         => _context.BillingPlans
@@ -150,11 +229,16 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException
         {
             SqlState: PostgresErrorCodes.UniqueViolation,
-            ConstraintName: AppDbContext.PlanCodeIndex or AppDbContext.PlanNameIndex
+            ConstraintName: AppDbContext.PlanCodeIndex or AppDbContext.PlanNameIndex or AppDbContext.PlanActivePriceIndex
         } violation)
         {
             _context.ChangeTracker.Clear();
-            return violation.ConstraintName == AppDbContext.PlanNameIndex ? PlanSaveResult.NameUsed : PlanSaveResult.CodeUsed;
+            return violation.ConstraintName switch
+            {
+                AppDbContext.PlanNameIndex => PlanSaveResult.NameUsed,
+                AppDbContext.PlanActivePriceIndex => PlanSaveResult.PriceAlreadyExists,
+                _ => PlanSaveResult.CodeUsed
+            };
         }
     }
 
