@@ -1,6 +1,7 @@
 # .NET build output and IDE state
 bin/
 obj/
+.test-out/
 .vs/
 .vscode/
 .idea/
