@@ -483,3 +483,13 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 ### Later (to be broken down when reached)
 
 Card checkout (Stripe, then Polar) and webhooks; upgrades and scheduled downgrades; plan-change notices; organization billing portal API; Vue frontend; external product linking (paused).
+
+### Open points, solve at the end
+
+- **Switching off a whole region, or disabling a gateway in a region, bypasses the plan price checks (recorded 2026-12-11).** From the Regions screen this can take every price of a plan out of sale, or leave organizations subscribed there with no price to renew at, without the checks that switching off a single plan price has. The gateway screen already warns before disabling; the same plan protections (a plan keeps something to sell; subscribers keep a price to renew at) are to be added to these two actions.
+- **Switching off a plan price, and what it affects: proposed 2026-12-11, to be discussed in a later task, not built.** Until then the code keeps the current rules (publishing needs an active price in the default region; switching off a price is never refused, only warned).
+  - Publishing: at least one active, offered price in any region (active region, gateway switched on there); no default-region price required.
+  - Switching off a price is refused when it is the plan's last active price; or when organizations are currently subscribed through that region and gateway (any row, including older replaced rows), it is the last active price in its region, and the default region has no active price.
+  - Renewal price, first found wins whatever its currency: the organization's region with an online gateway (checkout order), then its region with Cash, then the default region with an online gateway, then the default region with Cash. None found: not renewed (non-renewal rule).
+  - Issued invoices are never changed or checked: paid ones are records; unpaid ones stay payable at their own amount and gateway until their normal end; paying another way cancels and reissues at that gateway's price, found in the renewal order above (refused if none); mid-cycle extras use the subscription's copy.
+  - The switch-off impact endpoint would say which refusal applies.
