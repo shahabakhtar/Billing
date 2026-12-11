@@ -24,7 +24,7 @@ public sealed class PlanPriceService
 
     public async Task<PlanPricesDto> GetPlanPrices(Guid id, CancellationToken cancellationToken = default)
     {
-        var plan = await _plans.GetBySpec(new PlanWithApplicationsAndPricesSpecification(id)) ?? throw new NotFoundException("Plan", id);
+        var plan = await _plans.GetBySpec(new PlanSpecification { Id = id, IncludeApplications = true, IncludePrices = true }) ?? throw new NotFoundException("Plan", id);
         var regions = await _plans.GetRegionsForPricesAsync(cancellationToken);
         var version = plan.Versions.Single();
 
@@ -214,7 +214,7 @@ public sealed class PlanPriceService
 
     private async Task<BillingPlan> GetPlanToChangeAsync(Guid id, uint? expectedVersion, CancellationToken cancellationToken)
     {
-        var plan = await _plans.GetBySpec(new PlanWithApplicationsAndPricesSpecification(id) { AsNoTracking = false }) ?? throw new NotFoundException("Plan", id);
+        var plan = await _plans.GetBySpec(new PlanSpecification { Id = id, IncludeApplications = true, IncludePrices = true, AsNoTracking = false }) ?? throw new NotFoundException("Plan", id);
         if (expectedVersion != null && expectedVersion != plan.Version)
             throw ChangedByAnotherAdminError();
         return plan;

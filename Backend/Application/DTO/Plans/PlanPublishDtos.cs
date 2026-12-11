@@ -32,3 +32,27 @@ public sealed class SchedulePlanPublishRequest
 }
 
 public sealed record AdminContactDto(string Email, string FirstName, string FullName);
+
+/// <summary>What switching the plan off would do, for the confirmation before it. Nothing is changed.</summary>
+public sealed class PlanSwitchOffImpactDto
+{
+    // Trials ended: the First invoice Cancelled and the subscription Canceled; the organization can trial again.
+    public int TrialsEnded { get; set; }
+
+    // Subscriptions with an unpaid plan invoice: the invoice Voided and the subscription Suspended.
+    public int SubscriptionsSuspended { get; set; }
+    public int PlanInvoicesVoided { get; set; }
+
+    // Unpaid Extras invoices Voided; nothing they bought is granted.
+    public int ExtrasInvoicesVoided { get; set; }
+
+    // Paid subscriptions that run to their cycle end and won't renew.
+    public int SubscriptionsNotRenewing { get; set; }
+    public int PaymentsFailed { get; set; }
+}
+
+public sealed class SwitchPlanOffRequest
+{
+    public string Reason { get; set; } = string.Empty;
+    public uint? Version { get; set; }
+}
