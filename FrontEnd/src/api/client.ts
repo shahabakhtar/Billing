@@ -1,6 +1,6 @@
 import type { APIResponse } from './types'
 import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
-import { errorFromResponse, toApiError } from './errors'
+import { errorFromResponse, toApiError, toastMessages } from './errors'
 
 export interface ApiClientOptions {
   /** Empty in development: requests go to the Vite dev server, which forwards /api to the .NET API. */
@@ -9,6 +9,8 @@ export interface ApiClientOptions {
   getToken?: () => string | null
   /** Called when the API answers 401 (missing, expired or revoked session). */
   onUnauthorized?: () => void
+  /** Shows one error as a toast. Called for each error {@link toastMessages} picks. */
+  onToast?: (message: string) => void
   /** Lets tests replace the network layer. */
   adapter?: AxiosRequestConfig['adapter']
 }
@@ -47,6 +49,8 @@ export function createApiClient(options: ApiClientOptions = {}) {
       const apiError = toApiError(error)
       if (apiError.status === 401)
         options.onUnauthorized?.()
+      for (const message of toastMessages(apiError))
+        options.onToast?.(message)
       throw apiError
     }
   }

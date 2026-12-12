@@ -7,14 +7,15 @@ import { RouterLink, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
+import EmailInput, { type EmailCheckStatus } from '@/components/form/EmailInput.vue'
 import FormField from '@/components/form/FormField.vue'
+import Textarea from '@/components/form/Textarea.vue'
 import PageHeader from '@/components/page/PageHeader.vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { createAdminUser } from '@/services/adminUsers'
+import { createAdminUser, emailTaken } from '@/services/adminUsers'
 import { lookupRoles } from '@/services/roles'
-import EmailAvailabilityInput, { type EmailCheckStatus } from '../components/EmailAvailabilityInput.vue'
 import RoleSelect from '../components/RoleSelect.vue'
 
 const router = useRouter()
@@ -184,7 +185,7 @@ async function submit() {
             </div>
 
             <FormField id="create-email" label="Work email" :error="emailError" v-slot="field">
-              <EmailAvailabilityInput v-bind="field" v-model="form.email" v-model:status="emailStatus" data-test="email" />
+              <EmailInput v-bind="field" v-model="form.email" v-model:status="emailStatus" :check="email => emailTaken(email).then(result => result.taken)" data-test="email" />
             </FormField>
 
             <div class="grid grid-cols-2 gap-4">
@@ -232,14 +233,7 @@ async function submit() {
           </CardHeader>
           <div class="px-6 pb-2">
             <FormField id="create-note" label="Personal note" optional hint="Added to the invitation email." v-slot="field">
-              <textarea
-                :id="field.id"
-                v-model="form.note"
-                data-test="note"
-                rows="3"
-                class="border-input hover:border-c2 focus-visible:border-ring focus-visible:ring-ring/20 w-full min-w-0 rounded-lg border bg-card px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-3"
-                :aria-describedby="field['aria-describedby']"
-              />
+              <Textarea v-bind="field" v-model="form.note" rows="3" data-test="note" />
             </FormField>
           </div>
           <CardFooter class="flex flex-wrap items-center justify-between gap-2">

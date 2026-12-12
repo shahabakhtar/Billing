@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { DataColumn } from '@/components/data/columns'
 import type { ApplicationDetails, ApplicationFeature } from '@/services/applications'
 import { ChevronLeft, Info } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
+import { tableColumns } from '@/components/data/columns'
 import DataTable from '@/components/data/DataTable.vue'
 import LabelCapsule from '@/components/display/LabelCapsule.vue'
 import StatusCapsule from '@/components/display/StatusCapsule.vue'
@@ -50,14 +50,6 @@ async function load() {
   }
 }
 watch(() => props.id, load, { immediate: true })
-
-const columns: DataColumn<never>[] = [
-  { key: 'name', label: 'Feature' },
-  { key: 'kind', label: 'Type' },
-  { key: 'status', label: 'Status' },
-  { key: 'why', label: 'Why it\'s disabled' },
-  { key: 'actions', label: 'Actions', align: 'right', srOnly: true },
-]
 
 const features = computed(() => (application.value?.features ?? []).map(feature => ({
   ...feature,
@@ -108,6 +100,8 @@ async function confirmEnable() {
     enablingBusy.value = false
   }
 }
+
+const { TableColumn, TableActions } = tableColumns<(typeof features.value)[number]>()
 </script>
 
 <template>
@@ -159,38 +153,46 @@ async function confirmEnable() {
         <CardDescription>Disabling a feature switches it off for every organization straight away. Plans, subscriptions and invoices don't change, so it comes back for everyone when you enable it.</CardDescription>
       </CardHeader>
 
-      <DataTable label="Features" :columns="columns" :rows="features" :loaded="true">
-        <template #cell-name="{ row }">
-          <div class="flex flex-col gap-0.5">
-            <span class="flex items-center gap-2 font-medium">
-              {{ row.name }}
-              <LabelCapsule v-if="row.isMandatory">Required</LabelCapsule>
-            </span>
-            <span class="max-w-60 text-[13px] leading-snug whitespace-normal text-muted-foreground">{{ row.description }}</span>
-          </div>
-        </template>
-        <template #cell-kind="{ row }">{{ row.kindText }}</template>
-        <template #cell-status="{ row }">
-          <StatusCapsule :on="!row.isDisabled" :data-test="`status-${row.code}`">{{ row.isDisabled ? 'Disabled' : 'Enabled' }}</StatusCapsule>
-        </template>
-        <template #cell-why="{ row }">
-          <div v-if="row.isDisabled" class="flex max-w-65 flex-col gap-0.5 whitespace-normal">
-            <span class="font-medium">{{ row.disabledReason }}</span>
-            <span class="text-[13px] leading-snug text-muted-foreground">{{ row.untilText }}</span>
-            <span v-if="row.disabledMessage" class="text-[13px] leading-snug text-muted-foreground">“{{ row.disabledMessage }}”</span>
-            <span class="text-[13px] leading-snug text-muted-foreground">{{ row.byText }}</span>
-          </div>
-        </template>
-        <template #cell-actions="{ row }">
-          <div class="flex justify-end gap-1.5">
-            <Button size="sm" variant="ghost" :aria-label="`History of ${row.name}`" :data-test="`history-${row.code}`" @click="viewingHistory = row">History</Button>
-            <template v-if="row.canEnable">
-              <Button size="sm" variant="outline" :aria-label="`Change why ${row.name} is disabled`" :data-test="`change-${row.code}`" @click="disabling = row">Change</Button>
-              <Button size="sm" :aria-label="`Enable ${row.name}`" :data-test="`enable-${row.code}`" @click="askEnable(row)">Enable</Button>
-            </template>
-            <Button v-if="row.canDisable" size="sm" variant="outline" :aria-label="`Disable ${row.name}`" :data-test="`disable-${row.code}`" @click="disabling = row">Disable</Button>
-          </div>
-        </template>
+      <DataTable label="Features" :rows="features" :loaded="true">
+        <TableColumn field="name" label="Feature">
+          <template #default="{ row }">
+            <div class="flex flex-col gap-0.5">
+              <span class="flex items-center gap-2 font-medium">
+                {{ row.name }}
+                <LabelCapsule v-if="row.isMandatory">Required</LabelCapsule>
+              </span>
+              <span class="max-w-60 text-[13px] leading-snug whitespace-normal text-muted-foreground">{{ row.description }}</span>
+            </div>
+          </template>
+        </TableColumn>
+        <TableColumn field="kindText" label="Type" />
+        <TableColumn field="isDisabled" label="Status">
+          <template #default="{ row }">
+            <StatusCapsule :on="!row.isDisabled" :data-test="`status-${row.code}`">{{ row.isDisabled ? 'Disabled' : 'Enabled' }}</StatusCapsule>
+          </template>
+        </TableColumn>
+        <TableColumn field="disabledReason" label="Why it's disabled">
+          <template #default="{ row }">
+            <div v-if="row.isDisabled" class="flex max-w-65 flex-col gap-0.5 whitespace-normal">
+              <span class="font-medium">{{ row.disabledReason }}</span>
+              <span class="text-[13px] leading-snug text-muted-foreground">{{ row.untilText }}</span>
+              <span v-if="row.disabledMessage" class="text-[13px] leading-snug text-muted-foreground">“{{ row.disabledMessage }}”</span>
+              <span class="text-[13px] leading-snug text-muted-foreground">{{ row.byText }}</span>
+            </div>
+          </template>
+        </TableColumn>
+        <TableActions>
+          <template #default="{ row }">
+            <div class="flex justify-end gap-1.5">
+              <Button size="sm" variant="ghost" :aria-label="`History of ${row.name}`" :data-test="`history-${row.code}`" @click="viewingHistory = row">History</Button>
+              <template v-if="row.canEnable">
+                <Button size="sm" variant="outline" :aria-label="`Change why ${row.name} is disabled`" :data-test="`change-${row.code}`" @click="disabling = row">Change</Button>
+                <Button size="sm" :aria-label="`Enable ${row.name}`" :data-test="`enable-${row.code}`" @click="askEnable(row)">Enable</Button>
+              </template>
+              <Button v-if="row.canDisable" size="sm" variant="outline" :aria-label="`Disable ${row.name}`" :data-test="`disable-${row.code}`" @click="disabling = row">Disable</Button>
+            </div>
+          </template>
+        </TableActions>
 
         <template #mobile="{ row }">
           <div class="flex flex-col gap-2">

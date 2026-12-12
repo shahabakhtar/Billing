@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import type { StatusTone } from '@/components/display/status'
 import DataPagination from '@/components/data/DataPagination.vue'
@@ -10,8 +10,14 @@ import StatusBadge from '@/components/display/StatusBadge.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
 import UserAvatar from '@/components/display/UserAvatar.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
+import AffixInput from '@/components/form/AffixInput.vue'
+import EmailInput from '@/components/form/EmailInput.vue'
+import FieldError from '@/components/form/FieldError.vue'
 import FormField from '@/components/form/FormField.vue'
+import NativeSelect from '@/components/form/NativeSelect.vue'
 import PasswordInput from '@/components/form/PasswordInput.vue'
+import RadioCardGroup from '@/components/form/RadioCardGroup.vue'
+import Textarea from '@/components/form/Textarea.vue'
 
 describe('FormField', () => {
   function field(props: { error?: string, hint?: string }) {
@@ -49,6 +55,136 @@ describe('PasswordInput', () => {
     expect(view.find('input').attributes('type')).toBe('password')
     await view.find('button[aria-label="Show password"]').trigger('click')
     expect(view.find('input').attributes('type')).toBe('text')
+  })
+})
+
+describe('Textarea', () => {
+  it('takes the FormField attributes and updates the model', async () => {
+    const updates: string[] = []
+    const view = mount(FormField, {
+      props: { id: 'note', label: 'Note', error: 'Too long.' },
+      slots: { default: (control: Record<string, unknown>) => h(Textarea, { ...control, 'modelValue': 'Hi', 'onUpdate:modelValue': (value: string) => updates.push(value) }) },
+    })
+    const box = view.find('textarea')
+    expect(box.attributes('id')).toBe('note')
+    expect(box.attributes('aria-invalid')).toBe('true')
+    expect(view.find(`#${box.attributes('aria-describedby')}`).text()).toBe('Too long.')
+    expect(box.element.value).toBe('Hi')
+    await box.setValue('Hello')
+    expect(updates).toEqual(['Hello'])
+  })
+
+  it('lets a page add classes', () => {
+    const view = mount(Textarea, { props: { class: 'min-h-40' } })
+    expect(view.find('textarea').classes()).toContain('min-h-40')
+    expect(view.find('textarea').classes()).not.toContain('min-h-16')
+  })
+})
+
+describe('EmailInput', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('asks the given check only once the email looks valid, and shows its answer', async () => {
+    vi.useFakeTimers()
+    const check = vi.fn(async (email: string) => email === 'taken@company.com')
+    const statuses: string[] = []
+    const view = mount(EmailInput, {
+      props: { 'check': check, 'modelValue': '', 'onUpdate:status': (value: string) => statuses.push(value) },
+    })
+
+    await view.setProps({ modelValue: 'taken@' })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(check).not.toHaveBeenCalled()
+
+    await view.setProps({ modelValue: 'taken@company.com' })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(check).toHaveBeenCalledExactlyOnceWith('taken@company.com')
+    expect(statuses.at(-1)).toBe('taken')
+  })
+})
+
+describe('FieldError', () => {
+  it('lets a page replace the text size instead of adding a second one', () => {
+    const view = mount(FieldError, { props: { id: 'qty-error', class: 'mt-1 text-xs' }, slots: { default: 'Too many.' } })
+    const classes = view.find('p').classes()
+    expect(classes).toContain('text-xs')
+    expect(classes).not.toContain('text-[13px]')
+    expect(view.find('p').attributes('id')).toBe('qty-error')
+  })
+})
+
+describe('NativeSelect', () => {
+  it('takes the FormField attributes and updates the model', async () => {
+    const updates: string[] = []
+    const view = mount(FormField, {
+      props: { id: 'region', label: 'Region', error: 'Choose a region.' },
+      slots: {
+        default: (control: Record<string, unknown>) => h(NativeSelect, { ...control, 'modelValue': 'a', 'onUpdate:modelValue': (value: string) => updates.push(value) }, () => [
+          h('option', { value: 'a' }, 'Gulf'),
+          h('option', { value: 'b' }, 'Europe'),
+        ]),
+      },
+    })
+    const select = view.find('select')
+    expect(select.attributes('id')).toBe('region')
+    expect(select.attributes('aria-invalid')).toBe('true')
+    expect(select.element.value).toBe('a')
+    await select.setValue('b')
+    expect(updates).toEqual(['b'])
+  })
+})
+
+describe('AffixInput', () => {
+  it('shows the prefix and suffix, gives attributes to the input and the class to the box', async () => {
+    const updates: string[] = []
+    const view = mount(AffixInput, {
+      props: { 'prefix': 'AED', 'suffix': 'each', 'align': 'end', 'class': 'w-44', 'modelValue': '10', 'onUpdate:modelValue': (value: string) => updates.push(value) },
+      attrs: { 'id': 'price', 'aria-invalid': 'true', 'inputmode': 'decimal' },
+    })
+    expect(view.text()).toContain('AED')
+    expect(view.text()).toContain('each')
+    expect(view.classes()).toContain('w-44')
+    const input = view.find('input')
+    expect(input.attributes('id')).toBe('price')
+    expect(input.attributes('aria-invalid')).toBe('true')
+    expect(input.attributes('inputmode')).toBe('decimal')
+    expect(input.classes()).toContain('text-right')
+    expect(input.element.value).toBe('10')
+    await input.setValue('12.5')
+    expect(updates).toEqual(['12.5'])
+  })
+
+  it('leaves out the prefix and suffix when not given', () => {
+    const view = mount(AffixInput, { props: { modelValue: '' } })
+    expect(view.findAll('span')).toHaveLength(1)
+  })
+})
+
+describe('RadioCardGroup', () => {
+  function group(props: { error?: string, hideLabel?: boolean, disabled?: boolean }) {
+    return mount(RadioCardGroup, {
+      props: { id: 'interval', label: 'Billing interval', ...props },
+      slots: { default: () => h('input', { type: 'radio', name: 'interval' }) },
+    })
+  }
+
+  it('labels the group, visibly or for screen readers only', () => {
+    expect(group({}).find('legend').classes()).not.toContain('sr-only')
+    expect(group({ hideLabel: true }).find('legend').classes()).toContain('sr-only')
+    expect(group({}).find('legend').text()).toBe('Billing interval')
+  })
+
+  it('marks the group invalid and points it at the error', () => {
+    const fieldset = group({ error: 'Choose an interval.' }).find('fieldset')
+    expect(fieldset.attributes('aria-invalid')).toBe('true')
+    expect(group({ error: 'Choose an interval.' }).find(`#${fieldset.attributes('aria-describedby')}`).text()).toBe('Choose an interval.')
+    expect(group({}).find('fieldset').attributes('aria-invalid')).toBeUndefined()
+  })
+
+  it('disables every choice at once', () => {
+    expect(group({ disabled: true }).find('fieldset').attributes('disabled')).toBeDefined()
   })
 })
 

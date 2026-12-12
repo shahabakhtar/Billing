@@ -35,6 +35,11 @@ public class AdminPlansController : BaseController
     public Task<PlanDetailsDto> Get(Guid id, CancellationToken cancellationToken)
         => _plans.Get(id, cancellationToken);
 
+    [HttpPost("plans/{id:guid}/organizations/list")]
+    [RequiredPermissions(Permissions.PlansRead)]
+    public Task<PaginatedResponse<PlanOrganizationDto>> Organizations(Guid id, [FromBody] PaginationRequest? request)
+        => _plans.GetOrganizations(id, request);
+
     [HttpPost("plans")]
     [RequiredPermissions(Permissions.PlansCreate)]
     public Task<PlanDetailsDto> Create([FromBody] SavePlanRequest request, CancellationToken cancellationToken)

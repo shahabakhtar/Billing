@@ -1,6 +1,6 @@
 import type { ListQueryConfig } from './listQuery'
 import { describe, expect, it } from 'vitest'
-import { hasActiveFilters, manyOf, nextSort, oneOf, parseListQuery, toListQuery } from './listQuery'
+import { DEFAULT_PAGE_SIZES, hasActiveFilters, listConfig, manyOf, nextSort, oneOf, parseListQuery, toListQuery } from './listQuery'
 
 interface Filters extends Record<string, unknown> {
   status: 'Open' | 'Closed'
@@ -100,5 +100,36 @@ describe('hasActiveFilters', () => {
     expect(hasActiveFilters({ ...config.defaults, search: 'x' })).toBe(true)
     expect(hasActiveFilters({ ...config.defaults, filters: { status: 'Open' } })).toBe(true)
     expect(hasActiveFilters({ ...config.defaults, filters: { status: undefined } })).toBe(false)
+  })
+})
+
+describe('listConfig', () => {
+  const filters = [
+    { key: 'status', label: 'Status', options: [{ value: 'Draft', label: 'Draft' }, { value: 'Published', label: 'Published' }], multiple: true },
+    { key: 'kind', label: 'Kind', options: [{ value: 'A', label: 'A' }] },
+  ]
+
+  it('fills in the usual defaults', () => {
+    const config = listConfig({ sorts: [{ key: 'name' }], defaultSort: 'created' })
+    expect(config.defaults).toEqual({ search: '', filters: {}, sort: 'created', dir: 'asc', page: 1, size: 10 })
+    expect(config.pageSizes).toEqual(DEFAULT_PAGE_SIZES)
+    expect(config.sorts).toEqual(['created', 'name'])
+  })
+
+  it('accepts only the sorts the columns offer and the values each filter lists', () => {
+    const config = listConfig({ sorts: [{ key: 'name' }], defaultSort: 'name', filters })
+    const state = parseListQuery({ sort: 'passwordHash', status: 'Draft,Banana', kind: 'B' }, config)
+    expect(state.sort).toBe('name')
+    expect(state.filters).toEqual({ status: ['Draft'] })
+  })
+
+  it('starts a column in the direction it asks for', () => {
+    const config = listConfig({ sorts: [{ key: 'lastLogin', firstDir: 'desc' }], defaultSort: 'name' })
+    expect(nextSort(parseListQuery({}, config), 'lastLogin', config)).toEqual({ sort: 'lastLogin', dir: 'desc' })
+  })
+
+  it('uses a remembered page size only when the list offers it', () => {
+    expect(listConfig({ sorts: [], defaultSort: 'name', size: 25 }).defaults.size).toBe(25)
+    expect(listConfig({ sorts: [], defaultSort: 'name', size: 30 }).defaults.size).toBe(10)
   })
 })

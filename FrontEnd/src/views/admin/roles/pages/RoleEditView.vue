@@ -8,6 +8,7 @@ import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
 import FormField from '@/components/form/FormField.vue'
+import Textarea from '@/components/form/Textarea.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -318,14 +319,13 @@ async function afterDelete() {
               />
             </FormField>
             <FormField id="role-description" v-slot="field" label="Description" optional>
-              <textarea
+              <Textarea
                 v-model="form.description"
                 v-bind="field"
                 :readonly="locked"
                 rows="2"
                 maxlength="500"
                 placeholder="What this role is for, in one sentence"
-                class="min-h-[64px] w-full resize-y rounded-lg border border-input bg-card px-3 py-2.5 text-base outline-none placeholder:text-muted-foreground hover:border-c2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 md:text-sm"
               />
             </FormField>
           </div>

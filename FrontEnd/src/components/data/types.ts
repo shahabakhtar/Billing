@@ -9,3 +9,12 @@ export interface FilterOption<V extends string = string> {
   /** How many rows have this value, when the API says; shown on the right. */
   count?: number
 }
+
+/** A filter a ListTable offers in its toolbar; its value lives in the URL under `key`. */
+export interface ListFilter<V extends string = string> {
+  key: string
+  label: string
+  options: FilterOption<V>[]
+  /** Several values at once (MultiFilterSelect) instead of one (FilterSelect). */
+  multiple?: boolean
+}

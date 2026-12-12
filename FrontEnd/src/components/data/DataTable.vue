@@ -1,35 +1,35 @@
-<script setup lang="ts" generic="T, S extends string = string">
+<script setup lang="ts" generic="T">
+import type { VNode } from 'vue'
 import type { DataColumn } from './columns'
 import type { SortMode } from '@/api/types'
 import { Check, Minus } from '@lucide/vue'
 import { computed } from 'vue'
 import { Checkbox } from '@/components/ui/checkbox'
+import { useTableColumns } from '@/composables/useTableColumns'
+import { readColumns, valueAt } from './columns'
 import SortableHeader from './SortableHeader.vue'
 
 /**
- * The list table every page uses: header (sortable where a column has `sort`), loading placeholders, rows, an
- * optional checkbox column, and an optional phone layout. Cells show the row field named by the column's key
- * unless the page fills the `#cell-<key>` slot. Put it inside a Card, under the toolbar and above DataPagination.
+ * A table whose columns are declared as `<TableColumn>` and `<TableActions>` in its default slot: header (sortable
+ * where a column says so), loading placeholders, an optional checkbox column (always first), and an optional phone
+ * layout. Paged lists use ListTable, which wraps this.
  *
- *   <DataTable label="Admin users" :columns="columns" :rows="rows" :loading :loaded :sort="state.sort" :dir="state.dir"
- *              selectable v-model:selected="list.selected.value" :row-label="row => row.name" @sort="list.sortBy">
- *     <template #cell-name="{ row }"><UserIdentity … /></template>
- *     <template #mobile="{ row }">…</template>
+ *   <DataTable label="Features" :rows="features">
+ *     <TableColumn field="name" label="Feature" />
+ *     <TableActions v-slot="{ row }">…</TableActions>
  *     <template #empty><EmptyState title="Nothing yet" /></template>
  *   </DataTable>
  */
 const props = withDefaults(defineProps<{
   /** What the table lists, for screen readers. */
   label: string
-  /** The visible columns, in order (see useTableColumns). */
-  columns: DataColumn<S>[]
   rows: T[]
   /** The row field that identifies a row; selection holds these values. */
-  rowKey?: keyof T
+  rowKey?: string
   loading?: boolean
   /** True once the first page has arrived; later loads dim the old rows instead of showing placeholders. */
   loaded?: boolean
-  sort?: S
+  sort?: string
   dir?: SortMode
   /** Placeholder rows while the first page loads. */
   skeletonRows?: number
@@ -37,8 +37,10 @@ const props = withDefaults(defineProps<{
   selectable?: boolean
   /** Names a row for its checkbox ("Select Ayesha Raza"). */
   rowLabel?: (row: T) => string
+  /** Remembers which hideable columns are shown under this local-storage key. */
+  columnsKey?: string
 }>(), {
-  rowKey: 'id' as never,
+  rowKey: 'id',
   loading: false,
   loaded: true,
   sort: undefined,
@@ -46,28 +48,41 @@ const props = withDefaults(defineProps<{
   skeletonRows: 5,
   selectable: false,
   rowLabel: undefined,
+  columnsKey: undefined,
 })
 
-const emit = defineEmits<{ sort: [sort: S] }>()
+const emit = defineEmits<{ sort: [sort: string] }>()
 
-/** The keys of the selected rows. */
+/** The keys of the selected rows, on this page or any other. */
 const selected = defineModel<(string | number)[]>('selected', { default: () => [] })
 
-defineSlots<{
-  [cell: `cell-${string}`]: (props: { row: T, value: unknown }) => unknown
+const slots = defineSlots<{
+  default?: () => VNode[]
   mobile?: (props: { row: T }) => unknown
   empty?: () => unknown
 }>()
+
+// The default slot holds the column declarations; reading it tracks what they depend on (a v-if, a label).
+const allColumns = computed(() => readColumns(slots.default?.()))
+const { visible: columns, visibility, menu } = useTableColumns(props.columnsKey, allColumns)
+
+defineExpose({ columns: allColumns, visibility, menu })
 
 const firstLoad = computed(() => props.loading && !props.loaded)
 const reloading = computed(() => props.loading && props.loaded)
 const empty = computed(() => props.loaded && !props.loading && props.rows.length === 0)
 
-function valueOf(row: T, column: DataColumn<S>) {
-  return (row as Record<string, unknown>)[column.key]
+const alignClass = { left: '', center: 'text-center', right: 'text-right' }
+
+function valueOf(row: T, column: DataColumn) {
+  return column.actions ? undefined : valueAt(row, column.key)
+}
+function cellOf(row: T, column: DataColumn) {
+  const value = valueOf(row, column)
+  return () => (column.cell ? column.cell({ row, value }) : String(value ?? ''))
 }
 function keyOf(row: T, index: number): string | number {
-  const key = row[props.rowKey as keyof T]
+  const key = valueAt(row, props.rowKey)
   return typeof key === 'string' || typeof key === 'number' ? key : index
 }
 
@@ -127,10 +142,16 @@ const checkboxClass = 'data-[state=indeterminate]:border-primary data-[state=ind
               :active="sort === column.sort"
               :dir="dir"
               :align="column.align"
+              :style="column.width ? { width: column.width } : undefined"
               :data-test="`sort-${column.key}`"
               @sort="emit('sort', column.sort!)"
             />
-            <th v-else scope="col" :class="['px-4 py-2.5 font-medium', column.align === 'right' && 'text-right']">
+            <th
+              v-else
+              scope="col"
+              :class="['px-4 py-2.5 font-medium', alignClass[column.align], column.actions && !column.width && 'w-12']"
+              :style="column.width ? { width: column.width } : undefined"
+            >
               <span :class="column.srOnly && 'sr-only'">{{ column.label }}</span>
             </th>
           </template>
@@ -142,7 +163,15 @@ const checkboxClass = 'data-[state=indeterminate]:border-primary data-[state=ind
             <span class="block size-4 animate-pulse rounded-[4px] bg-muted" />
           </td>
           <td v-for="(column, position) in columns" :key="column.key" class="px-4 py-3.5">
-            <span :class="['block h-3.5 animate-pulse rounded bg-muted', position === 0 ? 'w-48' : 'w-20', column.align === 'right' && 'ml-auto']" />
+            <span
+              v-if="!column.actions"
+              :class="[
+                'block h-3.5 animate-pulse rounded bg-muted',
+                position === 0 ? 'w-48' : 'w-20',
+                column.align === 'right' && 'ml-auto',
+                column.align === 'center' && 'mx-auto',
+              ]"
+            />
           </td>
         </tr>
       </tbody>
@@ -165,11 +194,9 @@ const checkboxClass = 'data-[state=indeterminate]:border-primary data-[state=ind
           <td
             v-for="column in columns"
             :key="column.key"
-            :class="['px-4 py-3', column.align === 'right' && 'text-right', column.class]"
+            :class="['px-4 py-3', alignClass[column.align], column.class]"
           >
-            <slot :name="`cell-${column.key}`" :row="row" :value="valueOf(row, column)">
-              {{ valueOf(row, column) ?? '' }}
-            </slot>
+            <component :is="cellOf(row, column)" />
           </td>
         </tr>
       </tbody>

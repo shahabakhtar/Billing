@@ -7,6 +7,7 @@ import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import CheckboxField from '@/components/form/CheckboxField.vue'
 import FormField from '@/components/form/FormField.vue'
+import Textarea from '@/components/form/Textarea.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -162,13 +163,12 @@ async function save() {
           :hint="`Shown in the product while the feature is off. ${message.length} of ${MESSAGE_MAX} characters.`"
           v-slot="field"
         >
-          <textarea
+          <Textarea
             v-bind="field"
             v-model="message"
             rows="3"
             :maxlength="MESSAGE_MAX"
             placeholder="For example, Exports are paused for maintenance and will be back by 18:00."
-            class="min-h-22 w-full resize-y rounded-lg border border-input bg-card px-3 py-2.5 text-base leading-normal outline-none placeholder:text-muted-foreground hover:border-c2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-2 aria-invalid:border-danger aria-invalid:ring-3 aria-invalid:ring-danger/15 md:text-sm"
             data-test="disable-message"
           />
         </FormField>

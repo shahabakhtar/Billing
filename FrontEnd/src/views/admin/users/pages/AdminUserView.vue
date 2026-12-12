@@ -35,7 +35,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import { RouterLink } from 'vue-router'
 import ChangeRoleDialog from '../components/ChangeRoleDialog.vue'
-import { statusNote, statusTone } from '../listQuery'
+import { statusNote, statusTone } from '../userStatus'
 
 const AVATAR_COLORS: { hex: string, label: string }[] = [
   { hex: '#2563EB', label: 'Blue' },

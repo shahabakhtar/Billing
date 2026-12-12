@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { DataColumn } from '@/components/data/columns'
 import type { AdminUser } from '@/services/adminUsers'
 import { computed, ref, watch } from 'vue'
 import { ApiError } from '@/api/errors'
+import { tableColumns } from '@/components/data/columns'
 import DataTable from '@/components/data/DataTable.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
 import UserIdentity from '@/components/display/UserIdentity.vue'
@@ -10,7 +10,7 @@ import AppAlert from '@/components/feedback/AppAlert.vue'
 import { formatRecent } from '@/lib/date'
 import { listAdminUsersWithRole } from '@/services/adminUsers'
 import { useAuthStore } from '@/stores/auth'
-import { statusTone } from '../../users/listQuery'
+import { statusTone } from '../../users/userStatus'
 
 const LIMIT = 50
 
@@ -40,32 +40,33 @@ watch(() => props.roleId, async (roleId) => {
   }
 }, { immediate: true })
 
-const columns: DataColumn[] = [
-  { key: 'name', label: 'Name' },
-  { key: 'status', label: 'Status' },
-  { key: 'lastSignIn', label: 'Last sign-in', class: 'text-muted-foreground' },
-]
-
 const rows = computed(() => admins.value.map(user => ({
   ...user,
   name: user.fullName || user.email,
   isYou: user.id === auth.user?.id,
   lastSignIn: user.lastLogin ? formatRecent(user.lastLogin) : 'Not signed in yet',
 })))
+
+const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
 </script>
 
 <template>
   <AppAlert v-if="error" variant="danger" :title="`Couldn't load the admins. ${error}`" class="m-4" />
-  <DataTable v-else label="Admins with this role" :columns="columns" :rows="rows" :loading="loading" :loaded="loaded" :skeleton-rows="3">
-    <template #cell-name="{ row }">
-      <UserIdentity :name="row.name" :email="row.email" :first-name="row.firstName" :last-name="row.lastName" :avatar="row.avatar" :you="row.isYou" />
-    </template>
-    <template #cell-status="{ row }">
-      <span class="inline-flex items-center gap-2">
-        <StatusDot :tone="statusTone[row.status]" />
-        {{ row.status }}
-      </span>
-    </template>
+  <DataTable v-else label="Admins with this role" :rows="rows" :loading="loading" :loaded="loaded" :skeleton-rows="3">
+    <TableColumn field="name" label="Name">
+      <template #default="{ row }">
+        <UserIdentity :name="row.name" :email="row.email" :first-name="row.firstName" :last-name="row.lastName" :avatar="row.avatar" :you="row.isYou" />
+      </template>
+    </TableColumn>
+    <TableColumn field="status" label="Status">
+      <template #default="{ row }">
+        <span class="inline-flex items-center gap-2">
+          <StatusDot :tone="statusTone[row.status]" />
+          {{ row.status }}
+        </span>
+      </template>
+    </TableColumn>
+    <TableColumn field="lastSignIn" label="Last sign-in" class="text-muted-foreground" />
     <template #mobile="{ row }">
       <div class="flex flex-col gap-2">
         <UserIdentity :name="row.name" :email="row.email" :first-name="row.firstName" :last-name="row.lastName" :avatar="row.avatar" :you="row.isYou" />

@@ -50,3 +50,20 @@ export function toApiError(error: unknown): ApiError {
 
   return new ApiError(0, 'Unexpected error', error instanceof Error ? error.message : FALLBACK_MESSAGE)
 }
+
+/** An error that belongs to one form field. It is shown on that field, never as a toast. */
+export function isFieldError(item: ApiErrorItem) {
+  return item.key !== undefined && item.key !== null && item.key !== ''
+}
+
+/**
+ * What the HTTP layer shows as toasts: errors without a field that ask for one. A 401 shows none here,
+ * because the session-ended toast covers it. A failure with no error list (network, unexpected 500) is toasted.
+ */
+export function toastMessages(error: ApiError): string[] {
+  if (error.status === 401) return []
+  if (!error.errors.length) return error.showToast ? [error.message] : []
+  return error.errors
+    .filter(item => !isFieldError(item) && item.showToast !== false && item.message)
+    .map(item => item.message!)
+}

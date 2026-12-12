@@ -1,7 +1,11 @@
 import type { LocationQuery, LocationQueryRaw } from 'vue-router'
 import type { ListState } from '@/api/pagination'
 import type { SortMode } from '@/api/types'
+import type { ListFilter } from '@/components/data/types'
 import { isEmptyFilter } from '@/api/pagination'
+
+export const DEFAULT_PAGE_SIZES = [10, 25, 50] as const
+export const DEFAULT_PAGE_SIZE = 10
 
 /**
  * How one list page reads its state from the URL. Keys in the URL: `q` (search), `sort`, `dir`, `page`, `size`,
@@ -118,4 +122,31 @@ export function hasActiveFilters<TFilters extends Record<string, unknown>, TSort
   state: ListState<TFilters, TSort>,
 ): boolean {
   return !!state.search.trim() || Object.values(state.filters).some(value => !isEmptyFilter(value))
+}
+
+export interface ListOptions {
+  /** Sort keys the columns offer, each with the direction it starts in. */
+  sorts: { key: string, firstDir?: SortMode }[]
+  /** The order with no sort chosen; need not be a column (e.g. `created`). */
+  defaultSort: string
+  filters?: readonly ListFilter[]
+  pageSizes?: readonly number[]
+  /** The page size when the URL has none. */
+  size?: number
+}
+
+/** The URL rules for a list built from its columns and filters, with the usual defaults filled in. */
+export function listConfig(options: ListOptions): ListQueryConfig<Record<string, unknown>, string> {
+  const pageSizes = options.pageSizes ?? DEFAULT_PAGE_SIZES
+  const size = options.size !== undefined && pageSizes.includes(options.size) ? options.size : (pageSizes[0] ?? DEFAULT_PAGE_SIZE)
+  return {
+    defaults: { search: '', filters: {}, sort: options.defaultSort, dir: 'asc', page: 1, size },
+    sorts: [...new Set([options.defaultSort, ...options.sorts.map(sort => sort.key)])],
+    firstDir: Object.fromEntries(options.sorts.filter(sort => sort.firstDir).map(sort => [sort.key, sort.firstDir])),
+    pageSizes,
+    filters: Object.fromEntries((options.filters ?? []).map((filter) => {
+      const values = filter.options.map(option => option.value)
+      return [filter.key, filter.multiple ? manyOf(values) : oneOf(values)]
+    })),
+  }
 }
