@@ -8,6 +8,7 @@ public static class DatabaseSeeder
     {
         app.SeedApplications();
         app.SeedBillingGateways();
+        app.SeedUnrestrictedPlan();
         app.SeedCountries();
         app.SeedPermissions();
         app.SeedRoles();

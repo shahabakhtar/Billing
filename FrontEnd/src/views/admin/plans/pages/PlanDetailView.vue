@@ -53,9 +53,10 @@ const pageError = ref<string | null>(null)
 const publishTried = ref(false)
 
 const published = computed(() => plan.value?.currentVersion.status === 'Published')
-const canEdit = computed(() => auth.can(Permissions.PlansUpdate))
-const canPublish = computed(() => auth.can(Permissions.PlansPublish))
-const canDelete = computed(() => !!plan.value && !published.value && !plan.value.hasSubscriptions && auth.can(Permissions.PlansDelete))
+const internal = computed(() => !!plan.value?.isUnrestricted)
+const canEdit = computed(() => !internal.value && auth.can(Permissions.PlansUpdate))
+const canPublish = computed(() => !internal.value && auth.can(Permissions.PlansPublish))
+const canDelete = computed(() => !!plan.value && !internal.value && !published.value && !plan.value.hasSubscriptions && auth.can(Permissions.PlansDelete))
 const editablePrices = computed(() => published.value && canEdit.value)
 const scheduledAt = computed(() => plan.value?.currentVersion.publishScheduledAt ?? null)
 
@@ -320,6 +321,7 @@ const problemsShown = computed(() => publishTried.value && !published.value && !
             </span>
             <template v-if="published">
               <StatusCapsule :on="plan.isActive">{{ plan.isActive ? 'Active' : 'Inactive' }}</StatusCapsule>
+              <LabelCapsule v-if="internal" data-test="internal-plan">Internal</LabelCapsule>
               <span v-if="plan.currentVersion.publishedAt">Published {{ formatDate(plan.currentVersion.publishedAt) }}</span>
               <span class="tabular-nums">{{ plan.currentSubscriptionCount }} {{ plan.currentSubscriptionCount === 1 ? 'subscription' : 'subscriptions' }}</span>
             </template>
@@ -354,6 +356,11 @@ const problemsShown = computed(() => publishTried.value && !published.value && !
       </div>
 
       <AppAlert v-if="pageError" variant="danger" :title="pageError" />
+
+      <div v-if="internal" class="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm leading-normal" data-test="internal-note">
+        <Info class="size-4.5 shrink-0" aria-hidden="true" />
+        <span class="min-w-60 flex-1">Our internal plan: every application and feature is on, nothing is limited and it's free in every region. It's kept up to date automatically and can't be changed.</span>
+      </div>
 
       <div v-if="!published && scheduledAt" class="flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm leading-normal" data-test="scheduled">
         <Clock class="size-4.5 shrink-0" aria-hidden="true" />

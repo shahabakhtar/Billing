@@ -334,6 +334,12 @@ public class AppDbContext : DbContext
             .HasIndex(PlanNameLower)
             .IsUnique()
             .HasDatabaseName(PlanNameIndex);
+        // At most one Unrestricted plan.
+        modelBuilder.Entity<BillingPlan>()
+            .HasIndex(plan => plan.IsUnrestricted)
+            .IsUnique()
+            .HasFilter("\"IsUnrestricted\"")
+            .HasDatabaseName("IX_BillingPlans_IsUnrestricted");
         modelBuilder.Entity<BillingPlan>()
             .Property(plan => plan.Version)
             .IsRowVersion();

@@ -47,6 +47,7 @@ public sealed class PlanService
             Interval = plan.Interval,
             IsActive = plan.IsActive,
             IsPublic = plan.IsPublic,
+            IsUnrestricted = plan.IsUnrestricted,
             CreatedAt = plan.CreatedAt,
             CurrentVersion = plan.Versions
                 .Where(version => version.IsCurrent)
@@ -120,6 +121,7 @@ public sealed class PlanService
             Interval = plan.Interval,
             IsActive = plan.IsActive,
             IsPublic = plan.IsPublic,
+            IsUnrestricted = plan.IsUnrestricted,
             HasSubscriptions = subscriptions.Count > 0,
             CurrentSubscriptionCount = subscriptions.Count(isCurrent => isCurrent),
             CreatedAt = plan.CreatedAt,
@@ -208,6 +210,7 @@ public sealed class PlanService
     public async Task Delete(Guid id, uint? rowVersion, CancellationToken cancellationToken = default)
     {
         var plan = await _plans.GetBySpec(WholePlan(id, tracked: true)) ?? throw new NotFoundException("Plan", id);
+        UnrestrictedPlanRules.ThrowIfUnrestricted(plan);
         if (rowVersion != null && rowVersion != plan.Version)
             throw ChangedByAnotherAdminError();
 
@@ -227,6 +230,7 @@ public sealed class PlanService
         await ThrowIfNameUsed(name, id, cancellationToken);
 
         var plan = await _plans.GetBySpec(WholePlan(id, tracked: true)) ?? throw new NotFoundException("Plan", id);
+        UnrestrictedPlanRules.ThrowIfUnrestricted(plan);
         if (request.RowVersion != null && request.RowVersion != plan.Version)
             throw ChangedByAnotherAdminError();
 
@@ -310,6 +314,7 @@ public sealed class PlanService
     public async Task<PlanApplicationsDto> SavePlanApplications(Guid id, SavePlanApplicationsRequest request, CancellationToken cancellationToken = default)
     {
         var plan = await _plans.GetBySpec(WholePlan(id, tracked: true)) ?? throw new NotFoundException("Plan", id);
+        UnrestrictedPlanRules.ThrowIfUnrestricted(plan);
         if (request.RowVersion != null && request.RowVersion != plan.Version)
             throw ChangedByAnotherAdminError();
         var version = plan.Versions.Single();

@@ -3,6 +3,7 @@ using Billing.Application.Common;
 using Billing.Application.DTO;
 using Billing.Application.Emails;
 using Billing.Application.Exceptions;
+using Billing.Application.Helpers;
 using Billing.Application.Specifications;
 using Billing.Core.Domain.Entities.Billing;
 
@@ -136,6 +137,7 @@ public sealed class PlanPublishService
     public async Task<PlanSwitchOffImpactDto> GetSwitchOffImpact(Guid id, CancellationToken cancellationToken = default)
     {
         var plan = await _plans.GetPlanToEditAsync(id, cancellationToken) ?? throw new NotFoundException("Plan", id);
+        UnrestrictedPlanRules.ThrowIfUnrestricted(plan);
         ThrowIfNotPublished(plan);
         var subscriptions = await _subscriptions.GetListBySpec(CurrentSubscriptionsOnPlan(id, tracked: false));
         return CountSwitchOff(subscriptions, await PendingPaymentsAsync(subscriptions, tracked: false));
@@ -157,6 +159,7 @@ public sealed class PlanPublishService
         var plan = await _plans.GetPlanToEditAsync(id, cancellationToken) ?? throw new NotFoundException("Plan", id);
         if (request.RowVersion != null && request.RowVersion != plan.Version)
             throw ChangedByAnotherAdminError();
+        UnrestrictedPlanRules.ThrowIfUnrestricted(plan);
         ThrowIfNotPublished(plan);
         if (!plan.IsActive)
             throw PublishError($"{plan.Name} is already switched off.");
@@ -244,6 +247,7 @@ public sealed class PlanPublishService
             ?? throw new NotFoundException("Plan", id);
         if (request.RowVersion != null && request.RowVersion != plan.Version)
             throw ChangedByAnotherAdminError();
+        UnrestrictedPlanRules.ThrowIfUnrestricted(plan);
         ThrowIfNotPublished(plan);
         if (!plan.IsActive)
         {
@@ -404,6 +408,7 @@ public sealed class PlanPublishService
     {
         var plan = await _plans.GetBySpec(new PlanSpecification { Id = id, IncludeApplications = true, IncludePrices = true, AsNoTracking = false })
             ?? throw new NotFoundException("Plan", id);
+        UnrestrictedPlanRules.ThrowIfUnrestricted(plan);
         if (expectedVersion != null && expectedVersion != plan.Version)
             throw ChangedByAnotherAdminError();
         if (plan.Versions.Single().Status != BillingPlanVersionStatus.Draft)

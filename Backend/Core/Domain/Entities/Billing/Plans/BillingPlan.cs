@@ -17,6 +17,8 @@ public class BillingPlan : IEntity
     public BillingInterval Interval { get; set; }
     public bool IsActive { get; set; } = true;
     public bool IsPublic { get; set; }
+    /// <summary>The internal plan (see UnrestrictedPlan). Kept by the seeder; no admin can change, switch off or delete it.</summary>
+    public bool IsUnrestricted { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 

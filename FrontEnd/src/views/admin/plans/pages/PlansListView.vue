@@ -7,6 +7,7 @@ import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { tableColumns } from '@/components/data/columns'
 import ListTable from '@/components/data/ListTable.vue'
+import LabelCapsule from '@/components/display/LabelCapsule.vue'
 import StatusCapsule from '@/components/display/StatusCapsule.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
 import ConfirmDialog from '@/components/feedback/ConfirmDialog.vue'
@@ -126,7 +127,10 @@ function switchedOff() {
       <template #default="{ row }">
         <span class="flex flex-col gap-0.5">
           <RouterLink :to="{ name: 'plan', params: { id: row.id } }" class="font-medium hover:underline" :data-test="`plan-${row.code}`">{{ row.name }}</RouterLink>
-          <span class="text-xs tracking-[0.02em] text-muted-foreground tabular-nums">{{ row.code }}</span>
+          <span class="flex items-center gap-2">
+            <span class="text-xs tracking-[0.02em] text-muted-foreground tabular-nums">{{ row.code }}</span>
+            <LabelCapsule v-if="row.isUnrestricted" :data-test="`internal-${row.code}`">Internal</LabelCapsule>
+          </span>
         </span>
       </template>
     </TableColumn>
@@ -179,7 +183,7 @@ function switchedOff() {
             <DropdownMenuItem as-child>
               <RouterLink :to="{ name: 'plan', params: { id: row.id } }">Open plan</RouterLink>
             </DropdownMenuItem>
-            <DropdownMenuItem v-if="canEdit" as-child>
+            <DropdownMenuItem v-if="canEdit && !row.isUnrestricted" as-child>
               <RouterLink :to="{ name: 'plan-edit', params: { id: row.id } }" :data-test="`edit-${row.code}`">Edit plan</RouterLink>
             </DropdownMenuItem>
             <DropdownMenuItem v-if="row.isDraft && canPublish" as-child>
@@ -189,7 +193,7 @@ function switchedOff() {
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" :data-test="`delete-${row.code}`" @select="deleteError = null; deleteFor = row">Delete draft</DropdownMenuItem>
             </template>
-            <template v-if="!row.isDraft && canPublish">
+            <template v-if="!row.isDraft && canPublish && !row.isUnrestricted">
               <DropdownMenuSeparator />
               <DropdownMenuItem v-if="row.isActive" :data-test="`switch-off-${row.code}`" @select="offFor = row">Switch off</DropdownMenuItem>
               <DropdownMenuItem v-else :data-test="`switch-on-${row.code}`" @select="turnOn(row)">Switch on</DropdownMenuItem>
@@ -203,6 +207,7 @@ function switchedOff() {
       <div class="flex flex-col gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <RouterLink :to="{ name: 'plan', params: { id: row.id } }" class="flex-1 font-medium">{{ row.name }}</RouterLink>
+          <LabelCapsule v-if="row.isUnrestricted">Internal</LabelCapsule>
           <StatusCapsule v-if="!row.isDraft" :on="row.isActive">{{ row.isActive ? 'Active' : 'Inactive' }}</StatusCapsule>
         </div>
         <div class="flex flex-wrap gap-3 text-[13px] text-muted-foreground">

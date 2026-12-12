@@ -94,6 +94,10 @@ async function load() {
       listRegions({ search: '', filters: {}, sort: 'created', dir: 'asc', page: 1, size: 100 }),
       props.id ? getPlan(props.id) : Promise.resolve(null),
     ])
+    if (details?.isUnrestricted) {
+      await router.replace({ name: 'plan', params: { id: details.id } })
+      return
+    }
     catalog.value = apps
     regions.value = regionPage.items
     show(details)
