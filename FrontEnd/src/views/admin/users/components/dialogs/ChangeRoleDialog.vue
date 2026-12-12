@@ -3,13 +3,13 @@ import type { Role } from '@/services/roles'
 import { LoaderCircle } from '@lucide/vue'
 import { ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { changeAdminRole } from '@/services/adminUsers'
 import { listRoles } from '@/services/roles'
-import RoleTile from '../../roles/components/RoleTile.vue'
+import RoleTile from '../../../roles/components/RoleTile.vue'
+import { pageError } from '@/lib/forms'
 
 const props = defineProps<{
   open: boolean
@@ -58,7 +58,7 @@ async function save() {
     emit('changed', role?.name ?? '')
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    error.value = pageError(failure, 'Something went wrong. Please try again.')
   }
   finally {
     saving.value = false

@@ -4,7 +4,10 @@ import { LoaderCircle } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import AppAlert from '@/components/feedback/AppAlert.vue'
+import AffixInput from '@/components/form/AffixInput.vue'
+import FieldError from '@/components/form/FieldError.vue'
 import FormField from '@/components/form/FormField.vue'
+import NativeSelect from '@/components/form/NativeSelect.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { findCurrency } from '@/lib/currencies'
@@ -100,10 +103,8 @@ const changed = computed(() => isChange.value && amount.value.trim() !== '' && N
 
 async function submit() {
   tried.value = true
-  if (Object.values(errors.value).some(Boolean)) {
-    document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  if (Object.values(errors.value).some(Boolean))
     return
-  }
   saving.value = true
   error.value = null
   const request = {
@@ -130,18 +131,12 @@ async function submit() {
     saving.value = false
   }
 }
-
-const selectClass = 'h-10 w-full rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-2 aria-invalid:border-danger'
-const moneyClass = (bad: boolean, highlight = false) => [
-  'inline-flex h-9 w-44 shrink-0 items-center overflow-clip rounded-lg border bg-card focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-foreground',
-  bad ? 'border-danger' : highlight ? 'border-foreground' : 'border-input',
-]
 </script>
 
 <template>
   <Dialog :open="open" @update:open="value => !value && !saving && emit('cancel')">
     <DialogContent class="sm:max-w-[520px]">
-      <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
+      <form v-scroll-to-error class="flex flex-col gap-4" novalidate @submit.prevent="submit">
         <DialogHeader>
           <DialogTitle>{{ price ? `Change the ${price.gatewayName} price in ${price.regionName}` : 'Add a price' }}</DialogTitle>
           <DialogDescription>
@@ -152,14 +147,14 @@ const moneyClass = (bad: boolean, highlight = false) => [
 
         <div v-if="!price" class="flex flex-wrap gap-3">
           <FormField id="price-region" label="Region" :error="errors.region" class="min-w-44 flex-1" v-slot="field">
-            <select v-model="regionChoice" v-bind="field" :class="selectClass" data-test="price-region">
+            <NativeSelect v-model="regionChoice" v-bind="field" data-test="price-region">
               <option v-for="option in regionOptions" :key="option.id" :value="option.id">{{ option.name }} ({{ option.currency }})</option>
-            </select>
+            </NativeSelect>
           </FormField>
           <FormField id="price-gateway" label="Gateway" :error="errors.gateway" class="min-w-44 flex-1" v-slot="field">
-            <select v-model="gatewayChoice" v-bind="field" :class="selectClass" data-test="price-gateway">
+            <NativeSelect v-model="gatewayChoice" v-bind="field" data-test="price-gateway">
               <option v-for="option in gatewayOptions" :key="option.id" :value="option.id">{{ option.name }}</option>
-            </select>
+            </NativeSelect>
           </FormField>
         </div>
 
@@ -170,19 +165,19 @@ const moneyClass = (bad: boolean, highlight = false) => [
               <span class="text-xs font-normal text-muted-foreground">{{ interval === 'Monthly' ? 'per month' : 'per year' }}</span>
             </span>
             <span class="flex flex-col items-end gap-0.5">
-              <span :class="moneyClass(!!errors.amount, changed)">
-                <span class="inline-flex h-full items-center border-r px-2 text-xs text-muted-foreground">{{ currency }}</span>
-                <input
-                  id="price-amount"
-                  v-model="amount"
-                  inputmode="decimal"
-                  :aria-invalid="errors.amount ? 'true' : undefined"
-                  :aria-describedby="errors.amount ? 'price-amount-error' : undefined"
-                  class="h-full w-full min-w-0 border-0 bg-transparent px-2.5 text-right text-sm tabular-nums outline-0"
-                  data-test="price-amount"
-                >
-              </span>
-              <span v-if="errors.amount" id="price-amount-error" class="text-right text-xs text-danger">{{ errors.amount }}</span>
+              <AffixInput
+                id="price-amount"
+                v-model="amount"
+                :prefix="currency"
+                align="end"
+                :highlight="changed"
+                inputmode="decimal"
+                :aria-invalid="errors.amount ? 'true' : undefined"
+                :aria-describedby="errors.amount ? 'price-amount-error' : undefined"
+                class="w-44 shrink-0"
+                data-test="price-amount"
+              />
+              <FieldError v-if="errors.amount" id="price-amount-error" class="justify-end text-xs">{{ errors.amount }}</FieldError>
             </span>
           </div>
 
@@ -192,20 +187,19 @@ const moneyClass = (bad: boolean, highlight = false) => [
               <span class="text-xs text-muted-foreground">each, sold in packs of {{ feature.additionalQuantityStep }}</span>
             </span>
             <span class="flex flex-col items-end gap-0.5">
-              <span :class="moneyClass(!!errors[feature.applicationFeatureId])">
-                <span class="inline-flex h-full items-center border-r px-2 text-xs text-muted-foreground">{{ currency }}</span>
-                <input
-                  :id="`price-extra-${feature.applicationFeatureId}`"
-                  v-model="extras[feature.applicationFeatureId]"
-                  inputmode="decimal"
-                  :aria-invalid="errors[feature.applicationFeatureId] ? 'true' : undefined"
-                  :aria-describedby="errors[feature.applicationFeatureId] ? `price-extra-${feature.applicationFeatureId}-error` : undefined"
-                  class="h-full w-full min-w-0 border-0 bg-transparent px-2.5 text-right text-sm tabular-nums outline-0"
-                >
-              </span>
-              <span v-if="errors[feature.applicationFeatureId]" :id="`price-extra-${feature.applicationFeatureId}-error`" class="text-right text-xs text-danger">
+              <AffixInput
+                :id="`price-extra-${feature.applicationFeatureId}`"
+                v-model="extras[feature.applicationFeatureId]"
+                :prefix="currency"
+                align="end"
+                inputmode="decimal"
+                :aria-invalid="errors[feature.applicationFeatureId] ? 'true' : undefined"
+                :aria-describedby="errors[feature.applicationFeatureId] ? `price-extra-${feature.applicationFeatureId}-error` : undefined"
+                class="w-44 shrink-0"
+              />
+              <FieldError v-if="errors[feature.applicationFeatureId]" :id="`price-extra-${feature.applicationFeatureId}-error`" class="justify-end text-xs">
                 {{ errors[feature.applicationFeatureId] }}
-              </span>
+              </FieldError>
             </span>
           </div>
         </div>

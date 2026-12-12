@@ -5,6 +5,8 @@ import { computed } from 'vue'
 import LabelCapsule from '@/components/display/LabelCapsule.vue'
 import StatusCapsule from '@/components/display/StatusCapsule.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import AffixInput from '@/components/form/AffixInput.vue'
+import FieldError from '@/components/form/FieldError.vue'
 import { Button } from '@/components/ui/button'
 import { formatDate } from '@/lib/date'
 import { formatMoney } from '@/lib/format'
@@ -126,27 +128,21 @@ const earlierText = (region: Region, price: PriceForm) => `Earlier: ${price.earl
               <span class="text-xs font-normal text-muted-foreground">{{ line.sub }}</span>
             </span>
             <span class="flex flex-col items-end gap-0.5">
-              <span
-                :class="[
-                  'inline-flex h-9 w-39 shrink-0 items-center overflow-clip rounded-lg border bg-card focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-foreground',
-                  errors[line.id] ? 'border-danger' : (published && line.changed ? 'border-foreground' : 'border-input'),
-                  locked(price) && 'opacity-60',
-                ]"
-              >
-                <span class="inline-flex h-full items-center border-r px-2 text-xs text-muted-foreground">{{ block.region.currency }}</span>
-                <input
-                  :id="line.id"
-                  :value="line.get()"
-                  inputmode="decimal"
-                  :disabled="locked(price)"
-                  :aria-invalid="errors[line.id] ? 'true' : undefined"
-                  :aria-describedby="errors[line.id] ? `${line.id}-error` : undefined"
-                  class="h-full w-full min-w-0 border-0 bg-transparent px-2.5 text-right text-sm tabular-nums outline-0"
-                  :data-test="line.main ? `price-amount-${block.region.name}-${gateway.name}` : undefined"
-                  @input="event => line.set((event.target as HTMLInputElement).value)"
-                >
-              </span>
-              <span v-if="errors[line.id]" :id="`${line.id}-error`" class="text-right text-xs text-danger">{{ errors[line.id] }}</span>
+              <AffixInput
+                :id="line.id"
+                :model-value="line.get()"
+                :prefix="block.region.currency"
+                align="end"
+                :highlight="published && line.changed"
+                inputmode="decimal"
+                :disabled="locked(price)"
+                :aria-invalid="errors[line.id] ? 'true' : undefined"
+                :aria-describedby="errors[line.id] ? `${line.id}-error` : undefined"
+                class="w-39 shrink-0"
+                :data-test="line.main ? `price-amount-${block.region.name}-${gateway.name}` : undefined"
+                @update:model-value="line.set"
+              />
+              <FieldError v-if="errors[line.id]" :id="`${line.id}-error`" class="justify-end text-xs">{{ errors[line.id] }}</FieldError>
             </span>
           </div>
 

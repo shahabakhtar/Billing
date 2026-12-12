@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { AvailabilityStatus } from '@/components/form/AvailabilityInput.vue'
 import type { CurrencyCode } from '@/lib/currencies'
+import { fieldErrors, pageError } from '@/lib/forms'
 import type { RegionDetails } from '@/services/regions'
 import { LoaderCircle } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import AvailabilityInput from '@/components/form/AvailabilityInput.vue'
 import CurrencySelect from '@/components/form/CurrencySelect.vue'
@@ -46,7 +46,7 @@ watch(() => [props.open, props.regionId] as const, async ([open, id]) => {
     currency.value = region.value.currency
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Couldn\'t load the region. Please try again.'
+    error.value = pageError(failure, 'Couldn\'t load the region. Please try again.') ?? 'Couldn\'t load the region. Please try again.'
   }
   finally {
     loading.value = false
@@ -77,8 +77,9 @@ function checkName(value: string) {
 
 async function save() {
   tried.value = true
-  if (nameError.value || nameStatus.value === 'checking') {
-    await nextTick()
+  if (nameError.value)
+    return
+  if (nameStatus.value === 'checking') {
     document.getElementById('region-name')?.focus()
     return
   }
@@ -92,12 +93,9 @@ async function save() {
     emit('saved', saved)
   }
   catch (failure) {
-    const keyed = (key: string) => failure instanceof ApiError
-      ? failure.errors.find(item => String(item.key ?? '').toLowerCase() === key)?.message ?? undefined
-      : undefined
-    serverErrors.value = { name: keyed('name'), currency: keyed('currency') }
-    if (!serverErrors.value.name && !serverErrors.value.currency)
-      error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    const fields = fieldErrors(failure)
+    serverErrors.value = { name: fields.name, currency: fields.currency }
+    error.value = pageError(failure, 'Something went wrong. Please try again.', ['name', 'currency'])
   }
   finally {
     saving.value = false
@@ -108,7 +106,7 @@ async function save() {
 <template>
   <Dialog :open="open" @update:open="value => !value && !saving && emit('cancel')">
     <DialogContent class="sm:max-w-[480px]" :show-close-button="false">
-      <form class="flex flex-col gap-4" novalidate @submit.prevent="save">
+      <form v-scroll-to-error class="flex flex-col gap-4" novalidate @submit.prevent="save">
         <DialogHeader>
           <DialogTitle class="text-lg">{{ editing ? 'Edit region' : 'Create region' }}</DialogTitle>
           <DialogDescription>

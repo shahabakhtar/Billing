@@ -72,7 +72,7 @@ public class GlobalExceptionHandlerMiddleware(RequestDelegate next)
             UserVisibleException userVisibleEx => WriteDomainErrorAsync(
                 context,
                 StatusCodes.Status400BadRequest,
-                new ErrorObject(userVisibleEx.Message, "Request Failed", "UserVisibleException", false, key: userVisibleEx.Key)),
+                new ErrorObject(userVisibleEx.Message, "Request Failed", "UserVisibleException", userVisibleEx.ShowToast && userVisibleEx.Key is null, key: userVisibleEx.Key)),
 
             System.ComponentModel.DataAnnotations.ValidationException dataAnnotationEx => WriteDomainErrorAsync(
                 context,

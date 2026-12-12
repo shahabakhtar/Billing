@@ -2,14 +2,14 @@
 import type { GatewayDetails } from '@/services/gateways'
 import { LoaderCircle } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
-import { ApiError } from '@/api/errors'
 import StatusCapsule from '@/components/display/StatusCapsule.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { getGateway } from '@/services/gateways'
-import RoleTile from '../../roles/components/RoleTile.vue'
+import RoleTile from '../../../roles/components/RoleTile.vue'
+import { pageError } from '@/lib/forms'
 
 /** View only: gateways are set up in code, so nothing here can be changed. */
 const props = defineProps<{ gatewayId: string | null }>()
@@ -28,7 +28,7 @@ watch(() => props.gatewayId, async (id) => {
     gateway.value = await getGateway(id)
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Couldn\'t load the gateway. Please try again.'
+    error.value = pageError(failure, 'Couldn\'t load the gateway. Please try again.') ?? 'Couldn\'t load the gateway. Please try again.'
   }
   finally {
     loading.value = false

@@ -23,6 +23,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { formatDate, formatDateTime, formatRecent, toDate } from '@/lib/date'
 import { Permissions } from '@/lib/permissions'
+import { fieldErrors, pageError } from '@/lib/forms'
 import {
   cancelInvitation,
   deleteAdminUser,
@@ -34,7 +35,7 @@ import {
 } from '@/services/adminUsers'
 import { useAuthStore } from '@/stores/auth'
 import { RouterLink } from 'vue-router'
-import ChangeRoleDialog from '../components/ChangeRoleDialog.vue'
+import ChangeRoleDialog from '../components/dialogs/ChangeRoleDialog.vue'
 import { statusNote, statusTone } from '../userStatus'
 
 const AVATAR_COLORS: { hex: string, label: string }[] = [
@@ -92,7 +93,7 @@ async function load() {
     if (failure instanceof ApiError && failure.status === 404)
       notFound.value = true
     else
-      loadError.value = failure instanceof ApiError ? failure.message : 'Could not load this admin.'
+      loadError.value = pageError(failure, 'Could not load this admin.') ?? 'Could not load this admin.'
   }
   finally {
     loading.value = false
@@ -168,19 +169,10 @@ async function saveProfile() {
     toast.success('Profile updated')
   }
   catch (failure) {
-    if (failure instanceof ApiError) {
-      for (const e of failure.errors ?? []) {
-        const key = String(e.key ?? '').toLowerCase()
-        const msg = e.message ?? failure.message
-        if (key === 'firstname' || key === 'name') serverErrors.firstName = msg
-        else if (key === 'email') serverErrors.email = msg
-        else serverErrors.other = msg
-      }
-      if (!failure.errors?.length) serverErrors.other = failure.message
-    }
-    else {
-      serverErrors.other = 'Something went wrong. Please try again.'
-    }
+    const fields = fieldErrors(failure)
+    serverErrors.firstName = fields.firstName ?? fields.name ?? ''
+    serverErrors.email = fields.email ?? ''
+    serverErrors.other = pageError(failure, 'Something went wrong. Please try again.', ['firstName', 'name', 'email']) ?? ''
   }
   finally {
     saving.value = false
@@ -203,7 +195,7 @@ async function runAction(action: () => Promise<AdminUser | unknown>, onSuccess: 
     onSuccess(result as AdminUser | undefined)
   }
   catch (failure) {
-    actionError.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    actionError.value = pageError(failure, 'Something went wrong. Please try again.')
   }
   finally {
     actionLoading.value = false
@@ -255,7 +247,8 @@ async function confirmResend() {
     toast.success('Invitation resent')
   }
   catch (failure) {
-    toast.error(failure instanceof ApiError ? failure.message : 'Could not resend invitation.')
+    const message = pageError(failure, 'Could not resend invitation.')
+    if (message) toast.error(message)
   }
 }
 
@@ -418,7 +411,7 @@ function onRoleChanged(roleName: string) {
         </div>
 
         <!-- edit mode -->
-        <form v-else class="p-5" novalidate @submit.prevent="saveProfile">
+        <form v-else v-scroll-to-error class="p-5" novalidate @submit.prevent="saveProfile">
           <div class="grid grid-cols-2 gap-x-6 gap-y-4">
             <FormField id="user-firstName" label="First name" :error="nameError">
               <template #default="field">

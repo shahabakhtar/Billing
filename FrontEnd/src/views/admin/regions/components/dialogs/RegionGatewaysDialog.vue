@@ -4,12 +4,12 @@ import type { Gateway } from '@/services/gateways'
 import type { GatewayImpact, RegionDetails, RegionGateway } from '@/services/regions'
 import { ChevronDown, ChevronUp, LoaderCircle } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
-import { ApiError } from '@/api/errors'
 import StatusDot from '@/components/display/StatusDot.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import ConfirmDialog from '@/components/feedback/ConfirmDialog.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { pageError } from '@/lib/forms'
 import {
   attachRegionGateway,
   detachRegionGateway,
@@ -48,7 +48,7 @@ watch(() => [props.open, props.regionId] as const, async ([open, id]) => {
     gateways.value = all
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Couldn\'t load the gateways. Please try again.'
+    error.value = pageError(failure, 'Couldn\'t load the gateways. Please try again.') ?? 'Couldn\'t load the gateways. Please try again.'
   }
   finally {
     loading.value = false
@@ -75,7 +75,7 @@ async function run(key: string, action: () => Promise<RegionDetails>) {
     return true
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    error.value = pageError(failure, 'Something went wrong. Please try again.')
     return false
   }
   finally {
@@ -101,7 +101,7 @@ async function toggle(link: RegionGateway) {
     impact.value = await getGatewayImpact(region.value!.id, link.gatewayId)
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    error.value = pageError(failure, 'Something went wrong. Please try again.')
   }
   finally {
     busy.value = null
@@ -118,7 +118,7 @@ async function confirmDisable() {
     impact.value = null
   }
   catch (failure) {
-    impactError.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    impactError.value = pageError(failure, 'Something went wrong. Please try again.')
   }
   finally {
     disabling.value = false

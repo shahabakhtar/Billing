@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { AdminUser } from '@/services/adminUsers'
 import { computed, ref, watch } from 'vue'
-import { ApiError } from '@/api/errors'
 import { tableColumns } from '@/components/data/columns'
 import DataTable from '@/components/data/DataTable.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
 import UserIdentity from '@/components/display/UserIdentity.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import { formatRecent } from '@/lib/date'
+import { pageError } from '@/lib/forms'
 import { listAdminUsersWithRole } from '@/services/adminUsers'
 import { useAuthStore } from '@/stores/auth'
 import { statusTone } from '../../users/userStatus'
@@ -33,7 +33,7 @@ watch(() => props.roleId, async (roleId) => {
     loaded.value = true
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    error.value = pageError(failure, 'Something went wrong. Please try again.') ?? 'Something went wrong. Please try again.'
   }
   finally {
     loading.value = false

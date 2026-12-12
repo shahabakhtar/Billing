@@ -16,11 +16,12 @@ import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDateTime } from '@/lib/date'
 import { Permissions } from '@/lib/permissions'
+import { pageError } from '@/lib/forms'
 import { enableFeature, getApplication } from '@/services/applications'
 import { useAuthStore } from '@/stores/auth'
 import RoleTile from '../../roles/components/RoleTile.vue'
-import DisableFeatureDialog from '../components/DisableFeatureDialog.vue'
-import FeatureHistoryDialog from '../components/FeatureHistoryDialog.vue'
+import DisableFeatureDialog from '../components/dialogs/DisableFeatureDialog.vue'
+import FeatureHistoryDialog from '../components/dialogs/FeatureHistoryDialog.vue'
 
 const props = defineProps<{ id: string }>()
 
@@ -43,7 +44,7 @@ async function load() {
     if (failure instanceof ApiError && failure.status === 404)
       notFound.value = true
     else
-      loadError.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+      loadError.value = pageError(failure, 'Something went wrong. Please try again.') ?? 'Something went wrong. Please try again.'
   }
   finally {
     loading.value = false
@@ -94,7 +95,7 @@ async function confirmEnable() {
     enabling.value = null
   }
   catch (failure) {
-    enableError.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    enableError.value = pageError(failure, 'Something went wrong. Please try again.')
   }
   finally {
     enablingBusy.value = false

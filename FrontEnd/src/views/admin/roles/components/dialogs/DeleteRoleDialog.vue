@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import { ApiError } from '@/api/errors'
 import ConfirmDialog from '@/components/feedback/ConfirmDialog.vue'
 import { deleteRole } from '@/services/roles'
+import { pageError } from '@/lib/forms'
 
 const props = defineProps<{ role: { id: string, name: string } | null }>()
 const emit = defineEmits<{ deleted: [], cancel: [] }>()
@@ -23,7 +23,7 @@ async function confirm() {
     emit('deleted')
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    error.value = pageError(failure, 'Something went wrong. Please try again.')
   }
   finally {
     deleting.value = false

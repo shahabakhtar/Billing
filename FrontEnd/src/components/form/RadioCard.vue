@@ -2,7 +2,7 @@
 /** One choice of a radio group, drawn as a bordered card with a title and a line of help. */
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{ value: T, name: string, title: string, disabled?: boolean }>()
-const model = defineModel<T>({ required: true })
+const model = defineModel<T | null>({ required: true })
 </script>
 
 <template>

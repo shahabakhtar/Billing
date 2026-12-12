@@ -46,7 +46,7 @@ function submit() {
 <template>
   <Dialog :open="open" @update:open="value => !value && !saving && emit('cancel')">
     <DialogContent class="sm:max-w-[440px]" :show-close-button="false">
-      <form class="flex flex-col gap-4" novalidate @submit.prevent="submit">
+      <form v-scroll-to-error class="flex flex-col gap-4" novalidate @submit.prevent="submit">
         <DialogHeader>
           <DialogTitle class="text-lg">Schedule {{ planName }}</DialogTitle>
           <DialogDescription>

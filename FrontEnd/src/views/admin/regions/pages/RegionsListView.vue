@@ -3,7 +3,6 @@ import type { Region, RegionListState } from '@/services/regions'
 import { Ellipsis, Plus } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
-import { ApiError } from '@/api/errors'
 import { tableColumns } from '@/components/data/columns'
 import ListTable from '@/components/data/ListTable.vue'
 import StatusCapsule from '@/components/display/StatusCapsule.vue'
@@ -15,12 +14,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Permissions } from '@/lib/permissions'
+import { pageError } from '@/lib/forms'
 import { listRegions, setDefaultRegion } from '@/services/regions'
 import { useAuthStore } from '@/stores/auth'
-import RegionCountriesDialog from '../components/RegionCountriesDialog.vue'
+import RegionCountriesDialog from '../components/dialogs/RegionCountriesDialog.vue'
 import RegionCountriesPopover from '../components/RegionCountriesPopover.vue'
-import RegionDialog from '../components/RegionDialog.vue'
-import RegionGatewaysDialog from '../components/RegionGatewaysDialog.vue'
+import RegionDialog from '../components/dialogs/RegionDialog.vue'
+import RegionGatewaysDialog from '../components/dialogs/RegionGatewaysDialog.vue'
 
 const auth = useAuthStore()
 const canCreate = computed(() => auth.can(Permissions.RegionsCreate))
@@ -79,7 +79,7 @@ async function makeDefault() {
     await reload()
   }
   catch (failure) {
-    defaultError.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    defaultError.value = pageError(failure, 'Something went wrong. Please try again.')
   }
   finally {
     settingDefault.value = false

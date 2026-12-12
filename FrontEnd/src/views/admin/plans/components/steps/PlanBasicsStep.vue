@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import AvailabilityInput from '@/components/form/AvailabilityInput.vue'
 import FormField from '@/components/form/FormField.vue'
 import RadioCard from '@/components/form/RadioCard.vue'
+import RadioCardGroup from '@/components/form/RadioCardGroup.vue'
 import Textarea from '@/components/form/Textarea.vue'
 import { planCodeTaken, planNameTaken } from '@/services/plans'
 import FormSection from '../FormSection.vue'
@@ -74,14 +75,14 @@ const codeError = computed(() => codeStatus.value === 'taken'
     </FormSection>
 
     <FormSection title="Who can choose it" description="Public plans are offered to customers. Private plans are only assigned by an admin.">
-      <fieldset class="m-0 flex flex-wrap gap-2.5 border-0 p-0" :disabled="readonly" aria-label="Who can choose it">
+      <RadioCardGroup id="plan-audience" label="Who can choose it" hide-label :disabled="readonly">
         <RadioCard v-model="form.isPublic" :value="true" name="plan-audience" title="Customers and admins" data-test="audience-customers">
           Shown at sign-up and when an organization changes plan.
         </RadioCard>
         <RadioCard v-model="form.isPublic" :value="false" name="plan-audience" title="Admins only" data-test="audience-admins">
           Hidden from customers. An admin assigns it, for example a negotiated deal.
         </RadioCard>
-      </fieldset>
+      </RadioCardGroup>
     </FormSection>
   </div>
 </template>

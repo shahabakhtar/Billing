@@ -84,7 +84,7 @@ async function confirm() {
 <template>
   <Dialog :open="open" @update:open="value => !value && !saving && emit('cancel')">
     <DialogContent class="sm:max-w-[560px]" :show-close-button="false">
-      <form class="flex flex-col gap-4" novalidate @submit.prevent="confirm">
+      <form v-scroll-to-error class="flex flex-col gap-4" novalidate @submit.prevent="confirm">
         <DialogHeader>
           <DialogTitle class="text-lg">Switch off {{ planName }}?</DialogTitle>
           <DialogDescription>It stops being sold at once. Switching it back on later sells it again but doesn't undo anything below.</DialogDescription>

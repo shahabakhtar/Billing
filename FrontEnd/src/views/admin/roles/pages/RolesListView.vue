@@ -19,7 +19,7 @@ import {
 import { Permissions } from '@/lib/permissions'
 import { getPermissionGroups, listRoles } from '@/services/roles'
 import { useAuthStore } from '@/stores/auth'
-import DeleteRoleDialog from '../components/DeleteRoleDialog.vue'
+import DeleteRoleDialog from '../components/dialogs/DeleteRoleDialog.vue'
 import RoleTile from '../components/RoleTile.vue'
 
 const auth = useAuthStore()

@@ -9,7 +9,7 @@ import PageHeader from '@/components/page/PageHeader.vue'
 import { Button } from '@/components/ui/button'
 import { listGateways } from '@/services/gateways'
 import RoleTile from '../../roles/components/RoleTile.vue'
-import GatewayDetailsDialog from '../components/GatewayDetailsDialog.vue'
+import GatewayDetailsDialog from '../components/dialogs/GatewayDetailsDialog.vue'
 
 function toRow(gateway: Gateway) {
   return {

@@ -2,13 +2,13 @@
 import type { Country, CountryOption, RegionDetails } from '@/services/regions'
 import { LoaderCircle } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
-import { ApiError } from '@/api/errors'
 import SearchInput from '@/components/data/SearchInput.vue'
 import FlagIcon from '@/components/display/FlagIcon.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { addRegionCountry, getRegion, lookupAllCountries, moveRegionCountry, removeRegionCountry } from '@/services/regions'
+import { pageError } from '@/lib/forms'
 
 const MAX_MATCHES = 8
 
@@ -36,7 +36,7 @@ watch(() => [props.open, props.regionId] as const, async ([open, id]) => {
     world.value = countries.items
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Couldn\'t load the countries. Please try again.'
+    error.value = pageError(failure, 'Couldn\'t load the countries. Please try again.') ?? 'Couldn\'t load the countries. Please try again.'
   }
   finally {
     loading.value = false
@@ -78,7 +78,7 @@ async function run(code: string, action: () => Promise<RegionDetails>, regionIdA
     dirty = true
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    error.value = pageError(failure, 'Something went wrong. Please try again.')
   }
   finally {
     busyCode.value = null

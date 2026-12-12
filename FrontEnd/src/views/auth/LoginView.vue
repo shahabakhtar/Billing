@@ -83,7 +83,7 @@ async function signIn() {
           </template>
         </AppAlert>
 
-        <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
+        <form v-scroll-to-error class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
           <FormField id="email" v-slot="field" label="Email" :error="emailError">
             <Input
               v-model="form.email"

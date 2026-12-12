@@ -4,7 +4,7 @@ import type { CatalogApplication, PlanDetails, PublishCheck } from '@/services/p
 import type { Region } from '@/services/regions'
 import type { FormErrors, PlanForm, PriceForm, StepKey } from '../planForm'
 import { Check, ChevronLeft, Clock, LoaderCircle } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
@@ -16,7 +16,7 @@ import Skeleton from '@/components/feedback/Skeleton.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { formatDate, formatDateTime } from '@/lib/date'
-import { pageError as pageMessage } from '@/lib/forms'
+import { focusFirstError, pageError as pageMessage } from '@/lib/forms'
 import { Permissions } from '@/lib/permissions'
 import {
   cancelScheduledPublish,
@@ -155,10 +155,7 @@ async function validate(key: StepKey, focus = true) {
   if (!first) return true
   if (focus) {
     step.value = key
-    await nextTick()
-    const field = document.getElementById(first)
-    field?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    field?.focus({ preventScroll: true })
+    await focusFirstError()
   }
   return false
 }

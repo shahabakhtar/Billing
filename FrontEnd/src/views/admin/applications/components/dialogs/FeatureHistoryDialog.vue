@@ -2,11 +2,11 @@
 import type { ApplicationFeature, FeatureHistoryEntry } from '@/services/applications'
 import { LoaderCircle } from '@lucide/vue'
 import { ref, watch } from 'vue'
-import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatDateTime } from '@/lib/date'
+import { pageError } from '@/lib/forms'
 import { getFeatureHistory } from '@/services/applications'
 
 /** Every time a feature was disabled or enabled, newest first. View only. */
@@ -26,7 +26,7 @@ async function load() {
     entries.value = await getFeatureHistory(props.applicationId, props.feature.id)
   }
   catch (failure) {
-    error.value = failure instanceof ApiError ? failure.message : 'Couldn\'t load the history. Please try again.'
+    error.value = pageError(failure, 'Couldn\'t load the history. Please try again.') ?? 'Couldn\'t load the history. Please try again.'
   }
   finally {
     loading.value = false

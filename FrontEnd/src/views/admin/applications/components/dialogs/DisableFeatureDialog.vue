@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import type { ApplicationDetails, ApplicationFeature, FeatureDisabledReason } from '@/services/applications'
 import { LoaderCircle } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import CheckboxField from '@/components/form/CheckboxField.vue'
 import FormField from '@/components/form/FormField.vue'
+import RadioCard from '@/components/form/RadioCard.vue'
+import RadioCardGroup from '@/components/form/RadioCardGroup.vue'
 import Textarea from '@/components/form/Textarea.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { disableFeature } from '@/services/applications'
+import { fieldErrors, pageError } from '@/lib/forms'
 
 /** Disables a feature for every organization, or changes the reason and message of one already disabled. */
 const props = defineProps<{ applicationId: string, applicationName: string, feature: ApplicationFeature | null }>()
@@ -83,12 +85,8 @@ const untilError = computed(() => {
 async function save() {
   if (!props.feature) return
   tried.value = true
-  if (reasonError.value || messageError.value || untilError.value) {
-    await nextTick()
-    const first = reasonError.value ? 'disable-reason-Maintenance' : messageError.value ? 'disable-message' : 'disable-until'
-    document.getElementById(first)?.focus()
+  if (reasonError.value || messageError.value || untilError.value)
     return
-  }
   saving.value = true
   error.value = null
   try {
@@ -101,12 +99,9 @@ async function save() {
     emit('saved', saved)
   }
   catch (failure) {
-    const keyed = (key: string) => failure instanceof ApiError
-      ? failure.errors.find(item => String(item.key ?? '').toLowerCase() === key)?.message ?? undefined
-      : undefined
-    serverErrors.value = { reason: keyed('reason'), message: keyed('message'), until: keyed('until') }
-    if (!serverErrors.value.reason && !serverErrors.value.message && !serverErrors.value.until)
-      error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+    const fields = fieldErrors(failure)
+    serverErrors.value = { reason: fields.reason, message: fields.message, until: fields.until }
+    error.value = pageError(failure, 'Something went wrong. Please try again.', ['reason', 'message', 'until'])
   }
   finally {
     saving.value = false
@@ -117,7 +112,7 @@ async function save() {
 <template>
   <Dialog :open="!!feature" @update:open="value => !value && !saving && emit('cancel')">
     <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[560px]" :show-close-button="false">
-      <form v-if="feature" class="flex flex-col gap-5" novalidate @submit.prevent="save">
+      <form v-if="feature" v-scroll-to-error class="flex flex-col gap-5" novalidate @submit.prevent="save">
         <DialogHeader>
           <DialogTitle class="text-lg">
             {{ changing ? `Change why ${feature.name} is disabled` : `Disable ${feature.name} in ${applicationName}` }}
@@ -129,32 +124,20 @@ async function save() {
           </DialogDescription>
         </DialogHeader>
 
-        <fieldset class="flex flex-col gap-1.5" :aria-describedby="reasonError ? 'disable-reason-error' : undefined">
-          <legend class="mb-1.5 text-sm font-medium">Reason</legend>
-          <label
+        <RadioCardGroup id="disable-reason" label="Reason" :error="reasonError" stacked>
+          <RadioCard
             v-for="option in reasons"
+            :id="`disable-reason-${option.value}`"
             :key="option.value"
-            :class="[
-              'flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 hover:border-c2',
-              reason === option.value ? 'border-foreground' : 'border-input',
-            ]"
+            v-model="reason"
+            :value="option.value"
+            name="disable-reason"
+            :title="option.value"
+            :data-test="`reason-${option.value}`"
           >
-            <input
-              :id="`disable-reason-${option.value}`"
-              v-model="reason"
-              type="radio"
-              name="disable-reason"
-              :value="option.value"
-              class="mt-0.5 size-4 shrink-0 accent-primary"
-              :data-test="`reason-${option.value}`"
-            >
-            <span class="flex flex-col">
-              <span class="text-sm font-medium">{{ option.value }}</span>
-              <span class="text-[13px] leading-snug text-muted-foreground">{{ option.help }}</span>
-            </span>
-          </label>
-          <span v-if="reasonError" id="disable-reason-error" role="alert" class="text-[13px] font-medium text-danger">{{ reasonError }}</span>
-        </fieldset>
+            {{ option.help }}
+          </RadioCard>
+        </RadioCardGroup>
 
         <FormField
           id="disable-message"
