@@ -1,6 +1,7 @@
 using Billing.Application.Abstractions;
 using Billing.Application.DTO;
 using Billing.Application.Exceptions;
+using Billing.Application.Helpers;
 using Billing.Application.Specifications;
 using Billing.Core.Domain.Billing;
 using Billing.Core.Domain.Entities.Billing;
@@ -290,6 +291,7 @@ public sealed class PlanPriceService
     private async Task<BillingPlan> GetPlanToChangeAsync(Guid id, uint? expectedVersion, CancellationToken cancellationToken)
     {
         var plan = await _plans.GetBySpec(new PlanSpecification { Id = id, IncludeApplications = true, IncludePrices = true, AsNoTracking = false }) ?? throw new NotFoundException("Plan", id);
+        UnrestrictedPlanRules.ThrowIfUnrestricted(plan);
         if (expectedVersion != null && expectedVersion != plan.Version)
             throw ChangedByAnotherAdminError();
         return plan;

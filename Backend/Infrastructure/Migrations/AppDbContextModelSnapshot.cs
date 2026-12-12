@@ -566,6 +566,9 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("IsPublic")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsUnrestricted")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -590,6 +593,11 @@ namespace Billing.Infrastructure.Migrations
                     b.HasIndex("Code")
                         .IsUnique()
                         .HasDatabaseName("IX_BillingPlans_Code");
+
+                    b.HasIndex("IsUnrestricted")
+                        .IsUnique()
+                        .HasDatabaseName("IX_BillingPlans_IsUnrestricted")
+                        .HasFilter("\"IsUnrestricted\"");
 
                     b.HasIndex("NameLower")
                         .IsUnique()

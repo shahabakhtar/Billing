@@ -21,7 +21,7 @@ const regions = [{
 function plan(overrides: Partial<PlanDetails['currentVersion']> = {}): PlanDetails {
   return {
     id: 'plan-1', code: 'BUSINESS', name: 'Business', description: '', interval: 'Monthly',
-    isActive: true, isPublic: true, hasSubscriptions: false, currentSubscriptionCount: 0,
+    isActive: true, isPublic: true, isUnrestricted: false, hasSubscriptions: false, currentSubscriptionCount: 0,
     createdAt: '2026-12-01T00:00:00Z', rowVersion: 7,
     currentVersion: {
       id: 'v1', versionNumber: 1, status: 'Published', trialDays: 14, seatBillingModel: 'PerSeat',

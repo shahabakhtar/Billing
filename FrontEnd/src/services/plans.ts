@@ -19,6 +19,7 @@ export interface Plan {
   interval: BillingInterval
   isActive: boolean
   isPublic: boolean
+  isUnrestricted: boolean
   createdAt: string
   currentSubscriptionCount: number
   currentVersion: {
@@ -88,6 +89,8 @@ export interface PlanDetails {
   interval: BillingInterval
   isActive: boolean
   isPublic: boolean
+  /** Our internal plan: read-only, the server refuses every change. */
+  isUnrestricted: boolean
   /** Any subscription ever: the interval and code are locked once there is one. */
   hasSubscriptions: boolean
   currentSubscriptionCount: number

@@ -26,6 +26,7 @@ public sealed class PlanDto
     public BillingInterval Interval { get; set; }
     public bool IsActive { get; set; }
     public bool IsPublic { get; set; }
+    public bool IsUnrestricted { get; set; }
     public DateTime CreatedAt { get; set; }
     public int CurrentSubscriptionCount { get; set; }
     public PlanVersionSummaryDto CurrentVersion { get; set; } = new();
@@ -56,6 +57,9 @@ public sealed class PlanDetailsDto
     public BillingInterval Interval { get; set; }
     public bool IsActive { get; set; }
     public bool IsPublic { get; set; }
+
+    // Read-only: the server refuses every change to it.
+    public bool IsUnrestricted { get; set; }
 
     // Any subscription ever, of any status: the interval and code are locked once there is one.
     public bool HasSubscriptions { get; set; }

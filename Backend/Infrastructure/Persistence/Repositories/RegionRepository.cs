@@ -26,7 +26,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
                 Currency = region.Currency,
                 IsActive = region.IsActive,
                 IsDefault = region.IsDefault,
-                HasPrices = _context.BillingPlanPrices.Any(price => price.BillingRegionId == region.Id),
+                HasPrices = _context.BillingPlanPrices.Any(price => price.BillingRegionId == region.Id && !price.Version.Plan.IsUnrestricted),
                 Countries = region.Countries
                     .OrderBy(country => country.Country.Name)
                     .Select(country => new CountryDto { Code = country.CountryCode, Name = country.Country.Name })
@@ -43,7 +43,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
                         IsEnabled = link.IsEnabled,
                         SortOrder = link.SortOrder,
                         PriceCount = _context.BillingPlanPrices.Count(price =>
-                            price.BillingGatewayId == link.BillingGatewayId && price.BillingRegionId == region.Id)
+                            price.BillingGatewayId == link.BillingGatewayId && price.BillingRegionId == region.Id && !price.Version.Plan.IsUnrestricted)
                     })
                     .ToList()
             })
@@ -75,7 +75,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
     }
 
     public Task<bool> HasPricesAsync(Guid regionId, CancellationToken cancellationToken = default)
-        => _context.BillingPlanPrices.AnyAsync(price => price.BillingRegionId == regionId, cancellationToken);
+        => _context.BillingPlanPrices.AnyAsync(price => price.BillingRegionId == regionId && !price.Version.Plan.IsUnrestricted, cancellationToken);
 
     public async Task<RegionSaveResult> SaveRegionAsync(BillingRegion region, bool isNew, CancellationToken cancellationToken = default)
     {
@@ -93,6 +93,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
             if (isNew)
                 _context.BillingRegions.Add(region);
             await _context.SaveChangesAsync(cancellationToken);
+            await KeepUnrestrictedPlanPriceAsync(region, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return RegionSaveResult.Saved;
         }
@@ -106,6 +107,36 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
             _context.ChangeTracker.Clear();
             return violation.ConstraintName == AppDbContext.RegionNameIndex ? RegionSaveResult.NameUsed : RegionSaveResult.CodeUsed;
         }
+    }
+
+    // The Unrestricted plan has a 0 Cash price in every region, in the region's currency (see UnrestrictedPlanSeeder).
+    private async Task KeepUnrestrictedPlanPriceAsync(BillingRegion region, CancellationToken cancellationToken)
+    {
+        var versionId = await _context.BillingPlanVersions
+            .Where(version => version.IsCurrent && version.Plan.IsUnrestricted)
+            .Select(version => (Guid?)version.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (versionId == null)
+            return;
+
+        var cashId = await _context.BillingGateways.Where(gateway => gateway.Code == BillingGateways.Cash).Select(gateway => gateway.Id).SingleAsync(cancellationToken);
+        var changed = await _context.BillingPlanPrices
+            .Where(price => price.BillingPlanVersionId == versionId && price.BillingRegionId == region.Id && price.BillingGatewayId == cashId && price.IsActive)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(price => price.Currency, region.Currency), cancellationToken);
+        if (changed > 0)
+            return;
+
+        _context.BillingPlanPrices.Add(new BillingPlanPrice
+        {
+            Id = Guid.NewGuid(),
+            BillingPlanVersionId = versionId.Value,
+            BillingRegionId = region.Id,
+            BillingGatewayId = cashId,
+            Currency = region.Currency,
+            Amount = 0,
+            CreatedAt = DateTime.UtcNow
+        });
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
     public Task<bool> IsNameUsedAsync(string name, Guid? exceptId, CancellationToken cancellationToken = default)
@@ -324,7 +355,7 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
                 && link.Gateway.IsActive
                 && !link.Gateway.IsCash, cancellationToken);
         var priceCount = await _context.BillingPlanPrices
-            .CountAsync(price => price.BillingGatewayId == gateway.Id && price.BillingRegionId == regionId, cancellationToken);
+            .CountAsync(price => price.BillingGatewayId == gateway.Id && price.BillingRegionId == regionId && !price.Version.Plan.IsUnrestricted, cancellationToken);
 
         return new GatewayImpactDto
         {
