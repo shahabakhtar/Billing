@@ -5,17 +5,18 @@ import { ChevronLeft, LoaderCircle, Send } from '@lucide/vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
-import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
+import EmailInput, { type EmailCheckStatus } from '@/components/form/EmailInput.vue'
 import FormField from '@/components/form/FormField.vue'
+import Textarea from '@/components/form/Textarea.vue'
 import PageHeader from '@/components/page/PageHeader.vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { createAdminUser } from '@/services/adminUsers'
+import { createAdminUser, emailTaken } from '@/services/adminUsers'
 import { lookupRoles } from '@/services/roles'
-import EmailAvailabilityInput, { type EmailCheckStatus } from '../components/EmailAvailabilityInput.vue'
 import RoleSelect from '../components/RoleSelect.vue'
+import { fieldErrors, pageError } from '@/lib/forms'
 
 const router = useRouter()
 
@@ -108,20 +109,11 @@ async function submit() {
     router.push({ name: 'admin-user', params: { id: created.id } })
   }
   catch (failure) {
-    if (failure instanceof ApiError) {
-      for (const e of failure.errors ?? []) {
-        const key = String(e.key ?? '').toLowerCase()
-        const msg = e.message ?? failure.message
-        if (key === 'firstname' || key === 'name') serverErrors.firstName = msg
-        else if (key === 'email') serverErrors.email = msg
-        else if (key === 'roleid' || key === 'role') serverErrors.roleId = msg
-        else serverErrors.other = msg
-      }
-      if (!failure.errors?.length) serverErrors.other = failure.message
-    }
-    else {
-      serverErrors.other = 'Something went wrong. Please try again.'
-    }
+    const fields = fieldErrors(failure)
+    serverErrors.firstName = fields.firstName ?? fields.name ?? ''
+    serverErrors.email = fields.email ?? ''
+    serverErrors.roleId = fields.roleId ?? fields.role ?? ''
+    serverErrors.other = pageError(failure, 'Something went wrong. Please try again.', ['firstName', 'name', 'email', 'roleId', 'role']) ?? ''
   }
   finally {
     saving.value = false
@@ -144,24 +136,13 @@ async function submit() {
     description="We email them a link to set their own password. They show as Invited until they accept."
   />
 
-  <!-- Error banner -->
-  <div
-    v-if="submitted && hasErrors"
-    role="alert"
-    class="flex items-start gap-3 rounded-xl border border-danger/30 bg-danger/5 px-4 py-3.5"
-  >
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="mt-0.5 shrink-0 text-danger" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" /><path d="M12 7v5M12 16.5v.5" />
-    </svg>
-    <div class="flex flex-col gap-0.5">
-      <span class="text-sm font-medium">{{ errorTitle }}</span>
-      <span class="text-[13px] text-muted-foreground">Fix the highlighted fields, then create the admin again.</span>
-    </div>
-  </div>
+  <AppAlert v-if="submitted && hasErrors" variant="danger" :title="errorTitle">
+    Fix the highlighted fields, then create the admin again.
+  </AppAlert>
 
-  <AppAlert v-if="serverErrors.other" variant="danger" :message="serverErrors.other" />
+  <AppAlert v-if="serverErrors.other" variant="danger" :title="serverErrors.other" />
 
-  <form novalidate @submit.prevent="submit">
+  <form v-scroll-to-error novalidate @submit.prevent="submit">
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px] lg:items-start">
 
       <!-- ── Left column: 3 cards ── -->
@@ -184,7 +165,7 @@ async function submit() {
             </div>
 
             <FormField id="create-email" label="Work email" :error="emailError" v-slot="field">
-              <EmailAvailabilityInput v-bind="field" v-model="form.email" v-model:status="emailStatus" data-test="email" />
+              <EmailInput v-bind="field" v-model="form.email" v-model:status="emailStatus" :check="email => emailTaken(email).then(result => result.taken)" data-test="email" />
             </FormField>
 
             <div class="grid grid-cols-2 gap-4">
@@ -212,7 +193,7 @@ async function submit() {
             <div v-if="rolesLoading" class="text-sm text-muted-foreground">
               Loading roles…
             </div>
-            <AppAlert v-else-if="rolesError" variant="danger" :message="rolesError" />
+            <AppAlert v-else-if="rolesError" variant="danger" :title="rolesError" />
             <template v-else>
               <FormField id="create-role" :error="roleError" label="" v-slot="field">
                 <RoleSelect v-bind="field" v-model="form.roleId" :roles="roles" data-test="role" />
@@ -232,14 +213,7 @@ async function submit() {
           </CardHeader>
           <div class="px-6 pb-2">
             <FormField id="create-note" label="Personal note" optional hint="Added to the invitation email." v-slot="field">
-              <textarea
-                :id="field.id"
-                v-model="form.note"
-                data-test="note"
-                rows="3"
-                class="border-input hover:border-c2 focus-visible:border-ring focus-visible:ring-ring/20 w-full min-w-0 rounded-lg border bg-card px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-3"
-                :aria-describedby="field['aria-describedby']"
-              />
+              <Textarea v-bind="field" v-model="form.note" rows="3" data-test="note" />
             </FormField>
           </div>
           <CardFooter class="flex flex-wrap items-center justify-between gap-2">

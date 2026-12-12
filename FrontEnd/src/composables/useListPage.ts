@@ -4,47 +4,43 @@ import type { ListQueryConfig } from '@/lib/listQuery'
 import { useDebounceFn } from '@vueuse/core'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ApiError } from '@/api/errors'
+import { pageError } from '@/lib/forms'
 import { hasActiveFilters, nextSort, parseListQuery, toListQuery } from '@/lib/listQuery'
 
 const SEARCH_DELAY_MS = 300
+const TRY_AGAIN = 'Please try again.'
+
+type AnyListState = ListState<Record<string, unknown>, string>
 
 /**
- * Everything a paged list page does besides drawing it: keeps search, filters, sort and page in the URL,
- * loads the page whenever they change (ignoring answers that arrive out of order), debounces the search box,
- * and moves back to the last page when a link points past it.
- *
- *   const list = useListPage(adminUserListQuery, listAdminUsers)
+ * What ListTable does besides drawing: keeps search, filters, sort and page in the URL, loads the page whenever
+ * they change (ignoring answers that arrive out of order), debounces the search box, and moves back to the last
+ * page when a link points past it. Nothing loads until `start()`.
  */
-export function useListPage<TItem, TFilters extends Record<string, unknown>, TSort extends string>(
-  config: ListQueryConfig<TFilters, TSort>,
-  fetchPage: (state: ListState<TFilters, TSort>) => Promise<PaginatedResponse<TItem>>,
+export function useListPage<TItem>(
+  config: () => ListQueryConfig<Record<string, unknown>, string>,
+  fetchPage: (state: AnyListState) => Promise<PaginatedResponse<TItem>>,
 ) {
   const route = useRoute()
   const router = useRouter()
 
   // ── State in the URL ──
-  const state = computed(() => parseListQuery(route.query, config))
+  const state = computed(() => parseListQuery(route.query, config()))
 
   /** Changes the list; any change except paging itself goes back to page 1. */
-  function update(change: Partial<ListState<TFilters, TSort>>) {
+  function update(change: Partial<AnyListState>) {
     const next = { ...state.value, ...change }
     if (!('page' in change))
       next.page = 1
-    return router.replace({ query: toListQuery(next, config) })
+    return router.replace({ query: toListQuery(next, config()) })
   }
 
-  function setFilter<K extends keyof TFilters>(key: K, value: TFilters[K] | undefined) {
+  function setFilter(key: string, value: unknown) {
     return update({ filters: { ...state.value.filters, [key]: value } })
   }
 
-  function sortBy(column: TSort) {
-    return update(nextSort(state.value, column, config))
-  }
-
-  /** Whether `column` is the sorted one, and in which direction; for SortableHeader. */
-  function sortOf(column: TSort) {
-    return { active: state.value.sort === column, dir: state.value.dir }
+  function sortBy(column: string) {
+    return update(nextSort(state.value, column, config()))
   }
 
   // ── Search box (debounced into the URL) ──
@@ -63,13 +59,6 @@ export function useListPage<TItem, TFilters extends Record<string, unknown>, TSo
     searchText.value = ''
     return update({ search: '', filters: {} })
   }
-
-  // ── Selection (for DataTable's checkboxes) ──
-  /** Keys of the selected rows. Covers the page on screen only, so it clears whenever the list changes. */
-  const selected = ref<(string | number)[]>([])
-  watch(() => JSON.stringify(state.value), () => {
-    selected.value = []
-  })
 
   // ── Loading ──
   const items = shallowRef<TItem[]>([])
@@ -91,9 +80,6 @@ export function useListPage<TItem, TFilters extends Record<string, unknown>, TSo
       if (ticket !== latest)
         return
       items.value = page.items
-      // After a reload (e.g. a bulk action), keep only the rows that are still there.
-      const present = new Set(page.items.map(item => (item as { id?: string | number }).id))
-      selected.value = selected.value.filter(key => present.has(key))
       totalItems.value = page.totalItems
       totalPages.value = Math.max(1, page.totalPages)
       loaded.value = true
@@ -103,7 +89,7 @@ export function useListPage<TItem, TFilters extends Record<string, unknown>, TSo
     catch (failure) {
       if (ticket !== latest)
         return
-      error.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+      error.value = pageError(failure, TRY_AGAIN) ?? TRY_AGAIN
     }
     finally {
       if (ticket === latest)
@@ -111,18 +97,22 @@ export function useListPage<TItem, TFilters extends Record<string, unknown>, TSo
     }
   }
 
-  watch(() => JSON.stringify(state.value), load, { immediate: true })
+  let started = false
+  function start() {
+    if (started)
+      return
+    started = true
+    watch(() => JSON.stringify(state.value), load, { immediate: true })
+  }
 
   return {
     state,
     update,
     setFilter,
     sortBy,
-    sortOf,
     searchText,
     hasFilters,
     clearFilters,
-    selected,
     items,
     totalItems,
     totalPages,
@@ -130,5 +120,6 @@ export function useListPage<TItem, TFilters extends Record<string, unknown>, TSo
     loaded,
     error,
     reload: load,
+    start,
   }
 }

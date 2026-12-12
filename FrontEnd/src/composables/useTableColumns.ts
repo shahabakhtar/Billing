@@ -1,27 +1,35 @@
+import type { Ref } from 'vue'
 import type { DataColumn } from '@/components/data/columns'
 import { useLocalStorage } from '@vueuse/core'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 /**
- * Which columns of a table are shown, remembered per browser. Returns the visible columns for DataTable and the
- * props for ColumnsMenu:
- *
- *   const table = useTableColumns('billing.adminUsers.columns', columns)
- *   <ColumnsMenu v-model="table.visibility.value" v-bind="table.menu" />
- *   <DataTable :columns="table.visible.value" … />
+ * Which columns of a table are shown. The admin's choices are remembered under `storageKey` when given; a column
+ * they never touched follows its own default.
  */
-export function useTableColumns<S extends string>(storageKey: string, columns: DataColumn<S>[]) {
-  const hideable = columns.filter(column => column.hideable || column.hiddenByDefault)
-  const defaults: Record<string, boolean> = Object.fromEntries(hideable.map(column => [column.key, !column.hiddenByDefault]))
+export function useTableColumns(storageKey: string | undefined, columns: Ref<DataColumn[]>) {
+  const visibility: Ref<Record<string, boolean>> = storageKey
+    ? useLocalStorage<Record<string, boolean>>(storageKey, {})
+    : ref({})
 
-  const visibility = useLocalStorage<Record<string, boolean>>(storageKey, { ...defaults }, { mergeDefaults: true })
-  const visible = computed(() => columns.filter(column => !(column.key in defaults) || visibility.value[column.key]))
+  const isShown = (column: DataColumn) => !column.hideable || (visibility.value[column.key] ?? !column.hiddenByDefault)
+  const visible = computed(() => columns.value.filter(isShown))
 
-  const menu = {
-    options: hideable.map(({ key, label }) => ({ key, label })),
-    defaults,
-    fixed: columns.filter(column => !(column.key in defaults)).map(column => column.label),
-  }
+  const menu = computed(() => {
+    const hideable = columns.value.filter(column => column.hideable)
+    return {
+      options: hideable.map(({ key, label }) => ({ key, label })),
+      defaults: Object.fromEntries(hideable.map(column => [column.key, !column.hiddenByDefault])),
+      fixed: columns.value.filter(column => !column.hideable && !column.actions).map(column => column.label),
+    }
+  })
 
-  return { visibility, visible, menu }
+  const state = computed({
+    get: () => Object.fromEntries(menu.value.options.map(({ key }) => [key, isShown(columns.value.find(column => column.key === key)!)])),
+    set: (value: Record<string, boolean>) => {
+      visibility.value = value
+    },
+  })
+
+  return { visibility: state, visible, menu }
 }

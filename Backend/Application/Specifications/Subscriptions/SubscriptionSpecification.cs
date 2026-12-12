@@ -8,6 +8,8 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
     public Guid? PlanId { get; set; }
     public List<Guid>? PlanIds { get; set; }
     public bool? IsCurrent { get; set; }
+    public IReadOnlyCollection<Guid>? TenantIds { get; set; }
+    public bool NewestFirst { get; set; }
 
     // Loads only the unpaid invoices: Open, Overdue and PartiallyPaid.
     public bool IncludeUnpaidInvoices { get; set; }
@@ -26,6 +28,11 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
             query = query.Where(subscription => PlanIds.Contains(subscription.BillingPlanVersion.BillingPlanId));
         if (IsCurrent != null)
             query = query.Where(subscription => subscription.IsCurrent == IsCurrent);
+        if (TenantIds != null)
+            query = query.Where(subscription => TenantIds.Contains(subscription.TenantId));
         return query;
     }
+
+    public override IQueryable<TenantSubscription> ApplySorting(IQueryable<TenantSubscription> query)
+        => NewestFirst ? query.OrderByDescending(subscription => subscription.StartedAt).ThenBy(subscription => subscription.Id) : query;
 }

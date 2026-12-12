@@ -1,38 +1,69 @@
-import type { DataColumn } from './columns'
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
-import { h } from 'vue'
-import { useTableColumns } from '@/composables/useTableColumns'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import DataTable from './DataTable.vue'
+import TableActions from './TableActions.vue'
+import TableColumn from './TableColumn.vue'
 
-interface Invoice { id: string, number: string, amount: string, status: string }
+interface Invoice { id: string, number: string, amount: string, status: string, customer: { name: string } }
 
-const columns: DataColumn<'number'>[] = [
-  { key: 'number', label: 'Invoice', sort: 'number' },
-  { key: 'status', label: 'Status' },
-  { key: 'amount', label: 'Amount', align: 'right' },
-]
 const rows: Invoice[] = [
-  { id: '1', number: 'INV-1042', amount: 'PKR 7,000', status: 'Paid' },
-  { id: '2', number: 'INV-1043', amount: 'AED 2,150.00', status: 'Overdue' },
+  { id: '1', number: 'INV-1042', amount: 'PKR 7,000', status: 'Paid', customer: { name: 'Acme' } },
+  { id: '2', number: 'INV-1043', amount: 'AED 2,150.00', status: 'Overdue', customer: { name: 'Globex' } },
+]
+
+const standardColumns = () => [
+  h(TableColumn, { field: 'number', label: 'Invoice', sortable: true }),
+  h(TableColumn, { field: 'status', label: 'Status' }),
+  h(TableColumn, { field: 'amount', label: 'Amount', align: 'right' }),
 ]
 
 function table(props: Record<string, unknown> = {}, slots: Record<string, unknown> = {}) {
-  return mount(DataTable, { props: { label: 'Invoices', columns, rows, ...props }, slots } as never)
+  return mount(DataTable, { props: { label: 'Invoices', rows, ...props }, slots: { default: standardColumns, ...slots } } as never)
 }
+
+const cellTexts = (view: ReturnType<typeof mount>, row = 0) => view.findAll('[data-test="row"]')[row]!.findAll('td').map(cell => cell.text())
+const headers = (view: ReturnType<typeof mount>) => view.findAll('th').map(cell => cell.text())
 
 describe('DataTable', () => {
   it('shows a row per item with the field each column names', () => {
     const view = table()
-    const found = view.findAll('[data-test="row"]')
-    expect(found).toHaveLength(2)
-    expect(found[0]!.findAll('td').map(cell => cell.text())).toEqual(['INV-1042', 'Paid', 'PKR 7,000'])
-    expect(found[0]!.findAll('td')[2]!.classes()).toContain('text-right')
+    expect(view.findAll('[data-test="row"]')).toHaveLength(2)
+    expect(cellTexts(view)).toEqual(['INV-1042', 'Paid', 'PKR 7,000'])
+    expect(view.findAll('[data-test="row"]')[0]!.findAll('td')[2]!.classes()).toContain('text-right')
+  })
+
+  it('reads dot paths and centres a column when asked', () => {
+    const view = table({}, { default: () => [h(TableColumn, { 'field': 'customer.name', 'label': 'Customer', 'align': 'center', 'sr-only': '' })] })
+    expect(cellTexts(view)).toEqual(['Acme'])
+    expect(view.find('td').classes()).toContain('text-center')
+    expect(view.find('th span').classes()).toContain('sr-only')
   })
 
   it('lets the page fill a cell', () => {
-    const view = table({}, { 'cell-status': ({ row }: { row: Invoice }) => h('strong', `${row.status}!`) })
-    expect(view.find('[data-test="row"] strong').text()).toBe('Paid!')
+    const view = table({}, {
+      default: () => [h(TableColumn, { field: 'status', label: 'Status' }, { default: ({ row, value }: { row: Invoice, value: unknown }) => h('strong', `${row.number}: ${value}`) })],
+    })
+    expect(view.find('[data-test="row"] strong').text()).toBe('INV-1042: Paid')
+  })
+
+  it('keeps template order, skips columns left out with v-if, and puts the actions column last', async () => {
+    const showStatus = ref(true)
+    const Page = defineComponent(() => () => h(DataTable, { label: 'Invoices', rows }, {
+      default: () => [
+        h(TableActions, null, { default: ({ row }: { row: Invoice }) => h('button', `Open ${row.number}`) }),
+        h(TableColumn, { field: 'number', label: 'Invoice' }),
+        showStatus.value ? h(TableColumn, { field: 'status', label: 'Status' }) : null,
+        h(TableColumn, { field: 'amount', label: 'Amount' }),
+      ],
+    }))
+    const view = mount(Page)
+    expect(headers(view)).toEqual(['Invoice', 'Status', 'Amount', 'Actions'])
+    expect(cellTexts(view)).toEqual(['INV-1042', 'Paid', 'PKR 7,000', 'Open INV-1042'])
+
+    showStatus.value = false
+    await nextTick()
+    expect(headers(view)).toEqual(['Invoice', 'Amount', 'Actions'])
   })
 
   it('sorts from a sortable header and marks the current order', async () => {
@@ -41,6 +72,12 @@ describe('DataTable', () => {
     expect(view.findAll('th')[1]!.attributes('aria-sort')).toBeUndefined()
     await view.find('[data-test="sort-number"]').trigger('click')
     expect(view.emitted('sort')).toEqual([['number']])
+  })
+
+  it('sorts by another key when the column names one', async () => {
+    const view = table({}, { default: () => [h(TableColumn, { field: 'amount', label: 'Amount', sortable: 'total' })] })
+    await view.find('[data-test="sort-amount"]').trigger('click')
+    expect(view.emitted('sort')).toEqual([['total']])
   })
 
   it('shows placeholders on the first load, then dims old rows on later loads', () => {
@@ -64,6 +101,34 @@ describe('DataTable', () => {
   })
 })
 
+describe('DataTable hideable columns', () => {
+  afterEach(() => localStorage.clear())
+
+  const columns = () => [
+    h(TableColumn, { field: 'number', label: 'Invoice' }),
+    h(TableColumn, { field: 'status', label: 'Status', hideable: true }),
+    h(TableColumn, { 'field': 'amount', 'label': 'Amount', 'hidden-by-default': '' }),
+  ]
+
+  it('shows fixed and default columns, and builds the Columns menu', () => {
+    const view = table({ columnsKey: 'test.columns' }, { default: columns })
+    expect(headers(view)).toEqual(['Invoice', 'Status'])
+    expect((view.vm as unknown as { menu: unknown }).menu).toEqual({
+      options: [{ key: 'status', label: 'Status' }, { key: 'amount', label: 'Amount' }],
+      defaults: { status: true, amount: false },
+      fixed: ['Invoice'],
+    })
+  })
+
+  it('follows the admin\'s choice and remembers it', async () => {
+    const view = table({ columnsKey: 'test.columns' }, { default: columns })
+    ;(view.vm as unknown as { visibility: Record<string, boolean> }).visibility = { status: false, amount: true }
+    await nextTick()
+    expect(headers(view)).toEqual(['Invoice', 'Amount'])
+    expect(headers(table({ columnsKey: 'test.columns' }, { default: columns }))).toEqual(['Invoice', 'Amount'])
+  })
+})
+
 describe('DataTable selection', () => {
   function selectable(selected: string[] = []) {
     return table({
@@ -75,10 +140,11 @@ describe('DataTable selection', () => {
   }
   const emitted = (view: ReturnType<typeof table>) => view.emitted('update:selected')?.at(-1)?.[0]
 
-  it('adds a named checkbox to each row', () => {
+  it('puts a named checkbox first in each row', () => {
     const view = selectable()
     expect(view.findAll('[data-test="select-row"]').map(box => box.attributes('aria-label'))).toEqual(['Select INV-1042', 'Select INV-1043'])
     expect(view.find('[data-test="select-all"]').attributes('aria-label')).toBe('Select all invoices on this page')
+    expect(view.find('[data-test="row"] td').find('[data-test="select-row"]').exists()).toBe(true)
   })
 
   it('selects and unselects a row by its key', async () => {
@@ -95,7 +161,7 @@ describe('DataTable selection', () => {
     expect(emitted(view)).toEqual(['1', '2'])
   })
 
-  it('clears the page from the header when all rows are selected, keeping other keys', async () => {
+  it('clears the page from the header when all rows are selected, keeping other pages\' keys', async () => {
     const view = selectable(['1', '2', 'elsewhere'])
     expect(view.find('[data-test="select-all"]').attributes('data-state')).toBe('checked')
     await view.find('[data-test="select-all"]').trigger('click')
@@ -104,31 +170,5 @@ describe('DataTable selection', () => {
 
   it('has no checkboxes unless asked', () => {
     expect(table().find('[data-test="select-all"]').exists()).toBe(false)
-  })
-})
-
-describe('useTableColumns', () => {
-  afterEach(() => localStorage.clear())
-
-  const all: DataColumn[] = [
-    { key: 'name', label: 'Name' },
-    { key: 'role', label: 'Role', hideable: true },
-    { key: 'phone', label: 'Phone', hiddenByDefault: true },
-  ]
-
-  it('shows fixed and default columns, and builds the Columns menu', () => {
-    const { visible, menu } = useTableColumns('test.columns', all)
-    expect(visible.value.map(column => column.key)).toEqual(['name', 'role'])
-    expect(menu).toEqual({
-      options: [{ key: 'role', label: 'Role' }, { key: 'phone', label: 'Phone' }],
-      defaults: { role: true, phone: false },
-      fixed: ['Name'],
-    })
-  })
-
-  it('follows the admin\'s choice', () => {
-    const { visible, visibility } = useTableColumns('test.columns', all)
-    visibility.value = { role: false, phone: true }
-    expect(visible.value.map(column => column.key)).toEqual(['name', 'phone'])
   })
 })

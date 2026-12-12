@@ -2,6 +2,21 @@ using Billing.Core.Domain.Entities.Billing;
 
 namespace Billing.Application.DTO;
 
+/// <summary>An organization whose current subscription is on the plan, for the plan's page.</summary>
+public sealed class PlanOrganizationDto
+{
+    public Guid OrganizationId { get; set; }
+    public string OrganizationName { get; set; } = "";
+    public Guid SubscriptionId { get; set; }
+    public SubscriptionStatus Status { get; set; }
+    public string RegionName { get; set; } = "";
+    public string GatewayName { get; set; } = "";
+    public DateOnly CurrentPeriodStart { get; set; }
+    public DateOnly CurrentPeriodEnd { get; set; }
+    public DateTime? TrialEndsAt { get; set; }
+    public DateTime StartedAt { get; set; }
+}
+
 /// <summary>A row of the plans list. Applications and prices are only counted here; read one plan for them.</summary>
 public sealed class PlanDto
 {

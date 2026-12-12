@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { PermissionGroup, Role, RoleDetails } from '@/services/roles'
 import { Check, ChevronDown, ChevronLeft, Copy, LoaderCircle, Lock } from '@lucide/vue'
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import FieldError from '@/components/form/FieldError.vue'
 import FormField from '@/components/form/FormField.vue'
+import Textarea from '@/components/form/Textarea.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,10 +22,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { fieldErrors, focusFirstError, pageError } from '@/lib/forms'
 import { Permissions } from '@/lib/permissions'
 import { createRole, getPermissionGroups, getRole, listRoles, updateRole } from '@/services/roles'
 import { useAuthStore } from '@/stores/auth'
-import DeleteRoleDialog from '../components/DeleteRoleDialog.vue'
+import DeleteRoleDialog from '../components/dialogs/DeleteRoleDialog.vue'
 import PermissionPicker from '../components/PermissionPicker.vue'
 import RoleAdmins from '../components/RoleAdmins.vue'
 import RoleTile from '../components/RoleTile.vue'
@@ -77,7 +80,7 @@ async function load() {
     if (failure instanceof ApiError && failure.status === 404)
       notFound.value = true
     else
-      loadError.value = failure instanceof ApiError ? failure.message : 'Something went wrong. Please try again.'
+      loadError.value = pageError(failure, 'Something went wrong. Please try again.') ?? 'Something went wrong. Please try again.'
   }
   finally {
     loading.value = false
@@ -134,11 +137,8 @@ async function save() {
   submitted.value = true
   savedMessage.value = ''
   Object.assign(serverErrors, { name: '', permissions: '', other: '' })
-  if (!form.name.trim()) {
-    await nextTick()
-    document.getElementById('role-name')?.focus()
+  if (!form.name.trim())
     return
-  }
 
   saving.value = true
   const request = { name: form.name.trim(), description: form.description.trim(), permissions: form.permissions }
@@ -154,16 +154,12 @@ async function save() {
     savedMessage.value = 'Changes saved. Admins with this role get them on their next click.'
   }
   catch (failure) {
-    const error = failure instanceof ApiError ? failure : null
-    const keyed = (key: string) => error?.errors.find(item => String(item.key ?? '').toLowerCase() === key)?.message ?? ''
-    serverErrors.name = keyed('name')
-    serverErrors.permissions = keyed('permissions')
-    if (!serverErrors.name && !serverErrors.permissions)
-      serverErrors.other = error?.message ?? 'Something went wrong. Please try again.'
-    if (serverErrors.name) {
-      await nextTick()
-      document.getElementById('role-name')?.focus()
-    }
+    const fields = fieldErrors(failure)
+    serverErrors.name = fields.name ?? ''
+    serverErrors.permissions = fields.permissions ?? ''
+    serverErrors.other = pageError(failure, 'Something went wrong. Please try again.', ['name', 'permissions']) ?? ''
+    if (serverErrors.name)
+      await focusFirstError()
   }
   finally {
     saving.value = false
@@ -183,7 +179,7 @@ async function loadCopySources(open: boolean) {
     copySources.value = page.items.filter(item => item.id !== props.id)
   }
   catch (failure) {
-    copyError.value = failure instanceof ApiError ? failure.message : 'Couldn\'t load the roles.'
+    copyError.value = pageError(failure, 'Couldn\'t load the roles.') ?? 'Couldn\'t load the roles.'
   }
 }
 
@@ -194,7 +190,8 @@ async function copyFrom(source: Role) {
     toast.success(`Copied the permissions of ${source.name}`)
   }
   catch (failure) {
-    toast.error(failure instanceof ApiError ? failure.message : 'Couldn\'t copy the permissions.')
+    const message = pageError(failure, 'Couldn\'t copy the permissions.')
+    if (message) toast.error(message)
   }
 }
 
@@ -298,7 +295,7 @@ async function afterDelete() {
 
       <AppAlert v-if="serverErrors.other" variant="danger" :title="serverErrors.other" />
 
-      <form class="flex flex-col gap-5" novalidate @submit.prevent="save">
+      <form v-scroll-to-error class="flex flex-col gap-5" novalidate @submit.prevent="save">
         <Card as="section" aria-labelledby="role-details-title">
           <CardHeader>
             <CardTitle id="role-details-title" as="h2">
@@ -318,14 +315,13 @@ async function afterDelete() {
               />
             </FormField>
             <FormField id="role-description" v-slot="field" label="Description" optional>
-              <textarea
+              <Textarea
                 v-model="form.description"
                 v-bind="field"
                 :readonly="locked"
                 rows="2"
                 maxlength="500"
                 placeholder="What this role is for, in one sentence"
-                class="min-h-[64px] w-full resize-y rounded-lg border border-input bg-card px-3 py-2.5 text-base outline-none placeholder:text-muted-foreground hover:border-c2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 md:text-sm"
               />
             </FormField>
           </div>
@@ -392,9 +388,9 @@ async function afterDelete() {
 
           <PermissionPicker v-model="form.permissions" :groups="groups" :readonly="locked" />
 
-          <p v-if="serverErrors.permissions" class="px-5 pt-3 text-[13px] font-medium text-danger" role="alert">
+          <FieldError v-if="serverErrors.permissions" id="role-permissions-error" class="px-5 pt-3" role="alert">
             {{ serverErrors.permissions }}
-          </p>
+          </FieldError>
 
           <CardFooter v-if="!locked" class="border-t-0">
             <span class="text-[13px] text-muted-foreground tabular" data-test="changes">{{ changeText }}</span>

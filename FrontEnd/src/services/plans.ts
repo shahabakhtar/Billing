@@ -291,3 +291,76 @@ export function switchPriceOff(id: string, priceId: string, rowVersion?: number)
 export function switchPriceOn(id: string, priceId: string, rowVersion?: number) {
   return api.post(`${plan(id)}/prices/${encodeURIComponent(priceId)}/switch-on`, undefined, { params: { rowVersion } })
 }
+
+export type SubscriptionStatus = 'Trialing' | 'Active' | 'PastDue' | 'Canceled' | 'Superseded' | 'Pending' | 'Grace' | 'Renewed' | 'Suspended'
+
+/** An organization whose current subscription is on the plan (`PlanOrganizationDto`). */
+export interface PlanOrganization {
+  organizationId: string
+  organizationName: string
+  subscriptionId: string
+  status: SubscriptionStatus
+  regionName: string
+  gatewayName: string
+  currentPeriodStart: string
+  currentPeriodEnd: string
+  trialEndsAt?: string | null
+  startedAt: string
+}
+
+/** POST /api/admin/plans/{id}/organizations/list: newest first; the search matches the organization's name. Needs `read_plans`. */
+export function listPlanOrganizations(id: string, page: { search: string, page: number, size: number }) {
+  return api.post<PaginatedResponse<PlanOrganization>>(`${plan(id)}/organizations/list`, {
+    pageNumber: page.page,
+    pageSize: page.size,
+    searchTerm: page.search.trim() || undefined,
+  })
+}
+
+/** Where a price can be set: an active region with its enabled gateways (`PlanPriceRegionDto`). */
+export interface PlanPriceRegion {
+  id: string
+  name: string
+  currency: CurrencyCode
+  isDefault: boolean
+  gateways: { id: string, code: string, name: string, isCash: boolean }[]
+}
+
+/** A feature of the plan that sells extras; every price needs an extra price for it (`PlanExtraFeatureDto`). */
+export interface PlanExtraFeature {
+  applicationFeatureId: string
+  applicationName: string
+  featureName: string
+  additionalQuantityStep: number
+  maxAdditionalQuantity: number
+}
+
+/** A plan's prices with where new ones can go (`PlanPricesDto`). */
+export interface PlanPrices {
+  planId: string
+  status: PlanVersionStatus
+  isActive: boolean
+  rowVersion: number
+  prices: PlanPrice[]
+  regions: PlanPriceRegion[]
+  extraFeatures: PlanExtraFeature[]
+}
+
+export interface PriceAmounts {
+  amount: number
+  extras: { applicationFeatureId: string, amount: number }[]
+}
+
+export function getPlanPrices(id: string) {
+  return api.get<PlanPrices>(`${plan(id)}/prices`)
+}
+
+/** POST /api/admin/plans/{id}/prices: a price for a new region or gateway on a published plan. Needs `update_plans`. */
+export function addPlanPrice(id: string, request: PriceAmounts & { regionId: string, gatewayId: string, rowVersion?: number }) {
+  return api.post<PlanPrices>(`${plan(id)}/prices`, request)
+}
+
+/** PUT /api/admin/plans/{id}/prices/{priceId}: new amounts; the old row is kept, switched off. Needs `update_plans`. */
+export function changePlanPrice(id: string, priceId: string, request: PriceAmounts & { rowVersion?: number }) {
+  return api.put<PlanPrices>(`${plan(id)}/prices/${encodeURIComponent(priceId)}`, request)
+}

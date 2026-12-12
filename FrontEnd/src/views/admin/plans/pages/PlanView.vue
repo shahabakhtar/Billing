@@ -4,7 +4,7 @@ import type { CatalogApplication, PlanDetails, PublishCheck } from '@/services/p
 import type { Region } from '@/services/regions'
 import type { FormErrors, PlanForm, PriceForm, StepKey } from '../planForm'
 import { Check, ChevronLeft, Clock, LoaderCircle } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
@@ -12,9 +12,11 @@ import StatusCapsule from '@/components/display/StatusCapsule.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import ConfirmDialog from '@/components/feedback/ConfirmDialog.vue'
+import Skeleton from '@/components/feedback/Skeleton.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { formatDate, formatDateTime } from '@/lib/date'
+import { focusFirstError, pageError as pageMessage } from '@/lib/forms'
 import { Permissions } from '@/lib/permissions'
 import {
   cancelScheduledPublish,
@@ -31,13 +33,13 @@ import {
 } from '@/services/plans'
 import { listRegions } from '@/services/regions'
 import { useAuthStore } from '@/stores/auth'
-import PlanApplicationsStep from '../components/PlanApplicationsStep.vue'
-import PlanBasicsStep from '../components/PlanBasicsStep.vue'
-import PlanBillingStep from '../components/PlanBillingStep.vue'
-import PlanPricesStep from '../components/PlanPricesStep.vue'
-import PriceSwitchOffDialog from '../components/PriceSwitchOffDialog.vue'
-import SchedulePublishDialog from '../components/SchedulePublishDialog.vue'
-import SwitchPlanOffDialog from '../components/SwitchPlanOffDialog.vue'
+import PlanApplicationsStep from '../components/steps/PlanApplicationsStep.vue'
+import PlanBasicsStep from '../components/steps/PlanBasicsStep.vue'
+import PlanBillingStep from '../components/steps/PlanBillingStep.vue'
+import PlanPricesStep from '../components/steps/PlanPricesStep.vue'
+import PriceSwitchOffDialog from '../components/dialogs/PriceSwitchOffDialog.vue'
+import SchedulePublishDialog from '../components/dialogs/SchedulePublishDialog.vue'
+import SwitchPlanOffDialog from '../components/dialogs/SwitchPlanOffDialog.vue'
 import { emptyForm, formFromPlan, stepFromCheck, stepFromErrorKey, steps, stepSummary, toRequest, validateStep } from '../planForm'
 
 /**
@@ -97,7 +99,7 @@ async function load() {
     show(details)
   }
   catch (failure) {
-    loadError.value = failure instanceof ApiError ? failure.message : 'Couldn\'t load the plan. Please try again.'
+    loadError.value = pageMessage(failure, 'Couldn\'t load the plan. Please try again.') ?? 'Couldn\'t load the plan. Please try again.'
   }
   finally {
     loading.value = false
@@ -129,7 +131,7 @@ async function reload() {
     show(await getPlan(plan.value.id))
   }
   catch (failure) {
-    pageError.value = failure instanceof ApiError ? failure.message : 'Couldn\'t reload the plan. Please try again.'
+    pageError.value = pageMessage(failure, 'Couldn\'t reload the plan. Please try again.')
   }
 }
 
@@ -153,10 +155,7 @@ async function validate(key: StepKey, focus = true) {
   if (!first) return true
   if (focus) {
     step.value = key
-    await nextTick()
-    const field = document.getElementById(first)
-    field?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    field?.focus({ preventScroll: true })
+    await focusFirstError()
   }
   return false
 }
@@ -175,7 +174,7 @@ function showServerError(failure: unknown) {
   }
   const target = stepFromErrorKey[key]
   if (!target) {
-    pageError.value = failure.message
+    pageError.value = pageMessage(failure)
     return
   }
   const message = keyed?.message ?? failure.message
@@ -200,9 +199,9 @@ async function validateAll() {
 /**
  * Saves the whole plan once every step is valid: a new plan is created as a draft, a draft is replaced, and a
  * published plan saves its basics and new or changed prices. A new plan's page moves to its address unless
- * `stay` is set (publishing does that itself afterwards).
+ * `stay` is set, and the save is announced unless `quiet` is set (publishing and scheduling show their own toast instead).
  */
-async function savePlan(stay = false) {
+async function savePlan(stay = false, quiet = false) {
   if (!form.value || !canSave.value || !await validateAll()) return false
   saving.value = true
   pageError.value = null
@@ -213,8 +212,8 @@ async function savePlan(stay = false) {
     const saved = plan.value ? await updatePlan(plan.value.id, request) : await createPlan(request)
     show(saved)
     savedAt.value = new Date()
-    toast.success(created ? `${saved.name} saved as a draft` : 'Changes saved')
-    if (created && !stay) await router.replace({ name: 'plan', params: { id: saved.id }, query: { step: step.value } })
+    if (!quiet) toast.success(created ? `${saved.name} saved as a draft` : 'Changes saved')
+    if (created && !stay) await router.replace({ name: 'plan-edit', params: { id: saved.id }, query: { step: step.value } })
     return true
   }
   catch (failure) {
@@ -240,7 +239,8 @@ const previous = computed(() => steps[stepIndex.value - 1])
 
 async function publish() {
   const created = !plan.value
-  if ((created || dirty.value) && !await savePlan(true)) return
+  const savedFirst = created || dirty.value
+  if (savedFirst && !await savePlan(true, true)) return
   if (!plan.value) return
   saving.value = true
   pageError.value = null
@@ -250,6 +250,8 @@ async function publish() {
     toast.success(`${plan.value!.name} is published and on sale`)
   }
   catch (failure) {
+    // The save before publishing went through, so say so: the plan stays a draft.
+    if (savedFirst) toast.success(created ? `${plan.value!.name} saved as a draft` : 'Changes saved')
     await loadCheck()
     if (!check.value?.problems.length) showServerError(failure)
   }
@@ -262,14 +264,14 @@ async function publish() {
 /** A plan created on the new-plan page moves to its own address. */
 async function moveToSavedPlan() {
   if (route.name === 'plan-create' && plan.value)
-    await router.replace({ name: 'plan', params: { id: plan.value.id }, query: { step: step.value } })
+    await router.replace({ name: 'plan-edit', params: { id: plan.value.id }, query: { step: step.value } })
 }
 
 const scheduleOpen = ref(false)
 const scheduleError = ref<string | null>(null)
 
 async function openSchedule() {
-  if ((!plan.value || dirty.value) && !await savePlan(true)) return
+  if ((!plan.value || dirty.value) && !await savePlan(true, true)) return
   scheduleError.value = null
   scheduleOpen.value = true
 }
@@ -286,7 +288,7 @@ async function schedule(publishAt: string) {
     await moveToSavedPlan()
   }
   catch (failure) {
-    scheduleError.value = failure instanceof ApiError ? failure.message : 'Couldn\'t schedule the plan. Please try again.'
+    scheduleError.value = pageMessage(failure, 'Couldn\'t schedule the plan. Please try again.')
   }
   finally {
     saving.value = false
@@ -320,7 +322,7 @@ async function turnOn() {
     toast.success(`${plan.value!.name} is on sale again`)
   }
   catch (failure) {
-    pageError.value = failure instanceof ApiError ? failure.message : 'Couldn\'t switch the plan on. Please try again.'
+    pageError.value = pageMessage(failure, 'Couldn\'t switch the plan on. Please try again.')
   }
   finally {
     saving.value = false
@@ -343,7 +345,7 @@ async function priceOn(price: PriceForm) {
     await reload()
   }
   catch (failure) {
-    pageError.value = failure instanceof ApiError ? failure.message : 'Couldn\'t switch the price on. Please try again.'
+    pageError.value = pageMessage(failure, 'Couldn\'t switch the price on. Please try again.')
   }
 }
 
@@ -382,7 +384,7 @@ async function removeDraft() {
     await router.push({ name: 'plans' })
   }
   catch (failure) {
-    deleteError.value = failure instanceof ApiError ? failure.message : 'Couldn\'t delete the plan. Please try again.'
+    deleteError.value = pageMessage(failure, 'Couldn\'t delete the plan. Please try again.')
   }
   finally {
     saving.value = false
@@ -402,8 +404,43 @@ onBeforeRouteLeave(() => {
 
 <template>
   <div class="flex flex-col gap-5">
-    <div v-if="loading" class="flex justify-center py-16 text-muted-foreground">
-      <LoaderCircle class="size-6 animate-spin" aria-label="Loading" />
+    <div v-if="loading" class="flex flex-col gap-5" role="status" aria-label="Loading the plan" data-test="plan-loading">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="flex flex-col gap-2.5">
+          <Skeleton class="h-3.5 w-16" />
+          <Skeleton class="h-7 w-56" />
+          <Skeleton class="h-4 w-44" />
+        </div>
+        <Skeleton class="h-[38px] w-32 rounded-lg" />
+      </div>
+      <Card class="gap-0 overflow-clip p-0">
+        <div class="flex border-b">
+          <div v-for="item in 4" :key="item" class="flex flex-1 items-center gap-3 px-3 py-4 md:px-5">
+            <Skeleton class="size-6.5 shrink-0 rounded-full" />
+            <div class="hidden flex-1 flex-col gap-1.5 md:flex">
+              <Skeleton class="h-3.5 w-24" />
+              <Skeleton class="h-3 w-32" />
+            </div>
+          </div>
+        </div>
+        <div class="flex flex-col gap-6 p-5 md:p-6">
+            <div v-for="section in 2" :key="section" class="grid gap-4 border-t pt-6 first:border-t-0 first:pt-0 md:grid-cols-[minmax(200px,280px)_1fr] md:gap-10">
+              <div class="flex flex-col gap-2">
+                <Skeleton class="h-4 w-36" />
+                <Skeleton class="h-3 w-52" />
+              </div>
+              <div class="flex flex-col gap-4">
+                <div v-for="field in 2" :key="field" class="flex flex-col gap-2">
+                  <Skeleton class="h-3.5 w-20" />
+                  <Skeleton class="h-10 w-full rounded-lg" />
+                </div>
+              </div>
+            </div>
+        </div>
+        <div class="flex justify-end border-t px-5 py-4 md:px-6">
+          <Skeleton class="h-[38px] w-32 rounded-lg" />
+        </div>
+      </Card>
     </div>
 
     <AppAlert v-else-if="loadError" variant="danger" :title="loadError">
@@ -415,8 +452,8 @@ onBeforeRouteLeave(() => {
     <template v-else-if="form">
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <RouterLink :to="{ name: 'plans' }" class="mb-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
-            <ChevronLeft class="size-3.5" aria-hidden="true" />Plans
+          <RouterLink :to="plan ? { name: 'plan', params: { id: plan.id } } : { name: 'plans' }" class="mb-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
+            <ChevronLeft class="size-3.5" aria-hidden="true" />{{ plan ? plan.name : 'Plans' }}
           </RouterLink>
           <h1 class="text-2xl font-semibold tracking-tight">{{ plan ? plan.name : 'New plan' }}</h1>
           <div class="mt-1.5 flex flex-wrap items-center gap-2.5 text-[13px] text-muted-foreground">
@@ -557,7 +594,7 @@ onBeforeRouteLeave(() => {
             :regions="regions"
             :published="published"
             :readonly="readonly"
-            :can-switch="canPublish && !dirty"
+            :can-switch="canSave && !dirty"
             @switch-off="price => priceOff = price"
             @switch-on="priceOn"
           />

@@ -1,13 +1,16 @@
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
+import { toast } from 'vue-sonner'
 import 'vue-sonner/style.css'
 import './style.css'
 import App from './App.vue'
 import { router } from './router'
-import { configureApiAuth } from './api/http'
+import { configureApiAuth, configureApiToasts } from './api/http'
+import { vScrollToError } from './directives/scrollToError'
 import { useAuthStore } from './stores/auth'
 
 const app = createApp(App).use(createPinia())
+app.directive('scroll-to-error', vScrollToError)
 
 const auth = useAuthStore()
 auth.restore()
@@ -20,11 +23,14 @@ configureApiAuth(
     if (!auth.token)
       return
     auth.clear()
+    toast('Your session ended. Sign in again to continue.')
     const current = router.currentRoute.value
     if (current.name !== 'login')
-      router.replace({ name: 'login', query: { redirect: current.fullPath, expired: '1' } })
+      router.replace({ name: 'login', query: { redirect: current.fullPath } })
   },
 )
+
+configureApiToasts(message => toast.error(message))
 
 void auth.verify()
 

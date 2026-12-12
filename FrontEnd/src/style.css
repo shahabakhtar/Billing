@@ -208,3 +208,11 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Marks an area with nothing in it yet (a gateway with no price): thin diagonal lines over a light grey.
+   Fixed attachment keeps the lines continuous across neighbouring cells. */
+@utility bg-hatched {
+  background-color: color-mix(in oklab, var(--muted) 40%, transparent);
+  background-image: repeating-linear-gradient(135deg, var(--border) 0 1px, transparent 1px 7px);
+  background-attachment: fixed;
+}

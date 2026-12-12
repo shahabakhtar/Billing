@@ -19,12 +19,14 @@ public sealed class PlanService
 
     private readonly IPlanRepository _plans;
     private readonly ISubscriptionRepository _subscriptions;
+    private readonly IOrganizationRepository _organizations;
     private readonly TimeProvider _clock;
 
-    public PlanService(IPlanRepository plans, ISubscriptionRepository subscriptions, TimeProvider clock)
+    public PlanService(IPlanRepository plans, ISubscriptionRepository subscriptions, IOrganizationRepository organizations, TimeProvider clock)
     {
         _plans = plans;
         _subscriptions = subscriptions;
+        _organizations = organizations;
         _clock = clock;
     }
 
@@ -67,6 +69,38 @@ public sealed class PlanService
             subscription => subscription.BillingPlanVersion.BillingPlanId);
         foreach (var plan in page.Items)
             plan.CurrentSubscriptionCount = current.Count(planId => planId == plan.Id);
+        return page;
+    }
+
+    /// <summary>Organizations whose current subscription is on the plan, newest first. The search matches the organization's name.</summary>
+    public async Task<PaginatedResponse<PlanOrganizationDto>> GetOrganizations(Guid id, PaginationRequest? request)
+    {
+        if (!await _plans.AnyBySpec(new PlanSpecification { Id = id }))
+            throw new NotFoundException("Plan", id);
+
+        var specification = new SubscriptionSpecification { PlanId = id, IsCurrent = true, IgnoreQueryFilters = true, NewestFirst = true };
+        if (!string.IsNullOrWhiteSpace(request?.SearchTerm))
+            specification.TenantIds = await _organizations.GetListBySpec(
+                new OrganizationSpecification { SearchTerm = request.SearchTerm }, organization => organization.Id);
+
+        var page = await _subscriptions.GetPaginatedListBySpec(specification, Page(request), subscription => new PlanOrganizationDto
+        {
+            OrganizationId = subscription.TenantId,
+            SubscriptionId = subscription.Id,
+            Status = subscription.Status,
+            RegionName = subscription.PlanPrice != null ? subscription.PlanPrice.Region.Name : subscription.BillingPlanPrice.Region.Name,
+            GatewayName = subscription.PlanPrice != null ? subscription.PlanPrice.Gateway.Name : subscription.BillingPlanPrice.Gateway.Name,
+            CurrentPeriodStart = subscription.CurrentPeriodStart,
+            CurrentPeriodEnd = subscription.CurrentPeriodEnd,
+            TrialEndsAt = subscription.TrialEndsAt,
+            StartedAt = subscription.StartedAt
+        });
+
+        var names = await _organizations.GetListBySpec(
+            new OrganizationSpecification { Ids = page.Items.Select(row => row.OrganizationId).ToList() },
+            organization => new { organization.Id, organization.Name });
+        foreach (var row in page.Items)
+            row.OrganizationName = names.FirstOrDefault(organization => organization.Id == row.OrganizationId)?.Name ?? "";
         return page;
     }
 

@@ -1,7 +1,7 @@
 import { AxiosError, AxiosHeaders, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios'
 import { describe, expect, it, vi } from 'vitest'
 import { createApiClient } from './client'
-import { ApiError, toApiError } from './errors'
+import { ApiError, toApiError, toastMessages } from './errors'
 
 /** A fake network layer: answers every request with the given status and body, and records the request. */
 function fakeAdapter(status: number, data: unknown) {
@@ -89,6 +89,38 @@ describe('createApiClient', () => {
 
     await expect(client.get('/api/admin/users/1')).rejects.toMatchObject({ status: 403, message: 'Permission denied' })
     expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
+  it('toasts the errors without a field that ask for it, and still rejects', async () => {
+    const { adapter } = fakeAdapter(400, { success: false, errors: [
+      { message: 'Plan not found', showToast: true },
+      { message: 'A plan called Pro already exists.', showToast: true, key: 'Name' },
+      { message: 'Shown by the page', showToast: false },
+    ] })
+    const onToast = vi.fn()
+    const client = createApiClient({ adapter, onToast })
+
+    await expect(client.put('/api/plans/1', {})).rejects.toBeInstanceOf(ApiError)
+    expect(onToast.mock.calls).toEqual([['Plan not found']])
+  })
+
+  it('toasts nothing for a 401: the session-ended toast covers it', async () => {
+    const { adapter } = fakeAdapter(401, { success: false, errors: [{ title: '401 Unauthorized', message: 'Unauthorized User.', showToast: true }] })
+    const onToast = vi.fn()
+    const client = createApiClient({ adapter, onToast })
+
+    await expect(client.get('/api/me')).rejects.toMatchObject({ status: 401 })
+    expect(onToast).not.toHaveBeenCalled()
+  })
+})
+
+describe('toastMessages', () => {
+  it('toasts a failure that came with no error list', () => {
+    expect(toastMessages(toApiError(new AxiosError('Network Error', 'ERR_NETWORK')))).toEqual(['The server could not be reached. Check your connection.'])
+  })
+
+  it('treats an error that does not say as one to toast', () => {
+    expect(toastMessages(new ApiError(404, 'Not Found', 'Gone', [{ message: 'Gone' }]))).toEqual(['Gone'])
   })
 })
 

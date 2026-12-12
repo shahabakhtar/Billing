@@ -142,12 +142,6 @@ describe('LoginView', () => {
     view.unmount()
   })
 
-  it('explains why the admin is back on the sign-in page after a session ends', async () => {
-    const { view } = await mountAt('/login?expired=1')
-    expect(view.text()).toContain('Your session ended')
-    view.unmount()
-  })
-
   it('shows and hides the password', async () => {
     const { view } = await mountAt('/login')
     const toggle = view.find('button[aria-label="Show password"]')

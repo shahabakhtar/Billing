@@ -32,7 +32,6 @@ const emailError = computed(() => submitted.value && !form.email.trim() ? 'Enter
 const passwordError = computed(() => submitted.value && !form.password ? 'Enter your password.' : '')
 // A wrong password marks both fields: the server doesn't say which of the two was wrong.
 const invalid = (fieldError: string) => (fieldError || wrongPassword.value ? 'true' as const : undefined)
-const sessionEnded = computed(() => route.query.expired === '1' && !serverError.value)
 
 async function signIn() {
   submitted.value = true
@@ -83,11 +82,8 @@ async function signIn() {
             Check both and try again. After 5 wrong passwords in a row the account is locked until an admin unlocks it.
           </template>
         </AppAlert>
-        <AppAlert v-else-if="sessionEnded">
-          Your session ended. Sign in again to continue.
-        </AppAlert>
 
-        <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
+        <form v-scroll-to-error class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
           <FormField id="email" v-slot="field" label="Email" :error="emailError">
             <Input
               v-model="form.email"
