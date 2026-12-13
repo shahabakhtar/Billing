@@ -1,0 +1,105 @@
+using Billing.Core.Domain.Entities;
+using Billing.Core.Domain.Entities.Billing;
+
+namespace Billing.Application.DTO;
+
+public sealed class CreateOrganizationRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public string? LegalName { get; set; }
+    public string? RegistrationNumber { get; set; }
+    public string? Email { get; set; }
+    public string? PhoneNumber { get; set; }
+    public string? Website { get; set; }
+    public string CountryCode { get; set; } = string.Empty;
+    public CompanySize? CompanySize { get; set; }
+    public Industry? Industry { get; set; }
+    public ReferralSource? ReferralSource { get; set; }
+    public OrganizationAddressRequest? Address { get; set; }
+    public OrganizationOwnerRequest Owner { get; set; } = new();
+    public Guid PlanId { get; set; }
+    /// <summary>Extras bought on the first invoice, usable once it is paid.</summary>
+    public List<OrganizationExtraRequest> Extras { get; set; } = [];
+}
+
+public sealed class OrganizationAddressRequest
+{
+    public string? Line1 { get; set; }
+    public string? Line2 { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+    public string? PostalCode { get; set; }
+}
+
+public sealed class OrganizationOwnerRequest
+{
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+}
+
+public sealed class OrganizationExtraRequest
+{
+    public Guid ApplicationFeatureId { get; set; }
+    public int Quantity { get; set; }
+}
+
+public sealed class CreatedOrganizationDto
+{
+    public Guid Id { get; set; }
+    public string Slug { get; set; } = string.Empty;
+    public Guid OwnerUserId { get; set; }
+    public Guid SubscriptionId { get; set; }
+    public SubscriptionStatus SubscriptionStatus { get; set; }
+    public Guid InvoiceId { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public InvoiceStatus InvoiceStatus { get; set; }
+    public Currency Currency { get; set; }
+    public decimal InvoiceTotal { get; set; }
+    public DateOnly DueOn { get; set; }
+}
+
+/// <summary>The plans an admin may give a new organization in this country: on sale with an active Cash price in its region.</summary>
+public sealed class OrganizationPlanOptionsDto
+{
+    public RegionOptionDto Region { get; set; } = new();
+    public List<OrganizationPlanOptionDto> Plans { get; set; } = [];
+}
+
+public sealed class OrganizationPlanOptionDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public BillingInterval Interval { get; set; }
+    public bool IsPublic { get; set; }
+    public bool IsUnrestricted { get; set; }
+    public int TrialDays { get; set; }
+    public SeatBillingModel SeatBillingModel { get; set; }
+    public Guid PriceId { get; set; }
+    public Currency Currency { get; set; }
+    public decimal Amount { get; set; }
+    public List<OrganizationPlanApplicationDto> Applications { get; set; } = [];
+}
+
+public sealed class OrganizationPlanApplicationDto
+{
+    public Guid ApplicationId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public List<OrganizationPlanFeatureDto> Features { get; set; } = [];
+}
+
+public sealed class OrganizationPlanFeatureDto
+{
+    public Guid ApplicationFeatureId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public FeatureKind Kind { get; set; }
+    public string UnitLabel { get; set; } = string.Empty;
+    public bool IsUnlimited { get; set; }
+    public int? Quantity { get; set; }
+    public int MaxAdditionalQuantity { get; set; }
+    public int AdditionalQuantityStep { get; set; }
+    /// <summary>Price of one extra unit; null when the feature sells no extras.</summary>
+    public decimal? ExtraUnitAmount { get; set; }
+}

@@ -6,6 +6,7 @@ using Billing.Infrastructure.Emails;
 using Billing.Infrastructure.Injectors;
 using Billing.Infrastructure.Interceptors;
 using Billing.Infrastructure.Jobs;
+using Billing.Infrastructure.Invoices;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Repositories;
 using Billing.Infrastructure.Security;
@@ -34,6 +35,9 @@ public static class DependencyInjection
         services.AddScoped<IOrganizationRepository, OrganizationRepository>();
         services.AddScoped<IGatewayRepository, GatewayRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+        services.AddScoped<ICompanyProfileRepository, CompanyProfileRepository>();
+        services.AddScoped<IInvoicePdfRenderer, InvoicePdfRenderer>();
         services.AddScoped<IAccessTokenFactory, AccessTokenFactory>();
         services.AddScoped(typeof(BaseInjector<>));
         services.AddScoped<ControllerInjector>();

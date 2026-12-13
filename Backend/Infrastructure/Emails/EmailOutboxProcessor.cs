@@ -16,17 +16,20 @@
     {
         private readonly AppDbContext _context;
         private readonly IEmailSender _sender;
+        private readonly IInvoicePdfRenderer _invoicePdfs;
         private readonly EmailOutboxConfig _options;
         private readonly ILogger<EmailOutboxProcessor> _logger;
 
         public EmailOutboxProcessor(
             AppDbContext context,
             IEmailSender sender,
+            IInvoicePdfRenderer invoicePdfs,
             IOptions<EmailOutboxConfig> options,
             ILogger<EmailOutboxProcessor> logger)
         {
             _context = context;
             _sender = sender;
+            _invoicePdfs = invoicePdfs;
             _options = options.Value;
             _logger = logger;
         }
@@ -60,9 +63,7 @@
             if (message == null)
                 return false;
 
-            var result = await _sender.SendAsync(
-                new EmailMessage(message.ToEmail, message.ToName, message.Subject, message.HtmlBody),
-                cancellationToken);
+            var result = await SendAsync(message, cancellationToken);
 
             var finishedAt = DateTime.UtcNow;
             message.Attempts++;
@@ -91,5 +92,28 @@
             await transaction.CommitAsync(cancellationToken);
             _context.ChangeTracker.Clear();
             return true;
+        }
+
+        private async Task<EmailSendResult> SendAsync(EmailOutboxMessage message, CancellationToken cancellationToken)
+        {
+            var attachments = new List<EmailAttachment>();
+            if (message.AttachedInvoiceId != null)
+            {
+                EmailAttachment? pdf;
+                try
+                {
+                    pdf = await _invoicePdfs.RenderAsync(message.AttachedInvoiceId.Value, cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    return EmailSendResult.Failed($"Invoice PDF: {exception.GetType().Name}: {exception.Message}");
+                }
+                if (pdf == null)
+                    return EmailSendResult.Failed($"Invoice {message.AttachedInvoiceId} to attach was not found.");
+                attachments.Add(pdf);
+            }
+            return await _sender.SendAsync(
+                new EmailMessage(message.ToEmail, message.ToName, message.Subject, message.HtmlBody) { Attachments = attachments },
+                cancellationToken);
         }
     }

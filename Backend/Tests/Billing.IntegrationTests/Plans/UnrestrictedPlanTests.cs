@@ -83,8 +83,11 @@ public class UnrestrictedPlanTests
         var removed = version.Applications.SelectMany(application => application.Features).First();
         var featureCount = version.Applications.Sum(application => application.Features.Count);
         var priceCount = version.Prices.Count;
+        // A price a subscription uses can't be deleted; take one nobody is on.
+        var usedPriceIds = await context.TenantSubscriptions.IgnoreQueryFilters().Select(subscription => subscription.BillingPlanPriceId).ToListAsync();
+        var removedPrice = version.Prices.First(price => !usedPriceIds.Contains(price.Id));
         await context.BillingPlanFeatures.Where(feature => feature.Id == removed.Id).ExecuteDeleteAsync();
-        await context.BillingPlanPrices.Where(price => price.Id == version.Prices[0].Id).ExecuteDeleteAsync();
+        await context.BillingPlanPrices.Where(price => price.Id == removedPrice.Id).ExecuteDeleteAsync();
 
         UnrestrictedPlanSeeder.Seed(context);
         context.ChangeTracker.Clear();

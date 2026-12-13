@@ -4,6 +4,10 @@ namespace Billing.Core.Domain.Entities.Billing;
 
 public class OrganizationSettings : IEntity, ITenant
 {
+    public const string DefaultDateFormat = "dd MMM yyyy";
+    public const string DefaultTimeFormat = "HH:mm";
+    public const string DefaultDateTimeFormat = "dd MMM yyyy HH:mm";
+
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
     public Organization Organization { get; set; } = null!;

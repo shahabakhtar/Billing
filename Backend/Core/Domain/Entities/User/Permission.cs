@@ -34,6 +34,8 @@ public static class Permissions
 
     public const string ApplicationsRead = "read_applications";
     public const string ApplicationFeaturesDisable = "disable_application_features";
+    public const string OrganizationsRead = "read_organizations";
+    public const string OrganizationsCreate = "create_organizations";
 
     public const string SubscriptionsRead = "read_subscriptions";
     public const string SubscriptionsCreate = "create_subscriptions";
@@ -81,6 +83,10 @@ public static class Permissions
         Item(ApplicationFeaturesDisable, "Applications", "Disable features", "Disable and Enable Features", ApplicationsRead),
         #endregion
 
+        #region Organizations
+        Item(OrganizationsRead, "Organizations", "Read", "Read Organizations"),
+        Item(OrganizationsCreate, "Organizations", "Create", "Create Organizations", OrganizationsRead),
+        #endregion
         #region Subscriptions
         Item(SubscriptionsRead, "Subscriptions", "Read", "Read Subscriptions"),
         Item(SubscriptionsCreate, "Subscriptions", "Create", "Create Subscriptions", SubscriptionsRead),

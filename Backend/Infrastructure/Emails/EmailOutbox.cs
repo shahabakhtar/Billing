@@ -32,6 +32,7 @@ public sealed class EmailOutbox : IEmailOutbox
             ToName = message.ToName ?? string.Empty,
             Subject = message.Subject,
             HtmlBody = message.HtmlBody,
+            AttachedInvoiceId = message.AttachedInvoiceId,
             Status = EmailOutboxStatus.Pending,
             Attempts = 0,
             NextAttemptAt = now,

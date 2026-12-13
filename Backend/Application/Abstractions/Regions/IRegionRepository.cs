@@ -66,6 +66,9 @@ public interface IRegionRepository : IGenericRepository<BillingRegion>
 
     /// <summary>The country's active region, otherwise the default region; null when neither exists.</summary>
     Task<RegionOptionDto?> GetRegionForCountryAsync(string countryCode, CancellationToken cancellationToken = default);
+
+    /// <summary>The country's name; null when the code is not a known country.</summary>
+    Task<string?> GetCountryNameAsync(string countryCode, CancellationToken cancellationToken = default);
 }
 
 public enum RegionSaveResult

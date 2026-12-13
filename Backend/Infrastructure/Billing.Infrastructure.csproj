@@ -25,6 +25,7 @@
     <!-- Npgsql brings Relational 9.0.1 transitively; pin it to the same version as the rest of EF Core. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="QuestPDF" />
   </ItemGroup>
 
 </Project>

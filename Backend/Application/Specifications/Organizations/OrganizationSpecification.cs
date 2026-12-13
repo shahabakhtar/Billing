@@ -6,9 +6,20 @@ public sealed class OrganizationSpecification : BaseSpecification<Organization>
 {
     public IReadOnlyCollection<Guid>? Ids { get; set; }
     public string? SearchTerm { get; set; }
+    // The slug itself and its numbered forms ("acme", "acme-2", …), to find the first free one.
+    public string? SlugFamily { get; set; }
 
     public override IQueryable<Organization> ApplyFilters(IQueryable<Organization> query)
-        => Ids == null ? query : query.Where(organization => Ids.Contains(organization.Id));
+    {
+        if (Ids != null)
+            query = query.Where(organization => Ids.Contains(organization.Id));
+        if (!string.IsNullOrEmpty(SlugFamily))
+        {
+            var numbered = SlugFamily + "-";
+            query = query.Where(organization => organization.Slug == SlugFamily || organization.Slug.StartsWith(numbered));
+        }
+        return query;
+    }
 
     public override IQueryable<Organization> ApplySearch(IQueryable<Organization> query)
     {

@@ -115,6 +115,8 @@ public class AppDbContext : DbContext
     /// <summary>The unique index that keeps emails unique, ignoring case.</summary>
     public const string UserEmailIndex = "IX_Users_Email_Lower";
 
+    public const string OrganizationSlugIndex = "IX_Organizations_Slug";
+
     public const string RoleNameLower = "NameLower";
     public const string RoleNameIndex = "IX_Roles_Portal_Name_Lower";
 
@@ -194,7 +196,8 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<Organization>()
             .HasIndex(organization => organization.Slug)
-            .IsUnique();
+            .IsUnique()
+            .HasDatabaseName(OrganizationSlugIndex);
         modelBuilder.Entity<OrganizationApplication>(link =>
         {
             link.HasOne(entity => entity.Organization)
@@ -805,6 +808,10 @@ public class AppDbContext : DbContext
             email.Property(message => message.Subject).HasMaxLength(500);
             // The worker looks for due Pending rows; this index keeps that query cheap as the log grows.
             email.HasIndex(message => new { message.Status, message.NextAttemptAt });
+            email.HasOne<BillingInvoice>()
+                .WithMany()
+                .HasForeignKey(message => message.AttachedInvoiceId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         #endregion

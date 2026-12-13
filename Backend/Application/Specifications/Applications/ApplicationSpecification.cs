@@ -1,10 +1,13 @@
+using Microsoft.EntityFrameworkCore;
 using ProductApplication = Billing.Core.Domain.Entities.Application;
 
 namespace Billing.Application.Specifications;
 
 public sealed class ApplicationSpecification : BaseSpecification<ProductApplication>
 {
+    public IReadOnlyCollection<Guid>? Ids { get; set; }
     public bool? IsActive { get; set; }
+    public bool IncludeFeatures { get; set; }
     public string? SearchTerm { get; set; }
 
     public override void BindFilters(Dictionary<string, object>? filters)
@@ -15,8 +18,17 @@ public sealed class ApplicationSpecification : BaseSpecification<ProductApplicat
         BindBool(filters, "isActive", "IsActive", value => IsActive = value);
     }
 
+    public override IQueryable<ProductApplication> ApplyIncludes(IQueryable<ProductApplication> query)
+        => IncludeFeatures ? query.Include(application => application.Features) : query;
+
     public override IQueryable<ProductApplication> ApplyFilters(IQueryable<ProductApplication> query)
-        => IsActive == null ? query : query.Where(application => application.IsActive == IsActive);
+    {
+        if (Ids != null)
+            query = query.Where(application => Ids.Contains(application.Id));
+        if (IsActive != null)
+            query = query.Where(application => application.IsActive == IsActive);
+        return query;
+    }
 
     public override IQueryable<ProductApplication> ApplySearch(IQueryable<ProductApplication> query)
     {

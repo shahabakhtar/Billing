@@ -27,4 +27,9 @@ public class OrganizationDetail : IEntity, ITenant
 
     public string LogoUrl { get; set; } = string.Empty;
     public string DefaultLanguage { get; set; } = string.Empty;
+
+    // Required on the admin create form; null only for organizations created before these columns.
+    public CompanySize? CompanySize { get; set; }
+    public Industry? Industry { get; set; }
+    public ReferralSource? ReferralSource { get; set; }
 }
