@@ -31,6 +31,19 @@ The old `tasks/00`–`15` files describe Suite360 and are kept for reference onl
 
 - `OrganizationApplication (OrganizationId, ApplicationId, ExternalOrganizationId, ProvisionedAt)` replaces `SuitesOrganizationId`, `TimeLinksOrganizationId` and `MattermostOrganizationId`.
 
+**Creating an organization (decided 2026-12-13):**
+
+- Only admins of this portal create organizations here. **An admin must choose a plan** when creating one: the organization, its owner, its subscription and the first invoice are saved in one transaction. The database still allows an organization with no subscription, for sign-ups from products later.
+- Offered plans: published, active, with an active **Cash** price in the organization's region (its country's region, else the default region); public and private. **Unrestricted** is offered only to **Owner** admins (the super role). Only Cash for now; Stripe and Polar come with card checkout.
+- Permissions: `read_organizations` (list and organization page, with its subscription, invoices and users) and `create_organizations` (create with plan, subscription, first invoice and welcome email). Choosing the plan needs no plan permission.
+- **Trial:** follows the plan with no admin choice: a plan with trial days starts Trialing and the first invoice is due on the trial end date; without one the subscription is Pending and the invoice is due that day.
+- **Extras on the first invoice:** the admin may add extras (whole packs, within each feature's limit, full price). They are **usable only once the first invoice is paid**, also during a trial.
+- **Owner:** an organization user (no role; the owner is `OrganizationDetail.OwnerUserId`) and the invoice payer contact. An existing organization user's email is reused (one person may own or belong to several organizations); an admin's email is refused. Organizations have no roles in billing; products manage their own.
+- **Welcome email** to the owner: plan, applications and their limits, trial end, the first invoice's number, amount, due date and how to pay in cash, with the invoice attached as a **PDF**. No password link while organization users have nowhere to sign in.
+- **Invoice PDF:** built with QuestPDF **on demand** from the invoice record (email attachment, later a download button); nothing stored.
+- Required fields: name, country, owner first name, last name and email, company size, industry. Slug made from the name (`-2` when taken), never changed. Settings: currency from the region, UTC time zone, default formats.
+- **Products, later (decided 2026-12-13):** the organization is created in every product (Suites, TimeLinks, Mattermost) whatever its plan, in the background with retries; the subscription decides access. Products call billing to read entitlements and report usage; a product sign-up (e.g. Suites) creates the organization here without a subscription, lists public plans that include that product, then subscribes through the same code as the admin.
+
 ### Features
 
 - `ApplicationFeature`: the seeded feature catalog of each application.
@@ -253,7 +266,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 - Choosing a plan with trial days creates the subscription as **Trialing** and issues its invoice at once. After sign-up and plan selection the frontend sends the customer straight to their dashboard.
 - **Paying during the trial ends the trial that day**; the subscription becomes Active and the cycle starts on the payment date.
-- **One trial per organization and per owner email.** The organization records it (`TrialUsedAt`, set when a trial starts, by the customer or an admin). The only reset is a plan switched off during the trial. The owner-email check looks for any organization of that owner with `TrialUsedAt` set.
+- **One trial per organization, ever (changed 2026-12-13; was "per organization and per owner email").** `TrialUsedAt` is set on the day the organization gets its **first subscription, with or without a trial** (Unrestricted included), so no later plan ever gives a trial. Paying during the trial ends it that day. The only reset is a plan switched off during the trial.
 - During the trial the subscription is **Trialing**. The First invoice is issued at sign-up and **due on the trial end date**.
 - **Trial ends unpaid:** the invoice becomes Overdue and the subscription Pending. The invoice stays payable until one interval after the trial end, then Expired (same as a plan change).
 - Trial days may exceed the interval (e.g. 60 days on a monthly plan); the payable window counts from the trial end. `TrialDays` is limited to 0–365 by a database check (T18c).
@@ -312,7 +325,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - Shared users across applications (decided 2026-12-07: separate per application for now).
 - Partial payments.
 - Plan-change notifications by email.
-- All notifications (invoice issued, reminders, overdue, subscription canceled, plan changes) are built **after billing is complete** (decided 2026-12-07).
+- All notifications (invoice issued, reminders, overdue, subscription canceled, plan changes) are built **after billing is complete** (decided 2026-12-07). **Exception (decided 2026-12-13):** the welcome email to a new organization's owner, with its first invoice as a PDF, is built with T30.
 - Customer-chosen "cancel at end of period".
 - Products keep a short-lived cache of entitlements (decided 2026-12-07).
 - **Open problem, solve at the end (recorded 2026-12-09): removing a country from a region can quietly end subscriptions.** The organization falls back to the default region; if its plan has no active price there, the next renewal finds no price and, by the non-renewal rule, the subscription is Canceled at the end of its cycle. A solution is still to be found.
@@ -345,7 +358,7 @@ Proposed design:
 
 - Each cash payment has a **unique receipt/reference number**; a duplicate is refused.
 - Separate admin permissions for recording payments, changing a subscription's access state, cancelling or voiding invoices, and extending due dates.
-- **One trial per organization and per owner email.**
+- **One trial per organization**, set by its first subscription (changed 2026-12-13).
 
 ### Disabling a feature (decided 2026-12-07)
 
@@ -461,7 +474,8 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 
 | # | Task |
 |---|---|
-| T30 | Organization create: organization, detail, settings, owner user. Adds to `OrganizationDetail` three enum columns from the create form: `CompanySize` (1-10, 11-50, 51-200, 201-500, 501-1000, 1000+), `Industry` (Software & IT, Marketing & Advertising, E-commerce & Retail, Finance & Insurance, Healthcare, Education, Consulting & Services, Media & Entertainment, Non-profit, Other) and optional `ReferralSource` (Google search, Social media, LinkedIn, YouTube, Friend or colleague, Blog or article, Event, Other). The owner (`OwnerUserId`) is also the billing-email contact: no separate billing contact; the invoice payer email comes from the owner (fallback: the organization email) |
+| T30 ✅ 2026-12-13 | Create an organization with its plan, in one transaction: organization, detail, settings, owner user; the subscription with its copy of the plan (from T33); the first invoice with its number, seller and payer copied (from T39 and T40), 0 marked paid; `TrialUsedAt`; the welcome email with the invoice PDF (QuestPDF); `read_organizations` and `create_organizations`; Unrestricted only for Owners. See "Creating an organization". Adds to `OrganizationDetail` three enum columns from the create form: `CompanySize` (1-10, 11-50, 51-200, 201-500, 501-1000, 1000+), `Industry` (Software & IT, Marketing & Advertising, E-commerce & Retail, Finance & Insurance, Healthcare, Education, Consulting & Services, Media & Entertainment, Non-profit, Other) and optional `ReferralSource` (Google search, Social media, LinkedIn, YouTube, Friend or colleague, Blog or article, Event, Other). The owner (`OwnerUserId`) is also the billing-email contact: no separate billing contact; the invoice payer email comes from the owner (fallback: the organization email). **Built:** `POST api/admin/organizations` and `GET api/admin/organizations/plan-options?countryCode=` (both `create_organizations`); the owner is a new organization user (`ServicePortal`, `AuthStatus.None`, no role) or the existing one with that email; first invoice period starts on the trial end (or today), due then, payable for one interval; a 0 total is Paid and Active at once; extras are `TenantFeatureAdjustment` rows (PendingPayment until paid) with ExtraUnits lines; invoice numbers from the yearly counter inside the save transaction; the email outbox stores the invoice id and the PDF is built when the email is sent. Seller details come from `CompanyProfile`, which has no seed or screen yet (empty until filled in). Migration `OrganizationCreate` |
+| T30b | Organization screens, designed on the canvas first: organizations list (search, filters) with Create organization; a create page (details, owner, plan with region, price, trial and extras, the first invoice preview); the organization page (Overview, Subscription, Invoices, Users, Applications) |
 | T31 | Organization applications (link to each product's organization) |
 | T32 | Organization users and their application accounts |
 
@@ -482,7 +496,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|
 | T39 | Invoice numbering |
 | T40 | First invoice on subscription create (cash path) |
-| T41 | Record cash payment (full amount only); Paid activates the subscription |
+| T41 | Record cash payment (full amount only); Paid activates the subscription. **Moved up (2026-12-13): next after T30b, with invoice list and detail screens.** |
 | T42 | Daily lifecycle job: renewal invoice Overdue and subscription PastDue on the due date; when grace ends, invoice Expired and subscription Canceled (non-payment rules above; safe to run twice) |
 | T43 | Renewal invoice, issued ahead of the renewal date |
 | T44 | Mid-period purchase of extra seats and features: extras invoice prorated from its issue date, granted only when Paid, expires 1 day after issue if unpaid |

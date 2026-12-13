@@ -182,6 +182,7 @@ public class EmailOutboxTests : IAsyncLifetime
         var processor = new EmailOutboxProcessor(
             scope.ServiceProvider.GetRequiredService<AppDbContext>(),
             sender,
+            scope.ServiceProvider.GetRequiredService<IInvoicePdfRenderer>(),
             Options.Create(options),
             NullLogger<EmailOutboxProcessor>.Instance);
         return await processor.ProcessDueAsync(default);

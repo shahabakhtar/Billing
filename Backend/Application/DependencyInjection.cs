@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<PlanPublishService>();
         services.AddScoped<GatewayService>();
         services.AddScoped<ApplicationService>();
+        services.AddScoped<OrganizationService>();
         services.AddSingleton(TimeProvider.System);
         return services;
     }

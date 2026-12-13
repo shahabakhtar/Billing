@@ -32,4 +32,7 @@ public class EmailOutboxMessage : IEntity
 
     public DateTime CreatedAt { get; set; }
     public DateTime? SentAt { get; set; }
+
+    // The invoice whose PDF is attached; the PDF is built when the email is sent, never stored.
+    public Guid? AttachedInvoiceId { get; set; }
 }

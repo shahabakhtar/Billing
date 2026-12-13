@@ -370,6 +370,15 @@ public sealed class RegionRepository : GenericRepository<BillingRegion>, IRegion
         };
     }
 
+    public Task<string?> GetCountryNameAsync(string countryCode, CancellationToken cancellationToken = default)
+    {
+        var code = countryCode.Trim().ToUpperInvariant();
+        return _context.Countries.AsNoTracking()
+            .Where(country => country.Code == code)
+            .Select(country => (string?)country.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<RegionOptionDto?> GetRegionForCountryAsync(string countryCode, CancellationToken cancellationToken = default)
     {
         var code = countryCode.Trim().ToUpperInvariant();

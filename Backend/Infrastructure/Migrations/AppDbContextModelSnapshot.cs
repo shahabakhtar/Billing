@@ -1214,7 +1214,8 @@ namespace Billing.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Slug")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("IX_Organizations_Slug");
 
                     b.ToTable("Organizations");
                 });
@@ -1275,6 +1276,9 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid?>("AddressId")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("CompanySize")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CountryCode")
                         .IsRequired()
                         .HasMaxLength(2)
@@ -1287,6 +1291,9 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int?>("Industry")
+                        .HasColumnType("integer");
 
                     b.Property<string>("LegalName")
                         .IsRequired()
@@ -1302,6 +1309,9 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<string>("PhoneNumber")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int?>("ReferralSource")
+                        .HasColumnType("integer");
 
                     b.Property<string>("RegistrationNumber")
                         .IsRequired()
@@ -1917,6 +1927,9 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AttachedInvoiceId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Attempts")
                         .HasColumnType("integer");
 
@@ -1955,6 +1968,8 @@ namespace Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AttachedInvoiceId");
 
                     b.HasIndex("Status", "NextAttemptAt");
 
@@ -2953,6 +2968,14 @@ namespace Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Address");
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Emails.EmailOutboxMessage", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("AttachedInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Permission", b =>

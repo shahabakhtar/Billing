@@ -19,6 +19,10 @@
             </td>
           </tr>
         </table>
+        @if (!string.IsNullOrWhiteSpace(Footer))
+        {
+          <p style="margin:16px 0 0;font-size:12px;color:#9ca3af">@Footer</p>
+        }
         <p style="font-size:12px;color:#9ca3af">This is an automated message. Please do not reply.</p>
       </td>
     </tr>
@@ -35,6 +39,10 @@
 
     [Parameter]
     public string Preheader { get; set; } = string.Empty;
+
+    // Optional line above the automated-message note, such as our company name and address.
+    [Parameter]
+    public string? Footer { get; set; }
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }

@@ -33,7 +33,10 @@ public sealed class SmtpEmailSender : IEmailSender
             mime.From.Add(new MailboxAddress(_configuration.FromName, _configuration.SenderAddress));
             mime.To.Add(new MailboxAddress(message.ToName, message.ToEmail));
             mime.Subject = message.Subject;
-            mime.Body = new TextPart(TextFormat.Html) { Text = message.HtmlBody };
+            var body = new BodyBuilder { HtmlBody = message.HtmlBody };
+            foreach (var attachment in message.Attachments)
+                body.Attachments.Add(attachment.FileName, attachment.Content, ContentType.Parse(attachment.ContentType));
+            mime.Body = body.ToMessageBody();
 
             using var smtp = new SmtpClient
             {

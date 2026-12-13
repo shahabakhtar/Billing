@@ -24,6 +24,9 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
 
     // The current version with every price, its region, gateway and extras.
     public bool IncludePrices { get; set; }
+    // On sale (published and active) with an active Cash price in this region, its gateway enabled there.
+    public Guid? CashPriceRegionId { get; set; }
+    public bool? IsUnrestricted { get; set; }
 
     public override void BindFilters(Dictionary<string, object>? filters)
     {
@@ -70,6 +73,14 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
             query = query.Where(plan => plan.IsActive == IsActive);
         if (IsPublic != null)
             query = query.Where(plan => plan.IsPublic == IsPublic);
+        if (IsUnrestricted != null)
+            query = query.Where(plan => plan.IsUnrestricted == IsUnrestricted);
+        if (CashPriceRegionId != null)
+            query = query.Where(plan => plan.IsActive && plan.Versions.Any(version => version.IsCurrent
+                && version.Status == BillingPlanVersionStatus.Published
+                && version.Prices.Any(price => price.IsActive && price.BillingRegionId == CashPriceRegionId
+                    && price.Gateway.IsCash && price.Gateway.IsActive
+                    && price.Region.Gateways.Any(link => link.BillingGatewayId == price.BillingGatewayId && link.IsEnabled))));
         if (Intervals != null)
             query = query.Where(plan => Intervals.Contains(plan.Interval));
         if (Statuses != null)

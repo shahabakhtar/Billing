@@ -14,9 +14,9 @@ public sealed class EmailService : IEmailService
         _outbox = outbox;
     }
 
-    public async Task QueueAsync<TModel>(string toEmail, string toName, TModel model) where TModel : class, IEmailModel
+    public async Task QueueAsync<TModel>(string toEmail, string toName, TModel model, Guid? attachedInvoiceId = null) where TModel : class, IEmailModel
     {
         var email = await _renderer.RenderAsync(model);
-        _outbox.Queue(new EmailMessage(toEmail, toName, email.Subject, email.Html));
+        _outbox.Queue(new EmailMessage(toEmail, toName, email.Subject, email.Html) { AttachedInvoiceId = attachedInvoiceId });
     }
 }

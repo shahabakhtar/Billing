@@ -1,0 +1,108 @@
+@inherits EmailTemplate<OrganizationWelcomeEmail>
+
+<EmailLayout Title="@($"Welcome to {Model.PlanName}, {Model.OrganizationName}")"
+             Preheader="@($"{Model.OrganizationName} is set up on the {Model.PlanName} plan")"
+             Footer="@CompanyLine">
+  <p>Hi @Model.FirstName,</p>
+  @if (Model.IsPaid)
+  {
+    <p>@Model.OrganizationName is set up on the @Model.PlanName plan, and your subscription is active. Here's what your plan includes.</p>
+  }
+  else if (Model.TrialEndsOn != null)
+  {
+    <p>@Model.OrganizationName is set up on the @Model.PlanName plan, and your free trial has started. It ends on @Date(Model.TrialEndsOn.Value). Here's what your plan includes.</p>
+  }
+  else
+  {
+    <p>@Model.OrganizationName is set up on the @Model.PlanName plan. Your subscription starts as soon as your first invoice is paid. Here's what your plan includes.</p>
+  }
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e5e7eb;border-radius:8px;margin:0 0 18px;font-size:14px">
+    <tr>
+      <td colspan="2" style="padding:12px 16px;background:#f9fafb;border-bottom:1px solid #e5e7eb">
+        <b style="font-size:15px">@Model.PlanName plan</b>
+        <span style="color:#6b7280;font-size:13px"> · @Model.IntervalName · @Model.RegionName</span>
+      </td>
+    </tr>
+    @foreach (var application in Model.Applications)
+    {
+      <tr>
+        <th align="left" valign="top" style="padding:10px 16px;border-bottom:1px solid #f0f1f3;white-space:nowrap">@application.Name</th>
+        <td style="padding:10px 16px 10px 0;border-bottom:1px solid #f0f1f3;color:#374151">@application.Summary</td>
+      </tr>
+    }
+  </table>
+
+  @if (!string.IsNullOrWhiteSpace(Model.ExtrasNote))
+  {
+    <p style="margin:0 0 18px;padding:12px 16px;border-left:3px solid #d1d5db;color:#374151;font-size:14px">@Model.ExtrasNote</p>
+  }
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e5e7eb;border-radius:8px;margin:0 0 18px;font-size:14px">
+    <tr>
+      <td colspan="2" style="padding:12px 16px;background:#f9fafb;border-bottom:1px solid #e5e7eb">
+        <b style="font-size:15px">Your first invoice</b> <span style="color:#6b7280;font-size:13px">@Model.InvoiceNumber</span>
+      </td>
+    </tr>
+    <tr>
+      <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280;border-bottom:1px solid #f0f1f3">Amount</th>
+      <td align="right" style="padding:8px 16px;font-weight:600;border-bottom:1px solid #f0f1f3">@Model.Amount</td>
+    </tr>
+    @if (Model.IsPaid)
+    {
+      <tr>
+        <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280">Status</th>
+        <td align="right" style="padding:8px 16px;font-weight:600">Paid, nothing to pay</td>
+      </tr>
+    }
+    else
+    {
+      <tr>
+        <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280;border-bottom:1px solid #f0f1f3">Due</th>
+        <td align="right" style="padding:8px 16px;font-weight:600;border-bottom:1px solid #f0f1f3">@DueText</td>
+      </tr>
+      <tr>
+        <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280">Payable until</th>
+        <td align="right" style="padding:8px 16px;font-weight:600">@Date(Model.PayableUntil)</td>
+      </tr>
+    }
+  </table>
+
+  <p style="font-size:13px;color:#374151">@(Model.InvoiceNumber).pdf is attached to this email.</p>
+
+  @if (!Model.IsPaid)
+  {
+    <p><b>How to pay.</b> Pay by bank transfer or in cash. @ContactText Quote @Model.InvoiceNumber, and we'll confirm by email once it's recorded.</p>
+    @if (Model.TrialEndsOn != null)
+    {
+      <p>Paying ends your trial that day and starts your first @Period, so pay when you're ready, by @Date(Model.DueOn) at the latest. It can still be paid until @Date(Model.PayableUntil); after that the subscription ends. Your data is kept.</p>
+    }
+    else
+    {
+      <p>Your @Period starts on the day you pay. If it isn't paid by @Date(Model.PayableUntil), the subscription ends; your data is kept.</p>
+    }
+  }
+
+  <p style="margin:0;color:#374151">Welcome aboard,<br>The @(string.IsNullOrWhiteSpace(Model.Company.Name) ? "Billing" : Model.Company.Name) team</p>
+</EmailLayout>
+
+@code {
+    private string Period => Model.IntervalName == "Yearly" ? "year" : "month";
+
+    private string DueText => Model.TrialEndsOn != null
+        ? $"{Date(Model.DueOn)}, when your trial ends"
+        : Model.DueOn == Model.Today ? $"Today, {Date(Model.DueOn)}" : Date(Model.DueOn);
+
+    private string ContactText
+    {
+        get
+        {
+            var ways = new[] { Model.Company.Email, Model.Company.PhoneNumber }.Where(value => !string.IsNullOrWhiteSpace(value)).ToList();
+            return ways.Count == 0 ? "Contact us to arrange it." : $"Contact us at {string.Join(" or ", ways)} to arrange it.";
+        }
+    }
+
+    private string? CompanyLine => string.Join(" · ", new[] { Model.Company.Name, Model.Company.Address }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    private static string Date(DateOnly date) => date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+}
