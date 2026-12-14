@@ -106,6 +106,13 @@ public static class FilterValueUtil
         return Enum.TryParse(ToStringValue(raw), true, out parsed);
     }
 
+    public static bool TryParseDate(object? raw, out DateOnly parsed)
+    {
+        parsed = default;
+        var text = ToStringValue(raw);
+        return text != null && DateOnly.TryParse(text.Length > 10 ? text[..10] : text, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);
+    }
+
     public static bool TryParseDecimal(object? raw, out decimal parsed)
     {
         switch (raw)

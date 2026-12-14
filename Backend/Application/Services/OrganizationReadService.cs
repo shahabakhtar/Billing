@@ -1,4 +1,6 @@
 using Billing.Application.Abstractions;
+using Billing.Application.Emails;
+using Billing.Application.Invoices;
 using Billing.Application.DTO;
 using Billing.Application.Exceptions;
 using Billing.Application.Pagination;
@@ -18,14 +20,21 @@ public sealed class OrganizationReadService
     private readonly ISubscriptionRepository _subscriptions;
     private readonly IInvoiceRepository _invoices;
     private readonly IUserRepository _users;
+    private readonly IPaymentRepository _payments;
+    private readonly IGatewayRepository _gateways;
+    private readonly IInvoicePdfRenderer _pdf;
 
     public OrganizationReadService(
-        IOrganizationRepository organizations, ISubscriptionRepository subscriptions, IInvoiceRepository invoices, IUserRepository users)
+        IOrganizationRepository organizations, ISubscriptionRepository subscriptions, IInvoiceRepository invoices, IUserRepository users,
+        IPaymentRepository payments, IGatewayRepository gateways, IInvoicePdfRenderer pdf)
     {
         _organizations = organizations;
         _subscriptions = subscriptions;
         _invoices = invoices;
         _users = users;
+        _payments = payments;
+        _gateways = gateways;
+        _pdf = pdf;
     }
 
     public async Task<PaginatedResponse<OrganizationListItemDto>> GetList(PaginationRequest? request)
@@ -144,27 +153,20 @@ public sealed class OrganizationReadService
         };
     }
 
-    public async Task<List<OrganizationInvoiceDto>> GetInvoices(Guid id, CancellationToken cancellationToken = default)
+    public async Task<PaginatedResponse<OrganizationInvoiceDto>> GetInvoices(Guid id, PaginationRequest? request, CancellationToken cancellationToken = default)
     {
         await ThrowIfMissing(id);
-        var invoices = await _invoices.GetListBySpec(
-            new InvoiceSpecification { TenantId = id, IgnoreQueryFilters = true, NewestFirst = true },
-            invoice => new
-            {
-                invoice.Id,
-                invoice.Number,
-                invoice.Kind,
-                invoice.Status,
-                invoice.Currency,
-                invoice.Total,
-                invoice.PlanNameSnapshot,
-                invoice.IntervalSnapshot,
-                invoice.PeriodStart,
-                invoice.PeriodEnd,
-                invoice.IssuedAt,
-                invoice.DueOn
-            });
-        return invoices.Select(invoice => new OrganizationInvoiceDto
+        var specification = new InvoiceSpecification
+        {
+            TenantId = id,
+            IgnoreQueryFilters = true,
+            SearchTerm = string.IsNullOrWhiteSpace(request?.SearchTerm) ? null : request.SearchTerm,
+            SortBy = request?.SortBy ?? "",
+            SortDescending = !string.Equals(request?.SortMode, "asc", StringComparison.OrdinalIgnoreCase)
+        };
+        specification.BindFilters(request?.Filters);
+
+        var page = await _invoices.GetPaginatedListBySpec(specification, Page(request), invoice => new OrganizationInvoiceDto
         {
             Id = invoice.Id,
             Number = invoice.Number,
@@ -174,11 +176,17 @@ public sealed class OrganizationReadService
             Total = invoice.Total,
             PlanName = invoice.PlanNameSnapshot,
             PeriodStart = invoice.PeriodStart,
-            PeriodLastDay = BillingPeriod.LastDay(invoice.PeriodEnd),
+            PeriodLastDay = invoice.PeriodEnd,
             IssuedAt = invoice.IssuedAt,
             DueOn = invoice.DueOn,
-            PayableUntil = PayableUntil(invoice.DueOn, invoice.IntervalSnapshot)
-        }).ToList();
+            Interval = invoice.IntervalSnapshot
+        });
+        foreach (var item in page.Items)
+        {
+            item.PeriodLastDay = BillingPeriod.LastDay(item.PeriodLastDay);
+            item.PayableUntil = PayableUntil(item.DueOn, item.Interval);
+        }
+        return page;
     }
 
     public async Task<OrganizationInvoiceDetailsDto> GetInvoice(Guid id, Guid invoiceId, CancellationToken cancellationToken = default)
@@ -190,7 +198,9 @@ public sealed class OrganizationReadService
             item => new
             {
                 item.TrialEndsAt,
-                GatewayName = item.PlanPrice != null ? item.PlanPrice.Gateway.Name : item.BillingPlanPrice.Gateway.Name
+                item.StartedAt,
+                GatewayName = item.PlanPrice != null ? item.PlanPrice.Gateway.Name : item.BillingPlanPrice.Gateway.Name,
+                Applications = item.PlanApplications.OrderBy(application => application.SortOrder).Select(application => application.Application.Name).ToList()
             });
         var paid = invoice.Status == InvoiceStatus.Paid;
         var owed = invoice.Status is InvoiceStatus.Open or InvoiceStatus.Overdue or InvoiceStatus.PartiallyPaid;
@@ -220,6 +230,13 @@ public sealed class OrganizationReadService
             PayerName = invoice.PayerName,
             PayerAddress = invoice.PayerAddress,
             PayerEmail = invoice.PayerEmail,
+            StatusLabel = InvoiceWording.StatusLabel(invoice.Status),
+            KindLabel = InvoiceWording.KindLabel(invoice.Kind),
+            RegionCode = invoice.RegionCodeSnapshot,
+            Applications = subscription?.Applications ?? [],
+            StartedAt = subscription?.StartedAt,
+            PayWith = InvoiceWording.PayWith,
+            HowToPay = InvoiceWording.HowToPay(invoice),
             Lines = invoice.Lines.OrderBy(line => line.SortOrder).Select(line => new OrganizationInvoiceLineDto
             {
                 LineType = line.LineType,
@@ -228,8 +245,139 @@ public sealed class OrganizationReadService
                 UnitAmount = line.UnitAmount,
                 LineTotal = line.LineTotal,
                 PeriodStart = line.PeriodStart,
-                PeriodLastDay = line.PeriodEnd == null ? null : BillingPeriod.LastDay(line.PeriodEnd.Value)
+                PeriodLastDay = line.PeriodEnd == null ? null : BillingPeriod.LastDay(line.PeriodEnd.Value),
+                PeriodText = line.PeriodStart == null || line.PeriodEnd == null ? null : InvoiceWording.LinePeriod(line, invoice)
             }).ToList()
+        };
+    }
+
+    public async Task<EmailAttachment> GetInvoicePdf(Guid id, Guid invoiceId, CancellationToken cancellationToken = default)
+    {
+        if (!await _invoices.AnyBySpec(new InvoiceSpecification { Id = invoiceId, TenantId = id, IgnoreQueryFilters = true }))
+            throw new NotFoundException("Invoice", invoiceId);
+        return await _pdf.RenderAsync(invoiceId, cancellationToken) ?? throw new NotFoundException("Invoice", invoiceId);
+    }
+
+    /// <summary>
+    /// Every invoice and payment of the organization in date order, with what was owed after each. An invoice that is voided,
+    /// cancelled or expired unpaid gets a closing entry, so it stops counting as owed.
+    /// </summary>
+    public async Task<OrganizationLedgerDto> GetLedger(Guid id, PaginationRequest? request, CancellationToken cancellationToken = default)
+    {
+        await ThrowIfMissing(id);
+        var invoices = await _invoices.GetListBySpec(
+            new InvoiceSpecification { TenantId = id, IgnoreQueryFilters = true },
+            invoice => new
+            {
+                invoice.Id,
+                invoice.Number,
+                invoice.Kind,
+                invoice.Status,
+                invoice.Currency,
+                invoice.Total,
+                invoice.IssuedAt,
+                invoice.DueOn,
+                invoice.IntervalSnapshot,
+                invoice.VoidedAt,
+                invoice.CancelledAt
+            });
+        var payments = await _payments.GetListBySpec(
+            new PaymentSpecification { TenantId = id, Status = PaymentStatus.Succeeded, IgnoreQueryFilters = true },
+            payment => new { payment.BillingInvoiceId, payment.BillingGatewayId, payment.Amount, payment.PaidAt, payment.CreatedAt, payment.ExternalPaymentId, payment.RecordedBy });
+        var gatewayNames = (await _gateways.GetListBySpec(new GatewaySpecification(), gateway => new { gateway.Id, gateway.Name }))
+            .ToDictionary(gateway => gateway.Id, gateway => gateway.Name);
+        var recorderIds = payments.Where(payment => payment.RecordedBy != null).Select(payment => payment.RecordedBy!.Value).Distinct().ToList();
+        var recorders = recorderIds.Count == 0
+            ? []
+            : (await _users.GetListBySpec(new UserSpecification { Ids = recorderIds, IgnoreQueryFilters = true }, user => new { user.Id, user.FirstName, user.LastName }))
+                .ToDictionary(user => user.Id, user => $"{user.FirstName} {user.LastName}");
+        var numbers = invoices.ToDictionary(invoice => invoice.Id, invoice => invoice.Number);
+        var paidOn = payments.GroupBy(payment => payment.BillingInvoiceId).ToDictionary(group => group.Key, group => group.Sum(payment => payment.Amount));
+
+        var entries = new List<(DateTime At, int Order, LedgerEntryDto Entry, decimal Effect)>();
+        foreach (var invoice in invoices)
+        {
+            entries.Add((invoice.IssuedAt, 0, new LedgerEntryDto
+            {
+                Type = LedgerEntryType.Invoice,
+                Date = invoice.IssuedAt,
+                What = $"Invoice {invoice.Number} issued",
+                Detail = $"{InvoiceWording.KindLabel(invoice.Kind)}, due {InvoiceWording.Date(invoice.DueOn)}",
+                InvoiceId = invoice.Id,
+                InvoiceNumber = invoice.Number,
+                Invoiced = invoice.Total
+            }, invoice.Total));
+
+            if (invoice.Status is InvoiceStatus.Voided or InvoiceStatus.Cancelled or InvoiceStatus.Expired)
+            {
+                var closedAt = invoice.Status switch
+                {
+                    InvoiceStatus.Voided => invoice.VoidedAt,
+                    InvoiceStatus.Cancelled => invoice.CancelledAt,
+                    _ => PayableUntil(invoice.DueOn, invoice.IntervalSnapshot).AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+                } ?? invoice.IssuedAt;
+                entries.Add((closedAt, 2, new LedgerEntryDto
+                {
+                    Type = LedgerEntryType.Closed,
+                    Date = closedAt,
+                    What = $"Invoice {invoice.Number} {invoice.Status.ToString().ToLowerInvariant()}",
+                    Detail = "No longer owed",
+                    InvoiceId = invoice.Id,
+                    InvoiceNumber = invoice.Number
+                }, -Math.Max(0, invoice.Total - paidOn.GetValueOrDefault(invoice.Id))));
+            }
+        }
+        foreach (var payment in payments)
+        {
+            var at = payment.PaidAt ?? payment.CreatedAt;
+            var detail = new List<string>();
+            if (payment.RecordedBy != null && recorders.TryGetValue(payment.RecordedBy.Value, out var recorder))
+                detail.Add($"Recorded by {recorder}");
+            if (!string.IsNullOrWhiteSpace(payment.ExternalPaymentId))
+                detail.Add($"reference {payment.ExternalPaymentId}");
+            detail.Add(numbers.GetValueOrDefault(payment.BillingInvoiceId) ?? "");
+            entries.Add((at, 1, new LedgerEntryDto
+            {
+                Type = LedgerEntryType.Payment,
+                Date = at,
+                What = $"Payment by {gatewayNames.GetValueOrDefault(payment.BillingGatewayId) ?? "gateway"}",
+                Detail = string.Join(" · ", detail.Where(part => part.Length > 0)),
+                InvoiceId = payment.BillingInvoiceId,
+                InvoiceNumber = numbers.GetValueOrDefault(payment.BillingInvoiceId) ?? "",
+                Paid = payment.Amount
+            }, -payment.Amount));
+        }
+
+        var ordered = entries.OrderBy(entry => entry.At).ThenBy(entry => entry.Order).ToList();
+        decimal balance = 0;
+        foreach (var entry in ordered)
+        {
+            balance = Math.Max(0, balance + entry.Effect);
+            entry.Entry.BalanceOwed = balance;
+        }
+
+        var filters = request?.Filters ?? [];
+        var type = FilterValueUtil.TryTakeRaw(filters, "type", "Type", out var rawType) ? FilterValueUtil.ToStringValue(rawType) : null;
+        DateOnly? from = FilterValueUtil.TryTakeRaw(filters, "from", "From", out var rawFrom) && FilterValueUtil.TryParseDate(rawFrom, out var parsedFrom) ? parsedFrom : null;
+        DateOnly? to = FilterValueUtil.TryTakeRaw(filters, "to", "To", out var rawTo) && FilterValueUtil.TryParseDate(rawTo, out var parsedTo) ? parsedTo : null;
+        var term = request?.SearchTerm?.Trim().ToLowerInvariant();
+        var shown = ordered.Select(entry => entry.Entry).Where(entry =>
+            (string.IsNullOrEmpty(type) || (string.Equals(type, "payment", StringComparison.OrdinalIgnoreCase)
+                ? entry.Type == LedgerEntryType.Payment
+                : string.Equals(type, "invoice", StringComparison.OrdinalIgnoreCase) ? entry.Type != LedgerEntryType.Payment : true))
+            && (from == null || DateOnly.FromDateTime(entry.Date) >= from)
+            && (to == null || DateOnly.FromDateTime(entry.Date) <= to)
+            && (string.IsNullOrEmpty(term) || (entry.What + " " + entry.Detail).ToLowerInvariant().Contains(term))).ToList();
+
+        var paging = Page(request);
+        var items = shown.Skip((paging.PageNumber - 1) * paging.PageSize).Take(paging.PageSize).ToList();
+        var open = invoices.Where(invoice => invoice.Status is not (InvoiceStatus.Voided or InvoiceStatus.Cancelled or InvoiceStatus.Expired)).ToList();
+        return new OrganizationLedgerDto(items, shown.Count, paging.PageNumber, paging.PageSize)
+        {
+            Currency = invoices.Count == 0 ? null : invoices[0].Currency,
+            TotalInvoiced = open.Sum(invoice => invoice.Total),
+            TotalPaid = payments.Sum(payment => payment.Amount),
+            BalanceOwed = ordered.Count == 0 ? 0 : ordered[^1].Entry.BalanceOwed
         };
     }
 

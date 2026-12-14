@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using Billing.Application.Pagination;
 using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
 
@@ -150,9 +152,11 @@ public sealed class OrganizationInvoiceDto
     public DateTime IssuedAt { get; set; }
     public DateOnly DueOn { get; set; }
     public DateOnly PayableUntil { get; set; }
+    [JsonIgnore]
+    public BillingInterval Interval { get; set; }
 }
 
-/// <summary>An invoice exactly as it was issued, for the view-only modal.</summary>
+/// <summary>An invoice exactly as it was issued, for the view-only modal. The words are the PDF's own.</summary>
 public sealed class OrganizationInvoiceDetailsDto
 {
     public Guid Id { get; set; }
@@ -178,6 +182,13 @@ public sealed class OrganizationInvoiceDetailsDto
     public string PayerName { get; set; } = string.Empty;
     public string PayerAddress { get; set; } = string.Empty;
     public string PayerEmail { get; set; } = string.Empty;
+    public string StatusLabel { get; set; } = string.Empty;
+    public string KindLabel { get; set; } = string.Empty;
+    public string RegionCode { get; set; } = string.Empty;
+    public List<string> Applications { get; set; } = [];
+    public DateTime? StartedAt { get; set; }
+    public string PayWith { get; set; } = string.Empty;
+    public string HowToPay { get; set; } = string.Empty;
     public List<OrganizationInvoiceLineDto> Lines { get; set; } = [];
 }
 
@@ -190,6 +201,47 @@ public sealed class OrganizationInvoiceLineDto
     public decimal LineTotal { get; set; }
     public DateOnly? PeriodStart { get; set; }
     public DateOnly? PeriodLastDay { get; set; }
+    public string? PeriodText { get; set; }
+}
+
+public enum LedgerEntryType
+{
+    /// <summary>An invoice was issued.</summary>
+    Invoice = 0,
+    /// <summary>A payment was received.</summary>
+    Payment = 1,
+    /// <summary>An unpaid invoice was voided, cancelled or expired: it is no longer owed.</summary>
+    Closed = 2
+}
+
+public sealed class LedgerEntryDto
+{
+    public LedgerEntryType Type { get; set; }
+    public DateTime Date { get; set; }
+    public string What { get; set; } = string.Empty;
+    public string Detail { get; set; } = string.Empty;
+    public Guid InvoiceId { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+    /// <summary>The invoice total on an Invoice entry; empty otherwise.</summary>
+    public decimal? Invoiced { get; set; }
+    /// <summary>The amount received on a Payment entry; empty otherwise.</summary>
+    public decimal? Paid { get; set; }
+    /// <summary>What the organization owed once this entry happened, counting every earlier entry.</summary>
+    public decimal BalanceOwed { get; set; }
+}
+
+/// <summary>The ledger page plus the totals over the whole history, whatever the filters.</summary>
+public sealed class OrganizationLedgerDto : PaginatedResponse<LedgerEntryDto>
+{
+    public OrganizationLedgerDto(List<LedgerEntryDto> items, int totalItems, int pageNumber, int pageSize)
+        : base(items, totalItems, pageNumber, pageSize)
+    {
+    }
+
+    public Currency? Currency { get; set; }
+    public decimal TotalInvoiced { get; set; }
+    public decimal TotalPaid { get; set; }
+    public decimal BalanceOwed { get; set; }
 }
 
 public enum OwnerEmailStatus

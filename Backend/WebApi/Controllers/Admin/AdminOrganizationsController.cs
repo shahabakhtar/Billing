@@ -32,10 +32,23 @@ public class AdminOrganizationsController : BaseController
     public Task<OrganizationDetailsDto> Get(Guid id, CancellationToken cancellationToken)
         => _reads.Get(id, cancellationToken);
 
-    [HttpGet("organizations/{id:guid}/invoices")]
+    [HttpPost("organizations/{id:guid}/invoices/list")]
     [RequiredPermissions(Permissions.OrganizationsRead)]
-    public Task<List<OrganizationInvoiceDto>> Invoices(Guid id, CancellationToken cancellationToken)
-        => _reads.GetInvoices(id, cancellationToken);
+    public Task<PaginatedResponse<OrganizationInvoiceDto>> Invoices(Guid id, [FromBody] PaginationRequest? request, CancellationToken cancellationToken)
+        => _reads.GetInvoices(id, request, cancellationToken);
+
+    [HttpGet("organizations/{id:guid}/invoices/{invoiceId:guid}/pdf")]
+    [RequiredPermissions(Permissions.OrganizationsRead)]
+    public async Task<IActionResult> InvoicePdf(Guid id, Guid invoiceId, CancellationToken cancellationToken)
+    {
+        var pdf = await _reads.GetInvoicePdf(id, invoiceId, cancellationToken);
+        return File(pdf.Content, pdf.ContentType, pdf.FileName);
+    }
+
+    [HttpPost("organizations/{id:guid}/ledger/list")]
+    [RequiredPermissions(Permissions.OrganizationsRead)]
+    public Task<OrganizationLedgerDto> Ledger(Guid id, [FromBody] PaginationRequest? request, CancellationToken cancellationToken)
+        => _reads.GetLedger(id, request, cancellationToken);
 
     [HttpGet("organizations/{id:guid}/invoices/{invoiceId:guid}")]
     [RequiredPermissions(Permissions.OrganizationsRead)]

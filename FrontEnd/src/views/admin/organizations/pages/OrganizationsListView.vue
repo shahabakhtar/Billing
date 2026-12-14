@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import type { ListFilter } from '@/components/data/types'
 import type { OrganizationListItem, OrganizationListState } from '@/services/organizations'
-import { Plus } from '@lucide/vue'
+import { Ellipsis, Plus } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { tableColumns } from '@/components/data/columns'
 import ListTable from '@/components/data/ListTable.vue'
+import TableActions from '@/components/data/TableActions.vue'
 import LabelCapsule from '@/components/display/LabelCapsule.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
 import PageHeader from '@/components/page/PageHeader.vue'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { formatDate } from '@/lib/date'
 import { Permissions } from '@/lib/permissions'
 import { listOrganizations } from '@/services/organizations'
@@ -130,6 +132,23 @@ const { TableColumn } = tableColumns<ReturnType<typeof toRow>>()
     <TableColumn field="createdAt" label="Created" sortable align="right" class="tabular-nums">
       <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
     </TableColumn>
+
+    <TableActions>
+      <template #default="{ row }">
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button variant="ghost" size="icon-sm" :aria-label="`Actions for ${row.name}`" :data-test="`actions-${row.slug}`">
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-[220px]">
+            <DropdownMenuItem as-child>
+              <RouterLink :to="{ name: 'organization', params: { id: row.id } }" :data-test="`view-${row.slug}`">View organization</RouterLink>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </template>
+    </TableActions>
 
     <template #mobile="{ row }">
       <div class="flex flex-col gap-2">

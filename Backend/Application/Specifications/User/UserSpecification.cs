@@ -6,6 +6,7 @@ namespace Billing.Application.Specifications;
 public sealed class UserSpecification : BaseSpecification<User>
 {
     public Guid? Id { get; set; }
+    public IReadOnlyCollection<Guid>? Ids { get; set; }
     public string? Email { get; set; }
     public bool MatchEmailExactly { get; set; }
     public Portal? Portal { get; set; }
@@ -55,6 +56,8 @@ public sealed class UserSpecification : BaseSpecification<User>
     {
         if (Id != null)
             query = query.Where(user => user.Id == Id);
+        if (Ids != null)
+            query = query.Where(user => Ids.Contains(user.Id));
         if (Portal != null)
             query = query.Where(user => user.Portal == Portal);
         if (AuthStatus != null)

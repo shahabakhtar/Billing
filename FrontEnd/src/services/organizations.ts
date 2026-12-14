@@ -8,7 +8,7 @@ import { toPaginationRequest } from '@/api/pagination'
 
 export type SubscriptionStatus = 'Trialing' | 'Active' | 'PastDue' | 'Canceled' | 'Superseded' | 'Pending' | 'Grace' | 'Renewed' | 'Suspended'
 export type InvoiceStatus = 'Open' | 'Overdue' | 'PartiallyPaid' | 'Paid' | 'Expired' | 'Voided' | 'Cancelled'
-export type InvoiceKind = 'First' | 'Renewal' | 'Extras'
+export type InvoiceKind = 'First' | 'Renewal' | 'Extras' | 'PlanChange' | 'Manual'
 export type InvoiceLineType = 'Plan' | 'ExtraUnits' | 'Manual' | 'Credit'
 export type CompanySize = 'From1To10' | 'From11To50' | 'From51To200' | 'From201To500' | 'From501To1000' | 'Over1000'
 export type Industry = 'SoftwareAndIt' | 'MarketingAndAdvertising' | 'EcommerceAndRetail' | 'FinanceAndInsurance' | 'Healthcare'
@@ -131,12 +131,12 @@ export interface OrganizationInvoice {
   issuedAt: string
   dueOn: string
   payableUntil: string
+  interval: BillingInterval
 }
 
 /** An invoice exactly as it was issued (`OrganizationInvoiceDetailsDto`). */
 export interface OrganizationInvoiceDetails extends OrganizationInvoice {
   amountDue: number
-  interval: BillingInterval
   gatewayName: string
   paidAt?: string | null
   trialEndsAt?: string | null
@@ -146,6 +146,13 @@ export interface OrganizationInvoiceDetails extends OrganizationInvoice {
   payerName: string
   payerAddress: string
   payerEmail: string
+  statusLabel: string
+  kindLabel: string
+  regionCode: string
+  applications: string[]
+  startedAt?: string | null
+  payWith: string
+  howToPay: string
   lines: {
     lineType: InvoiceLineType
     description: string
@@ -154,7 +161,49 @@ export interface OrganizationInvoiceDetails extends OrganizationInvoice {
     lineTotal: number
     periodStart?: string | null
     periodLastDay?: string | null
+    periodText?: string | null
   }[]
+}
+
+export type LedgerEntryType = 'Invoice' | 'Payment' | 'Closed'
+
+export interface LedgerEntry {
+  type: LedgerEntryType
+  date: string
+  what: string
+  detail: string
+  invoiceId: string
+  invoiceNumber: string
+  invoiced?: number | null
+  paid?: number | null
+  balanceOwed: number
+}
+
+export interface OrganizationLedger extends PaginatedResponse<LedgerEntry> {
+  currency?: CurrencyCode | null
+  totalInvoiced: number
+  totalPaid: number
+  balanceOwed: number
+}
+
+export interface OrganizationInvoiceQuery {
+  page: number
+  size: number
+  search: string
+  status: InvoiceStatus[]
+  kind: InvoiceKind[]
+  issued: { from: string, to: string } | null
+  due: { from: string, to: string } | null
+  amountMin: string
+  amountMax: string
+}
+
+export interface OrganizationLedgerQuery {
+  page: number
+  size: number
+  search: string
+  type: 'invoice' | 'payment' | null
+  period: { from: string, to: string } | null
 }
 
 export interface OwnerEmailCheck {
@@ -262,9 +311,39 @@ export function getOrganization(id: string) {
   return api.get<OrganizationDetails>(organization(id))
 }
 
-/** GET /api/admin/organizations/{id}/invoices, newest first. Needs `read_organizations`. */
-export function getOrganizationInvoices(id: string) {
-  return api.get<OrganizationInvoice[]>(`${organization(id)}/invoices`)
+/** POST /api/admin/organizations/{id}/invoices/list: a page of invoices, newest first. Search matches the number. Needs `read_organizations`. */
+export function listOrganizationInvoices(id: string, query: OrganizationInvoiceQuery) {
+  const filters: Record<string, unknown> = {}
+  if (query.status.length) filters.status = query.status
+  if (query.kind.length) filters.kind = query.kind
+  if (query.issued) Object.assign(filters, { issuedFrom: query.issued.from, issuedTo: query.issued.to })
+  if (query.due) Object.assign(filters, { dueFrom: query.due.from, dueTo: query.due.to })
+  if (query.amountMin.trim()) filters.amountMin = query.amountMin.trim()
+  if (query.amountMax.trim()) filters.amountMax = query.amountMax.trim()
+  return api.post<PaginatedResponse<OrganizationInvoice>>(`${organization(id)}/invoices/list`, {
+    pageNumber: query.page,
+    pageSize: query.size,
+    searchTerm: query.search.trim() || undefined,
+    filters,
+  })
+}
+
+/** POST /api/admin/organizations/{id}/ledger/list: invoices and payments in date order with what is owed. Needs `read_organizations`. */
+export function listOrganizationLedger(id: string, query: OrganizationLedgerQuery) {
+  const filters: Record<string, unknown> = {}
+  if (query.type) filters.type = query.type
+  if (query.period) Object.assign(filters, { from: query.period.from, to: query.period.to })
+  return api.post<OrganizationLedger>(`${organization(id)}/ledger/list`, {
+    pageNumber: query.page,
+    pageSize: query.size,
+    searchTerm: query.search.trim() || undefined,
+    filters,
+  })
+}
+
+/** GET /api/admin/organizations/{id}/invoices/{invoiceId}/pdf: the invoice document. Needs `read_organizations`. */
+export function downloadOrganizationInvoicePdf(id: string, invoiceId: string) {
+  return api.get<Blob>(`${organization(id)}/invoices/${encodeURIComponent(invoiceId)}/pdf`, { responseType: 'blob' })
 }
 
 /** GET /api/admin/organizations/{id}/invoices/{invoiceId}: the invoice as issued. Needs `read_organizations`. */

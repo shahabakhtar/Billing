@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { OrganizationDetails, OrganizationInvoice } from '@/services/organizations'
-import { ChevronLeft, Info } from '@lucide/vue'
+import type { OrganizationDetails } from '@/services/organizations'
+import { ChevronDown, ChevronLeft, Ellipsis } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import LabelCapsule from '@/components/display/LabelCapsule.vue'
@@ -12,28 +12,27 @@ import EmptyState from '@/components/feedback/EmptyState.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDate } from '@/lib/date'
 import { pageError } from '@/lib/forms'
 import { formatMoney } from '@/lib/format/money'
 import { Permissions } from '@/lib/permissions'
-import { getOrganization, getOrganizationInvoices } from '@/services/organizations'
+import { getOrganization } from '@/services/organizations'
 import { useAuthStore } from '@/stores/auth'
 import InvoiceDialog from '../components/dialogs/InvoiceDialog.vue'
+import OrganizationInvoicesTab from '../components/OrganizationInvoicesTab.vue'
+import OrganizationLedgerTab from '../components/OrganizationLedgerTab.vue'
 import {
   companySizeOptions,
   daysUntil,
   formatDay,
   industryOptions,
-  invoiceKindLabels,
-  invoiceStatus,
   labelOf,
   monogram,
   referralOptions,
   subscriptionStatus,
 } from '../organizationOptions'
 
-/** One organization: its details, current subscription with its copy of the plan, invoices, users and applications. Read only. */
+/** One organization: its subscription status, details, subscription with its copy of the plan, invoices, payments, users and applications. Read only. */
 const props = defineProps<{ id: string }>()
 
 const route = useRoute()
@@ -44,14 +43,15 @@ const organization = ref<OrganizationDetails | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 
-const invoices = ref<OrganizationInvoice[] | null>(null)
-const invoicesError = ref<string | null>(null)
 const openInvoice = ref<string | null>(null)
+const statusOpen = ref(true)
+const closedApplications = ref(new Set<string>())
+const usersApplication = ref<string>('all')
+const moreSection = ref<'activity' | 'notes'>('activity')
 
 async function load() {
   loading.value = true
   loadError.value = null
-  invoices.value = null
   try {
     organization.value = await getOrganization(props.id)
   }
@@ -63,26 +63,15 @@ async function load() {
   }
 }
 
-async function loadInvoices() {
-  invoicesError.value = null
-  try {
-    invoices.value = await getOrganizationInvoices(props.id)
-  }
-  catch (failure) {
-    invoicesError.value = pageError(failure, 'Couldn\'t load the invoices. Please try again.') ?? 'Couldn\'t load the invoices. Please try again.'
-  }
-}
-
 watch(() => props.id, load, { immediate: true })
 
-type TabKey = 'overview' | 'subscription' | 'invoices' | 'users' | 'applications'
-const tabKeys: TabKey[] = ['overview', 'subscription', 'invoices', 'users', 'applications']
+type TabKey = 'overview' | 'subscription' | 'invoices' | 'payments' | 'users' | 'applications' | 'more'
+const tabKeys: TabKey[] = ['overview', 'subscription', 'invoices', 'payments', 'users', 'applications', 'more']
 const isTab = (value: unknown): value is TabKey => tabKeys.includes(value as TabKey)
 const tab = ref<TabKey>(isTab(route.query.tab) ? route.query.tab : 'overview')
 
 watch(tab, (value) => {
   if (route.query.tab !== value) void router.replace({ query: { ...route.query, tab: value === 'overview' ? undefined : value } })
-  if (value === 'invoices' && !invoices.value) void loadInvoices()
 }, { immediate: true })
 
 const tabs = computed(() => {
@@ -91,8 +80,10 @@ const tabs = computed(() => {
     { key: 'overview' as TabKey, label: 'Overview', count: null },
     { key: 'subscription' as TabKey, label: 'Subscription', count: null },
     { key: 'invoices' as TabKey, label: 'Invoices', count: value?.invoiceCount ?? null },
+    { key: 'payments' as TabKey, label: 'Payments', count: null },
     { key: 'users' as TabKey, label: 'Users', count: value?.users.length ?? null },
     { key: 'applications' as TabKey, label: 'Applications', count: value?.applications.filter(item => item.inPlan).length ?? null },
+    { key: 'more' as TabKey, label: 'More', count: null },
   ]
 })
 
@@ -108,11 +99,43 @@ function moveTab(event: KeyboardEvent, index: number) {
 const subscription = computed(() => organization.value?.subscription ?? null)
 const status = computed(() => subscription.value ? subscriptionStatus(subscription.value.status) : null)
 const owner = computed(() => organization.value?.users.find(user => user.isOwner) ?? null)
-const trialLeft = computed(() => subscription.value?.status === 'Trialing' ? daysUntil(subscription.value.trialEndsAt) : null)
-const trialDays = computed(() => {
+const ended = computed(() => !subscription.value || subscription.value.status === 'Canceled' || subscription.value.status === 'Superseded')
+const planApplications = computed(() => organization.value?.applications.filter(item => item.inPlan) ?? [])
+const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`
+const dayOnly = (value: string) => new Date(`${value.slice(0, 10)}T00:00:00`).getTime()
+const today = () => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() }
+
+interface StatusCard { title: string, remaining: string, text: string, start: string, end: string, percent: number }
+
+const statusCard = computed<StatusCard | null>(() => {
   const value = subscription.value
-  if (!value?.trialEndsAt) return 0
-  return Math.max(1, Math.round((new Date(`${value.trialEndsAt.slice(0, 10)}T00:00:00`).getTime() - new Date(`${value.startedAt.slice(0, 10)}T00:00:00`).getTime()) / 86_400_000))
+  if (!value || ended.value) return null
+  const trialing = value.status === 'Trialing' && !!value.trialEndsAt
+  const start = trialing ? value.startedAt : value.currentPeriodStart
+  const end = trialing ? value.trialEndsAt! : value.currentPeriodLastDay
+  const total = Math.max(1, Math.round((dayOnly(end) - dayOnly(start)) / 86_400_000))
+  const used = Math.min(total, Math.max(0, Math.round((today() - dayOnly(start)) / 86_400_000)))
+  const left = daysUntil(end)
+  const percent = Math.round((used / total) * 100)
+  if (trialing) {
+    return {
+      title: `${total}-day trial period`,
+      remaining: `${days(left)} remaining`,
+      text: 'Paying the first invoice ends the trial and starts the subscription at once. Extras bought are usable once it is paid.',
+      start,
+      end,
+      percent,
+    }
+  }
+  const state = status.value!.label
+  const text: Record<string, string> = {
+    Active: 'The subscription is paid and running.',
+    Pending: 'Waiting for the first invoice to be paid.',
+    Grace: 'The invoice is overdue; the organization keeps access for now.',
+    PastDue: 'The invoice is overdue.',
+    Suspended: 'Access is suspended until the invoice is paid.',
+  }
+  return { title: `${state} subscription`, remaining: `${days(left)} left in this period`, text: text[state] ?? '', start, end, percent }
 })
 const money = (amount: number) => formatMoney(amount, subscription.value?.currency ?? organization.value?.currency ?? '')
 
@@ -150,6 +173,27 @@ const settings = computed(() => {
     { label: 'Trial used', value: value.trialUsedAt ? formatDate(value.trialUsedAt) : 'Not yet' },
   ]
 })
+
+function usable(feature: { kind: string, isEnabled: boolean, isUnlimited: boolean, quantity?: number | null, activeExtra: number }) {
+  if (!feature.isEnabled) return 'Not included'
+  if (feature.kind === 'Boolean') return 'Included'
+  if (feature.isUnlimited) return 'Unlimited'
+  return `${(feature.quantity ?? 0) + feature.activeExtra}`
+}
+
+function applicationLimits(applicationId: string) {
+  return subscription.value?.applications.find(item => item.applicationId === applicationId)?.features.filter(feature => feature.kind !== 'Boolean' && feature.isEnabled) ?? []
+}
+
+function toggleApplication(applicationId: string) {
+  if (!closedApplications.value.delete(applicationId)) closedApplications.value.add(applicationId)
+}
+
+function applicationSummary(application: { features: { isEnabled: boolean, pendingExtra: number }[] }) {
+  const count = application.features.filter(feature => feature.isEnabled).length
+  const waiting = application.features.reduce((sum, feature) => sum + feature.pendingExtra, 0)
+  return `${count} ${count === 1 ? 'feature' : 'features'} included${waiting ? ` · +${waiting} waiting for payment` : ''}`
+}
 
 function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: boolean, quantity?: number | null, unitLabel: string, name: string }) {
   if (!feature.isEnabled) return 'Not included'
@@ -201,50 +245,70 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
               <span class="inline-flex h-6 items-center rounded-full border px-2.5">Created {{ formatDate(organization.createdAt) }}</span>
             </div>
           </div>
+          <div class="flex flex-wrap items-center gap-2" data-test="organization-actions">
+            <Button variant="outline" disabled title="Comes with a later update">Edit</Button>
+            <Button variant="outline" disabled title="Comes with a later update">Record payment</Button>
+            <Button disabled title="Comes with a later update">Change plan</Button>
+            <Button variant="outline" size="icon" disabled aria-label="More actions" title="Comes with a later update"><Ellipsis /></Button>
+          </div>
         </div>
       </div>
 
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-test="tiles">
-        <Card class="gap-1.5 p-4">
-          <span class="text-xs text-muted-foreground">Plan</span>
-          <span class="flex flex-wrap items-center gap-2 text-base font-semibold">
-            {{ subscription?.planName ?? 'No plan' }}
-            <LabelCapsule v-if="subscription?.isUnrestricted">Internal</LabelCapsule>
+      <AppAlert v-if="ended" variant="attention" :title="subscription ? 'This subscription has ended.' : 'This organization has no plan yet.'" data-test="no-plan-banner">
+        <p class="m-0 text-[13px]">{{ subscription ? 'Its plan can be changed once plan changes arrive.' : 'Assigning a plan comes with a later update.' }}</p>
+      </AppAlert>
+
+      <Card class="gap-0 p-0" data-test="status-card">
+        <button
+          type="button"
+          class="flex w-full items-center gap-3 px-5 py-3.5 text-left"
+          :aria-expanded="statusOpen"
+          aria-controls="status-card-body"
+          data-test="status-toggle"
+          @click="statusOpen = !statusOpen"
+        >
+          <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span class="text-base font-semibold">{{ statusCard?.title ?? 'No plan yet' }}</span>
+            <span v-if="statusCard" class="text-sm text-muted-foreground">{{ statusCard.remaining }}</span>
+            <span v-if="!statusOpen && organization.nextInvoice" class="text-[13px] text-muted-foreground" data-test="status-summary">
+              First invoice {{ formatMoney(organization.nextInvoice.total, organization.nextInvoice.currency) }}, due {{ formatDay(organization.nextInvoice.dueOn) }}
+            </span>
           </span>
-          <span v-if="subscription" class="text-xs text-muted-foreground">{{ subscription.amount ? `${money(subscription.amount)} ${subscription.interval === 'Monthly' ? 'a month' : 'a year'}` : 'Free' }}</span>
-        </Card>
-        <Card class="gap-1.5 p-4">
-          <span class="text-xs text-muted-foreground">{{ trialLeft !== null ? 'Trial' : 'Current period' }}</span>
-          <template v-if="trialLeft !== null">
-            <span class="text-base font-semibold tabular-nums">{{ trialLeft }} {{ trialLeft === 1 ? 'day' : 'days' }} left</span>
-            <div class="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" :aria-valuenow="trialDays - trialLeft" aria-valuemin="0" :aria-valuemax="trialDays" aria-label="Trial used">
-              <div class="h-full rounded-full bg-foreground" :style="{ width: `${Math.min(100, ((trialDays - trialLeft) / trialDays) * 100)}%` }" />
+          <ChevronDown :class="['size-4 shrink-0 text-muted-foreground transition-transform', statusOpen && 'rotate-180']" aria-hidden="true" />
+        </button>
+        <div v-show="statusOpen" id="status-card-body" class="grid gap-5 border-t px-5 py-4 lg:grid-cols-[1fr_300px]" data-test="status-body">
+          <div class="flex flex-col gap-3">
+            <p class="m-0 text-sm text-muted-foreground">{{ statusCard?.text ?? 'There is no active subscription, so nothing is being billed.' }}</p>
+            <template v-if="statusCard">
+              <div class="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" :aria-valuenow="statusCard.percent" aria-valuemin="0" aria-valuemax="100" :aria-label="statusCard.title">
+                <div class="h-full rounded-full bg-foreground" :style="{ width: `${statusCard.percent}%` }" />
+              </div>
+              <div class="flex justify-between text-xs text-muted-foreground tabular-nums">
+                <span>{{ formatDay(statusCard.start) }}</span>
+                <span>Today · {{ formatDay(new Date().toISOString()) }}</span>
+                <span>{{ formatDay(statusCard.end) }}</span>
+              </div>
+            </template>
+          </div>
+          <dl class="m-0 grid grid-cols-2 gap-4 lg:border-l lg:pl-5">
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-xs text-muted-foreground">First invoice</dt>
+              <dd v-if="organization.nextInvoice" class="m-0 flex flex-col">
+                <span class="text-base font-semibold tabular-nums">{{ formatMoney(organization.nextInvoice.total, organization.nextInvoice.currency) }}</span>
+                <span class="text-xs text-muted-foreground">Due {{ formatDay(organization.nextInvoice.dueOn) }} · {{ organization.nextInvoice.number }}</span>
+              </dd>
+              <dd v-else class="m-0 text-base font-semibold">Nothing owed</dd>
             </div>
-            <span class="text-xs text-muted-foreground">Ends {{ formatDay(subscription!.trialEndsAt) }}</span>
-          </template>
-          <template v-else-if="subscription">
-            <span class="text-base font-semibold">{{ formatDay(subscription.currentPeriodStart) }} – {{ formatDay(subscription.currentPeriodLastDay) }}</span>
-            <span class="text-xs text-muted-foreground">{{ subscription.interval === 'Monthly' ? 'Monthly' : 'Yearly' }}</span>
-          </template>
-          <span v-else class="text-base font-semibold">—</span>
-        </Card>
-        <Card class="gap-1.5 p-4">
-          <span class="text-xs text-muted-foreground">Next invoice due</span>
-          <template v-if="organization.nextInvoice">
-            <span class="text-base font-semibold tabular-nums">{{ formatMoney(organization.nextInvoice.total, organization.nextInvoice.currency) }}</span>
-            <span class="text-xs text-muted-foreground">{{ organization.nextInvoice.number }}, due {{ formatDay(organization.nextInvoice.dueOn) }}</span>
-          </template>
-          <template v-else>
-            <span class="text-base font-semibold">Nothing owed</span>
-            <span v-if="subscription" class="text-xs text-muted-foreground">Renews after {{ formatDay(subscription.currentPeriodLastDay) }}</span>
-          </template>
-        </Card>
-        <Card class="gap-1.5 p-4">
-          <span class="text-xs text-muted-foreground">Applications</span>
-          <span class="text-base font-semibold tabular-nums">{{ organization.applications.filter(item => item.inPlan).length }} in the plan</span>
-          <span class="truncate text-xs text-muted-foreground">{{ organization.applications.filter(item => item.inPlan).map(item => item.name).join(', ') || 'None' }}</span>
-        </Card>
-      </div>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-xs text-muted-foreground">Applications</dt>
+              <dd class="m-0 flex flex-col">
+                <span class="text-base font-semibold tabular-nums">{{ planApplications.length }}</span>
+                <span class="text-xs text-muted-foreground">{{ planApplications.map(item => item.name).join(', ') || 'None' }}</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </Card>
 
       <div role="tablist" aria-label="Organization" class="inline-flex max-w-full flex-wrap gap-1 self-start rounded-full bg-muted p-1">
         <button
@@ -346,31 +410,48 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
             </Card>
 
             <Card v-for="application in subscription.applications" :key="application.applicationId" class="gap-0 overflow-clip p-0">
-              <h2 class="m-0 border-b px-5 py-3 text-sm font-semibold">{{ application.name }}</h2>
-              <table class="w-full border-collapse text-sm">
-                <thead>
-                  <tr class="border-b text-left text-xs text-muted-foreground">
-                    <th class="px-5 py-2 font-medium">Feature</th>
-                    <th class="px-3 py-2 text-right font-medium">In the plan</th>
-                    <th class="px-3 py-2 text-right font-medium">Extras waiting for payment</th>
-                    <th class="px-5 py-2 text-right font-medium">Usable now</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="feature in application.features" :key="feature.applicationFeatureId" :class="['border-b last:border-b-0', !feature.isEnabled && 'text-muted-foreground']">
-                    <td class="px-5 py-2.5">{{ feature.name }}</td>
-                    <td class="px-3 py-2.5 text-right tabular-nums">{{ featureText(feature) }}</td>
-                    <td class="px-3 py-2.5 text-right tabular-nums">
-                      <span v-if="feature.pendingExtra" :title="feature.pendingInvoiceNumber ? `On invoice ${feature.pendingInvoiceNumber}` : undefined">+{{ feature.pendingExtra }}</span>
-                      <span v-else class="text-muted-foreground">—</span>
-                    </td>
-                    <td class="px-5 py-2.5 text-right font-medium tabular-nums">
-                      <template v-if="!feature.isEnabled || feature.kind === 'Boolean' || feature.isUnlimited">{{ featureText(feature) }}</template>
-                      <template v-else>{{ (feature.quantity ?? 0) + feature.activeExtra }}</template>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+              <h2 class="m-0">
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-3 px-5 py-3 text-left"
+                  :aria-expanded="!closedApplications.has(application.applicationId)"
+                  :aria-controls="`application-features-${application.applicationId}`"
+                  :data-test="`application-toggle-${application.name}`"
+                  @click="toggleApplication(application.applicationId)"
+                >
+                  <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <span class="text-sm font-semibold">{{ application.name }}</span>
+                    <span v-if="closedApplications.has(application.applicationId)" class="text-[13px] font-normal text-muted-foreground">{{ applicationSummary(application) }}</span>
+                  </span>
+                  <ChevronDown :class="['size-4 shrink-0 text-muted-foreground transition-transform', !closedApplications.has(application.applicationId) && 'rotate-180']" aria-hidden="true" />
+                </button>
+              </h2>
+              <div v-show="!closedApplications.has(application.applicationId)" :id="`application-features-${application.applicationId}`" class="overflow-x-auto border-t">
+                <table class="w-full border-collapse text-sm">
+                  <thead>
+                    <tr class="border-b text-left text-xs text-muted-foreground">
+                      <th class="px-5 py-2 font-medium">Feature</th>
+                      <th class="px-3 py-2 text-right font-medium">In the plan</th>
+                      <th class="px-3 py-2 text-right font-medium">Extras waiting for payment</th>
+                      <th class="px-5 py-2 text-right font-medium">Usable now</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="feature in application.features" :key="feature.applicationFeatureId" :class="['border-b last:border-b-0', !feature.isEnabled && 'text-muted-foreground']">
+                      <td class="px-5 py-2.5">{{ feature.name }}</td>
+                      <td class="px-3 py-2.5 text-right tabular-nums">{{ featureText(feature) }}</td>
+                      <td class="px-3 py-2.5 text-right tabular-nums">
+                        <span v-if="feature.pendingExtra" :title="feature.pendingInvoiceNumber ? `On invoice ${feature.pendingInvoiceNumber}` : undefined">+{{ feature.pendingExtra }}</span>
+                        <span v-else class="text-muted-foreground">—</span>
+                      </td>
+                      <td class="px-5 py-2.5 text-right font-medium tabular-nums">
+                        <template v-if="!feature.isEnabled || feature.kind === 'Boolean' || feature.isUnlimited">{{ featureText(feature) }}</template>
+                        <template v-else>{{ (feature.quantity ?? 0) + feature.activeExtra }}</template>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </Card>
             <p class="m-0 text-[13px] text-muted-foreground">
               The subscription keeps its own copy of the plan, so later changes to {{ subscription.planName }} don’t change what this organization gets until it renews.
@@ -379,58 +460,28 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
         </div>
 
         <!-- Invoices -->
-        <div v-else-if="tab === 'invoices'">
-          <AppAlert v-if="invoicesError" variant="danger" :title="invoicesError">
-            <template #action>
-              <Button variant="outline" size="sm" @click="loadInvoices">Try again</Button>
-            </template>
-          </AppAlert>
-          <div v-else-if="!invoices" class="flex flex-col gap-2" role="status" aria-label="Loading invoices">
-            <Skeleton v-for="item in 3" :key="item" class="h-12 w-full" />
-          </div>
-          <EmptyState v-else-if="!invoices.length" title="No invoices yet" />
-          <Card v-else class="gap-0 overflow-x-auto p-0">
-            <table class="w-full border-collapse text-sm">
-              <thead>
-                <tr class="border-b text-left text-xs text-muted-foreground">
-                  <th class="px-5 py-2.5 font-medium">Invoice</th>
-                  <th class="px-3 py-2.5 font-medium">Kind</th>
-                  <th class="px-3 py-2.5 font-medium">Status</th>
-                  <th class="px-3 py-2.5 font-medium">Period</th>
-                  <th class="px-3 py-2.5 font-medium">Issued</th>
-                  <th class="px-3 py-2.5 font-medium">Due</th>
-                  <th class="px-3 py-2.5 text-right font-medium">Total</th>
-                  <th class="w-12 px-3 py-2.5"><span class="sr-only">View</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="invoice in invoices" :key="invoice.id" class="border-b last:border-b-0">
-                  <td class="px-5 py-3 font-medium tabular-nums">{{ invoice.number }}</td>
-                  <td class="px-3 py-3">{{ invoiceKindLabels[invoice.kind] }}</td>
-                  <td class="px-3 py-3"><span class="inline-flex items-center gap-2"><StatusDot :tone="invoiceStatus(invoice.status).tone" />{{ invoiceStatus(invoice.status).label }}</span></td>
-                  <td class="px-3 py-3 whitespace-nowrap">{{ formatDay(invoice.periodStart) }} – {{ formatDay(invoice.periodLastDay) }}</td>
-                  <td class="px-3 py-3 whitespace-nowrap">{{ formatDay(invoice.issuedAt) }}</td>
-                  <td class="px-3 py-3 whitespace-nowrap">{{ formatDay(invoice.dueOn) }}</td>
-                  <td class="px-3 py-3 text-right tabular-nums">{{ formatMoney(invoice.total, invoice.currency) }}</td>
-                  <td class="px-3 py-3 text-right">
-                    <Tooltip>
-                      <TooltipTrigger as-child>
-                        <Button variant="ghost" size="icon-sm" class="rounded-full" :aria-label="`View invoice ${invoice.number}`" :data-test="`view-${invoice.number}`" @click="openInvoice = invoice.id">
-                          <Info />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>View invoice</TooltipContent>
-                    </Tooltip>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </Card>
-        </div>
+        <OrganizationInvoicesTab v-else-if="tab === 'invoices'" :organization-id="organization.id" @view="openInvoice = $event" />
+
+        <!-- Payments -->
+        <OrganizationLedgerTab v-else-if="tab === 'payments'" :organization-id="organization.id" @view="openInvoice = $event" />
 
         <!-- Users -->
         <div v-else-if="tab === 'users'" class="flex flex-col gap-3">
-          <Card class="gap-0 p-0">
+          <div role="radiogroup" aria-label="Show users of" class="flex flex-wrap gap-2" data-test="users-switch">
+            <button
+              v-for="option in [{ id: 'all', name: 'All' }, ...planApplications.map(item => ({ id: item.applicationId, name: item.name }))]"
+              :key="option.id"
+              type="button"
+              role="radio"
+              :aria-checked="usersApplication === option.id"
+              :class="['inline-flex h-9 items-center rounded-full border px-3.5 text-sm', usersApplication === option.id ? 'border-foreground bg-foreground text-background' : 'bg-card hover:border-muted-foreground']"
+              :data-test="`users-${option.id}`"
+              @click="usersApplication = option.id"
+            >
+              {{ option.name }}
+            </button>
+          </div>
+          <Card v-if="usersApplication === 'all'" class="gap-0 p-0">
             <ul class="m-0 flex list-none flex-col divide-y p-0">
               <li v-for="user in organization.users" :key="user.id" class="flex flex-wrap items-center gap-3 px-5 py-3.5">
                 <UserAvatar :first-name="user.firstName" :last-name="user.lastName" :email="user.email" />
@@ -443,12 +494,13 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
               </li>
             </ul>
           </Card>
+          <EmptyState v-else :title="`No ${planApplications.find(item => item.applicationId === usersApplication)?.name ?? ''} users yet`" description="Empty until T31, T32: the application’s own users are not linked to billing yet." />
           <p class="m-0 text-[13px] text-muted-foreground">Organizations have no roles in billing. Each application manages its own users and roles.</p>
         </div>
 
         <!-- Applications -->
-        <div v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Card v-for="application in organization.applications" :key="application.applicationId" class="gap-2 p-5">
+        <div v-else-if="tab === 'applications'" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <Card v-for="application in organization.applications" :key="application.applicationId" class="gap-3 p-5" :data-test="`application-${application.name}`">
             <span class="flex items-center justify-between gap-2">
               <span class="text-sm font-semibold">{{ application.name }}</span>
               <span class="text-xs text-muted-foreground">{{ application.inPlan ? 'In the plan' : 'Not in the plan' }}</span>
@@ -457,8 +509,40 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
               <StatusDot :tone="application.externalOrganizationId ? 'success' : 'neutral'" />
               {{ application.externalOrganizationId ? 'Created in the application' : 'Not created yet' }}
             </span>
+            <span class="flex items-center justify-between gap-2 border-t pt-3 text-[13px]">
+              <span class="text-muted-foreground">Users</span>
+              <span class="tabular-nums">0 <span class="text-xs text-muted-foreground">(empty until T31, T32)</span></span>
+            </span>
+            <ul v-if="application.inPlan && applicationLimits(application.applicationId).length" class="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]">
+              <li v-for="limit in applicationLimits(application.applicationId)" :key="limit.applicationFeatureId" class="flex items-center justify-between gap-2">
+                <span class="text-muted-foreground">{{ limit.name }}</span>
+                <span class="tabular-nums">Not reported yet <span class="text-xs text-muted-foreground">· limit {{ usable(limit) }}</span></span>
+              </li>
+            </ul>
           </Card>
           <p class="m-0 text-[13px] text-muted-foreground sm:col-span-2 xl:col-span-3">Linking organizations to the applications comes later: they aren’t created in the products yet.</p>
+        </div>
+
+        <!-- More -->
+        <div v-else class="flex flex-col gap-3">
+          <div role="radiogroup" aria-label="More" class="flex flex-wrap gap-2" data-test="more-switch">
+            <button
+              v-for="option in [{ id: 'activity', name: 'Activity log' }, { id: 'notes', name: 'Notes' }] as const"
+              :key="option.id"
+              type="button"
+              role="radio"
+              :aria-checked="moreSection === option.id"
+              :class="['inline-flex h-9 items-center rounded-full border px-3.5 text-sm', moreSection === option.id ? 'border-foreground bg-foreground text-background' : 'bg-card hover:border-muted-foreground']"
+              :data-test="`more-${option.id}`"
+              @click="moreSection = option.id"
+            >
+              {{ option.name }}
+            </button>
+          </div>
+          <Card class="p-0">
+            <EmptyState v-if="moreSection === 'activity'" title="No activity recorded yet" description="Plan changes, invoices and payments will be listed here, with who did them, once they are recorded." />
+            <EmptyState v-else title="No notes yet" description="Internal notes about this customer will go here in a later update." />
+          </Card>
         </div>
       </section>
 

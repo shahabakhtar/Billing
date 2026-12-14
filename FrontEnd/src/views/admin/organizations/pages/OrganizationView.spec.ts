@@ -1,7 +1,7 @@
-import type { OrganizationDetails, OrganizationInvoice, OrganizationInvoiceDetails } from '@/services/organizations'
+import type { OrganizationDetails, OrganizationInvoice, OrganizationInvoiceDetails, OrganizationLedger } from '@/services/organizations'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAuthStore } from '@/stores/auth'
@@ -9,7 +9,7 @@ import OrganizationView from './OrganizationView.vue'
 
 const invoice: OrganizationInvoice = {
   id: 'inv-1', number: 'INV-0001', kind: 'First', status: 'Open', currency: 'PKR', total: 13500, planName: 'Business',
-  periodStart: '2026-12-27', periodLastDay: '2027-01-26', issuedAt: '2026-12-13T10:00:00Z', dueOn: '2026-12-27', payableUntil: '2027-01-26',
+  periodStart: '2026-12-27', periodLastDay: '2027-01-26', issuedAt: '2026-12-13T10:00:00Z', dueOn: '2026-12-27', payableUntil: '2027-01-26', interval: 'Monthly',
 }
 
 const organization: OrganizationDetails = {
@@ -33,17 +33,33 @@ const organization: OrganizationDetails = {
 }
 
 const details: OrganizationInvoiceDetails = {
-  ...invoice, amountDue: 13500, interval: 'Monthly', gatewayName: 'Cash', trialEndsAt: '2026-12-27',
+  ...invoice, amountDue: 13500, gatewayName: 'Cash', trialEndsAt: '2026-12-27',
   sellerName: 'Teamstack', sellerAddress: '', sellerEmail: 'billing@example.com', payerName: 'Indus Logistics', payerAddress: '', payerEmail: 'sara@indus.pk',
-  lines: [{ lineType: 'Plan', description: 'Business, monthly', quantity: 1, unitAmount: 9500, lineTotal: 9500 }],
+  statusLabel: 'Open', kindLabel: 'First', regionCode: 'ASIA', applications: ['Suites', 'TimeLinks'], startedAt: '2026-12-13T10:00:00Z',
+  payWith: 'Cash or bank transfer', howToPay: 'Contact us at billing@example.com to pay by cash or bank transfer.',
+  lines: [{ lineType: 'Plan', description: 'Business, monthly', quantity: 1, unitAmount: 9500, lineTotal: 9500, periodText: '27 Dec 2026 – 26 Jan 2027' }],
 }
 
+const ledger: OrganizationLedger = {
+  items: [{ type: 'Invoice', date: '2026-12-13T10:00:00Z', what: 'Invoice INV-0001 issued', detail: 'First invoice · Business', invoiceId: 'inv-1', invoiceNumber: 'INV-0001', invoiced: 13500, balanceOwed: 13500 }],
+  totalItems: 1, pageNumber: 1, pageSize: 10, totalPages: 1, currency: 'PKR', totalInvoiced: 13500, totalPaid: 0, balanceOwed: 13500,
+}
+const invoicePage = { items: [invoice], totalItems: 1, pageNumber: 1, pageSize: 10, totalPages: 1 }
+
+const getOrganization = vi.fn()
 const getOrganizationInvoice = vi.fn()
+const listOrganizationInvoices = vi.fn()
+const listOrganizationLedger = vi.fn()
+const downloadOrganizationInvoicePdf = vi.fn()
+const saveBlob = vi.fn()
 vi.mock('@/services/organizations', () => ({
-  getOrganization: vi.fn(() => Promise.resolve(organization)),
-  getOrganizationInvoices: vi.fn(() => Promise.resolve([invoice])),
+  getOrganization: (...args: unknown[]) => getOrganization(...args),
   getOrganizationInvoice: (...args: unknown[]) => getOrganizationInvoice(...args),
+  listOrganizationInvoices: (...args: unknown[]) => listOrganizationInvoices(...args),
+  listOrganizationLedger: (...args: unknown[]) => listOrganizationLedger(...args),
+  downloadOrganizationInvoicePdf: (...args: unknown[]) => downloadOrganizationInvoicePdf(...args),
 }))
+vi.mock('@/lib/download', () => ({ saveBlob: (...args: unknown[]) => saveBlob(...args) }))
 
 async function mountView(tab?: string) {
   useAuthStore().user = {
@@ -71,22 +87,94 @@ async function mountView(tab?: string) {
 describe('OrganizationView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    getOrganization.mockReset().mockResolvedValue(organization)
     getOrganizationInvoice.mockReset().mockResolvedValue(details)
+    listOrganizationInvoices.mockReset().mockResolvedValue(invoicePage)
+    listOrganizationLedger.mockReset().mockResolvedValue(ledger)
+    downloadOrganizationInvoicePdf.mockReset().mockResolvedValue(new Blob(['pdf']))
+    saveBlob.mockReset()
     document.body.innerHTML = ''
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('shows the trial, the next invoice and what the subscription allows now', async () => {
     const view = await mountView('subscription')
 
     expect(view.find('[data-test="organization-status"]').text()).toBe('Trialing')
-    expect(view.find('[data-test="tiles"]').text()).toContain('INV-0001, due')
     // The 5 extra users are on an unpaid invoice, so only the plan's 10 are usable.
     const row = view.find('tbody tr').text()
     expect(row).toContain('+5')
     expect(row).toMatch(/10$/)
   })
 
-  it('opens an invoice view-only from its info button', async () => {
+  it('collapses an application on the subscription tab to one line and opens it again', async () => {
+    const view = await mountView('subscription')
+    const toggle = view.find('[data-test="application-toggle-Suites"]')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(view.find('tbody').isVisible()).toBe(true)
+
+    await toggle.trigger('click')
+
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(view.find('tbody').isVisible()).toBe(false)
+    expect(toggle.text()).toContain('1 feature included · +5 waiting for payment')
+
+    await toggle.trigger('click')
+
+    expect(view.find('tbody').isVisible()).toBe(true)
+  })
+
+  it('shows the trial in a status card that collapses to one line', async () => {
+    const view = await mountView()
+
+    const card = view.find('[data-test="status-card"]')
+    expect(card.text()).toContain('14-day trial period')
+    expect(card.text()).toContain('remaining')
+    expect(card.find('[data-test="status-body"]').text()).toContain('INV-0001')
+    expect(card.find('[data-test="status-summary"]').exists()).toBe(false)
+
+    await view.find('[data-test="status-toggle"]').trigger('click')
+
+    expect(view.find('[data-test="status-toggle"]').attributes('aria-expanded')).toBe('false')
+    expect(view.find('[data-test="status-body"]').isVisible()).toBe(false)
+    expect(view.find('[data-test="status-summary"]').text()).toContain('PKR 13,500')
+  })
+
+  it('draws the header actions disabled, since nothing can be changed from here yet', async () => {
+    const view = await mountView()
+
+    const buttons = view.findAll('[data-test="organization-actions"] button')
+    expect(buttons.map(button => button.text()).filter(Boolean)).toEqual(['Edit', 'Record payment', 'Change plan'])
+    expect(buttons.every(button => button.attributes('disabled') !== undefined)).toBe(true)
+  })
+
+  it('warns when the organization has no plan', async () => {
+    getOrganization.mockResolvedValue({ ...organization, subscription: null, nextInvoice: null, invoiceCount: 0 })
+    const view = await mountView()
+
+    expect(view.find('[data-test="no-plan-banner"]').text()).toContain('no plan yet')
+    expect(view.find('[data-test="status-card"]').text()).toContain('No plan yet')
+  })
+
+  it('lists invoices in a table and loads again from page 1 when the search changes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const view = await mountView('invoices')
+
+    expect(listOrganizationInvoices).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ page: 1, size: 10, search: '' }))
+    expect(view.find('tbody').text()).toContain('INV-0001')
+
+    await view.find('[data-test="invoice-search"]').setValue('INV-0009')
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+
+    expect(listOrganizationInvoices).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ page: 1, search: 'INV-0009' }))
+    expect(view.find('[data-test="invoice-clear-filters"]').exists()).toBe(true)
+  })
+
+  it('opens an invoice view-only as the same document as its PDF and downloads it', async () => {
     const view = await mountView('invoices')
 
     await view.find('[data-test="view-INV-0001"]').trigger('click')
@@ -94,9 +182,62 @@ describe('OrganizationView', () => {
 
     expect(getOrganizationInvoice).toHaveBeenCalledWith('org-1', 'inv-1')
     const dialog = document.body.querySelector('[data-test="invoice-dialog"]')!
-    expect(dialog.textContent).toContain('Teamstack')
+    const sheet = dialog.querySelector('[data-test="invoice-sheet"]')!.textContent!
+    expect(sheet).toContain('Teamstack')
+    expect(sheet).toContain('INVOICE')
+    expect(sheet).toContain('Suites, TimeLinks')
+    expect(sheet).toContain('27 Dec 2026 – 26 Jan 2027')
+    expect(sheet).toContain('Cash or bank transfer')
+    expect(dialog.querySelector('[data-test="invoice-stamp"]')!.textContent).toBe('Open')
+    expect(dialog.querySelector('[data-test="invoice-how-to-pay"]')!.textContent).toContain('Contact us at billing@example.com')
     expect(dialog.querySelector('[data-test="invoice-amount-due"]')!.textContent).toContain('PKR 13,500')
-    expect(dialog.textContent).toContain('contact us at billing@example.com')
-    expect(dialog.querySelectorAll('button').length).toBeLessThanOrEqual(2)
+
+    ;(dialog.querySelector('[data-test="invoice-download"]') as HTMLButtonElement).click()
+    await flushPromises()
+
+    expect(downloadOrganizationInvoicePdf).toHaveBeenCalledWith('org-1', 'inv-1')
+    expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), 'Invoice-INV-0001.pdf')
+  })
+
+  it('shows the ledger with what is still owed as one plain line under it', async () => {
+    const view = await mountView('payments')
+
+    expect(listOrganizationLedger).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ page: 1, type: null, period: null }))
+    expect(view.find('tbody').text()).toContain('Invoice INV-0001 issued')
+    const totals = view.find('[data-test="ledger-totals"]').text()
+    expect(totals).toContain('Invoiced PKR 13,500')
+    expect(totals).toContain('Paid PKR 0')
+    expect(totals).toContain('Balance owed PKR 13,500')
+  })
+
+  it('shows users per application, empty for each until they are linked', async () => {
+    const view = await mountView('users')
+
+    expect(view.text()).toContain('sara@indus.pk')
+
+    await view.find('[data-test="users-suites"]').trigger('click')
+
+    expect(view.text()).toContain('No Suites users yet')
+    expect(view.text()).toContain('Empty until T31, T32')
+    expect(view.text()).not.toContain('sara@indus.pk')
+  })
+
+  it('shows the applications with their limits as not reported yet', async () => {
+    const view = await mountView('applications')
+
+    const card = view.find('[data-test="application-Suites"]').text()
+    expect(card).toContain('In the plan')
+    expect(card).toContain('Not created yet')
+    expect(card).toContain('Not reported yet')
+  })
+
+  it('keeps the activity log and notes as empty states', async () => {
+    const view = await mountView('more')
+
+    expect(view.text()).toContain('No activity recorded yet')
+
+    await view.find('[data-test="more-notes"]').trigger('click')
+
+    expect(view.text()).toContain('No notes yet')
   })
 })
