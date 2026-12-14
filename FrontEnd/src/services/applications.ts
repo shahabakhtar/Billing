@@ -26,6 +26,8 @@ export interface ApplicationFeature {
   kind: FeatureKind
   unitLabel: string
   isMandatory: boolean
+  /** The feature a plan must include for this one to be included. While the parent is disabled, this one is off too. */
+  parentFeatureId?: string | null
   isDisabled: boolean
   disabledReason?: FeatureDisabledReason | null
   disabledMessage?: string | null

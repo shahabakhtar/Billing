@@ -53,6 +53,7 @@ public sealed class ApplicationRepository : GenericRepository<ProductApplication
                 Kind = row.Feature.Kind,
                 UnitLabel = row.Feature.UnitLabel,
                 IsMandatory = row.Feature.IsMandatory,
+                ParentFeatureId = row.Feature.ParentFeatureId,
                 IsDisabled = row.Feature.IsDisabled && (row.Feature.DisabledUntil == null || row.Feature.DisabledUntil > now),
                 DisabledReason = row.Feature.DisabledReason,
                 DisabledMessage = row.Feature.DisabledMessage,

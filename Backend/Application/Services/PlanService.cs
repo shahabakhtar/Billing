@@ -479,8 +479,14 @@ public sealed class PlanService
             {
                 if (!features.TryGetValue(wantedFeature.ApplicationFeatureId, out var feature))
                     throw ApplicationsStepError($"Choose features of {application.Name} from its list.");
-                if (wantedFeature.IsEnabled)
-                    ValidateFeature(application, feature, wantedFeature);
+                if (!wantedFeature.IsEnabled)
+                    continue;
+                if (feature.ParentFeatureId is { } parentId
+                    && !wanted.Features.Any(other => other.ApplicationFeatureId == parentId && other.IsEnabled))
+                {
+                    throw ApplicationsStepError($"{feature.Name} in {application.Name} needs {features[parentId].Name}. Include it too, or leave {feature.Name} out.");
+                }
+                ValidateFeature(application, feature, wantedFeature);
             }
         }
     }

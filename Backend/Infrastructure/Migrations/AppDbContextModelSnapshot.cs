@@ -134,6 +134,9 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("ParentFeatureId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer");
 
@@ -143,12 +146,16 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ParentFeatureId");
+
                     b.HasIndex("ApplicationId", "Code")
                         .IsUnique();
 
                     b.ToTable("ApplicationFeatures", t =>
                         {
                             t.HasCheckConstraint("CK_ApplicationFeatures_Disabled", "(NOT \"IsDisabled\" AND \"DisabledReason\" IS NULL AND \"DisabledMessage\" IS NULL AND \"DisabledUntil\" IS NULL AND \"DisabledAt\" IS NULL AND \"DisabledBy\" IS NULL) OR (\"IsDisabled\" AND \"DisabledReason\" IS NOT NULL AND \"DisabledAt\" IS NOT NULL AND \"DisabledBy\" IS NOT NULL AND (\"DisabledReason\" <> 4 OR btrim(coalesce(\"DisabledMessage\", '')) <> '') AND (\"DisabledReason\" <> 3 OR \"DisabledUntil\" IS NULL))");
+
+                            t.HasCheckConstraint("CK_ApplicationFeatures_Parent", "\"ParentFeatureId\" <> \"Id\"");
                         });
                 });
 
@@ -2396,7 +2403,14 @@ namespace Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Billing.Core.Domain.Entities.ApplicationFeature", "ParentFeature")
+                        .WithMany()
+                        .HasForeignKey("ParentFeatureId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Application");
+
+                    b.Navigation("ParentFeature");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.ApplicationFeatureHistory", b =>

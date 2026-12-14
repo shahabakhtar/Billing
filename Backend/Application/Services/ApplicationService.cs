@@ -49,7 +49,10 @@ public sealed class ApplicationService
             Description = application.Description,
             IsActive = application.IsActive,
             FeatureCount = application.Features.Count,
-            DisabledFeatureCount = application.Features.Count(feature => feature.IsDisabled && (feature.DisabledUntil == null || feature.DisabledUntil > now))
+            DisabledFeatureCount = application.Features.Count(feature =>
+                (feature.IsDisabled && (feature.DisabledUntil == null || feature.DisabledUntil > now))
+                || (feature.ParentFeature != null && feature.ParentFeature.IsDisabled
+                    && (feature.ParentFeature.DisabledUntil == null || feature.ParentFeature.DisabledUntil > now)))
         });
     }
 

@@ -124,6 +124,7 @@ export interface CatalogApplication {
     unitLabel: string
     isMandatory: boolean
     isUsers: boolean
+    parentFeatureId?: string | null
   }[]
 }
 

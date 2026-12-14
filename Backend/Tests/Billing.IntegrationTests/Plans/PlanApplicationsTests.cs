@@ -93,6 +93,23 @@ public class PlanApplicationsTests
         Assert.Equal("Applications", (await FirstErrorAsync(response)).GetProperty("key").GetString());
     }
 
+    [Fact]
+    public async Task AChildFeature_NeedsItsParent()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var id = await CreatePlanAsync(admin);
+        var users = Users(ApplicationFeatures.SuitesUsersId, 10);
+        var client = new { applicationFeatureId = ApplicationFeatures.SuitesClientManagementId, isEnabled = true };
+        var projects = new { applicationFeatureId = ApplicationFeatures.SuitesProjectsId, isEnabled = true, quantity = 20 };
+
+        using var alone = await SaveAsync(admin, id, new { applicationId = Applications.SuitesId, features = new object[] { users, client } });
+        using var together = await SaveAsync(admin, id, new { applicationId = Applications.SuitesId, features = new object[] { users, projects, client } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, alone.StatusCode);
+        Assert.Contains("needs Projects", (await FirstErrorAsync(alone)).GetProperty("message").GetString());
+        together.EnsureSuccessStatusCode();
+    }
+
     [Theory]
     [InlineData(true, null, 0, true)]
     [InlineData(true, 10, 0, false)]

@@ -35,7 +35,8 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
                         Kind = feature.Kind,
                         UnitLabel = feature.UnitLabel,
                         IsMandatory = feature.IsMandatory,
-                        IsUsers = feature.Code == ApplicationFeatures.UsersCode
+                        IsUsers = feature.Code == ApplicationFeatures.UsersCode,
+                        ParentFeatureId = feature.ParentFeatureId
                     })
                     .ToList()
             })

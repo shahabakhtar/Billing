@@ -22,6 +22,8 @@ public sealed class PlanCatalogFeatureDto
     public string UnitLabel { get; set; } = string.Empty;
     public bool IsMandatory { get; set; }
     public bool IsUsers { get; set; }
+    /// <summary>The feature that must be in the plan for this one to be in it.</summary>
+    public Guid? ParentFeatureId { get; set; }
 }
 
 public sealed class PlanApplicationsDto
