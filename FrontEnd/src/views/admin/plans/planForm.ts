@@ -45,6 +45,8 @@ export interface FeatureForm {
   unitLabel: string
   isMandatory: boolean
   isUsers: boolean
+  /** The feature of the same application that must be included for this one to be. */
+  parentFeatureId?: string | null
   isEnabled: boolean
   isUnlimited: boolean
   quantity: string
@@ -98,6 +100,7 @@ function featureForm(feature: CatalogApplication['features'][number]): FeatureFo
     unitLabel: feature.unitLabel,
     isMandatory: feature.isMandatory,
     isUsers: feature.isUsers,
+    parentFeatureId: feature.parentFeatureId,
     isEnabled: enabled,
     isUnlimited: false,
     quantity: feature.kind === 'Quota' ? (feature.isUsers ? '1' : '0') : '',
@@ -205,6 +208,15 @@ export function extraFeatures(form: PlanForm) {
 }
 
 const wholeNumber = /^\d+$/
+
+export const parentOf = (app: AppForm, feature: FeatureForm) => app.features.find(item => item.applicationFeatureId === feature.parentFeatureId)
+
+/** Includes or leaves out a feature. Leaving out a parent leaves out its children too, like a permission. */
+export function setIncluded(app: AppForm, feature: FeatureForm, included: boolean) {
+  feature.isEnabled = included
+  if (included) return
+  for (const child of app.features.filter(item => item.parentFeatureId === feature.applicationFeatureId)) child.isEnabled = false
+}
 
 /** Required features, such as users, always have a set quantity. */
 export const canBeUnlimited = (feature: FeatureForm) => !feature.isMandatory && !feature.isUsers

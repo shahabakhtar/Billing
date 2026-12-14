@@ -6,7 +6,7 @@ import EmptyState from '@/components/feedback/EmptyState.vue'
 import FieldError from '@/components/form/FieldError.vue'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { canBeUnlimited, fieldId } from '../../planForm'
+import { canBeUnlimited, fieldId, parentOf, setIncluded } from '../../planForm'
 
 const props = defineProps<{ errors: FormErrors, locked: boolean, readonly: boolean }>()
 const form = defineModel<PlanForm>('form', { required: true })
@@ -18,7 +18,14 @@ const isQuota = (feature: FeatureForm) => feature.kind === 'Quota'
 const showQuantity = (feature: FeatureForm) => isQuota(feature) && feature.isEnabled
 const showExtras = (feature: FeatureForm) => showQuantity(feature) && !feature.isUnlimited
 const disabled = () => props.locked || props.readonly
+/** The parent still to be ticked before this feature can be. */
+const waitingFor = (app: AppForm, feature: FeatureForm) => {
+  const parent = parentOf(app, feature)
+  return parent && !parent.isEnabled ? parent : null
+}
 const numberInput = 'h-8.5 w-21 px-2.5 text-right tabular-nums'
+// The elbow line that ties a child feature to the parent above it.
+const childConnector = 'before:absolute before:-left-5 before:-top-2.5 before:h-5 before:w-3 before:rounded-bl-md before:border-b before:border-l'
 </script>
 
 <template>
@@ -62,22 +69,25 @@ const numberInput = 'h-8.5 w-21 px-2.5 text-right tabular-nums'
           </thead>
           <tbody>
             <tr v-for="feature in app.features" :key="feature.applicationFeatureId">
-              <td class="border-t px-4 py-2.5 align-middle">
-                <div class="flex min-w-45 flex-col gap-0.5">
+              <td :class="['border-t px-4 py-2.5 align-middle', feature.parentFeatureId && 'pl-11']">
+                <div :class="['relative flex min-w-45 flex-col gap-0.5', feature.parentFeatureId && childConnector]">
                   <span class="flex flex-wrap items-center gap-2 font-medium">
                     {{ feature.name }}
                     <LabelCapsule v-if="fixedOn(feature)">Always included</LabelCapsule>
                   </span>
-                  <span v-if="feature.description" class="text-xs text-muted-foreground">{{ feature.description }}</span>
+                  <span v-if="waitingFor(app, feature)" class="text-xs text-muted-foreground" :data-test="`waiting-${feature.name}`">
+                    {{ feature.isEnabled ? `Needs ${waitingFor(app, feature)!.name}. Include it too, or leave this out.` : `Include ${waitingFor(app, feature)!.name} first.` }}
+                  </span>
+                  <span v-else-if="feature.description" class="text-xs text-muted-foreground">{{ feature.description }}</span>
                 </div>
               </td>
               <td class="border-t px-4 py-2.5 align-middle">
                 <Checkbox
                   :model-value="feature.isEnabled"
-                  :disabled="disabled() || fixedOn(feature)"
+                  :disabled="disabled() || fixedOn(feature) || (!!waitingFor(app, feature) && !feature.isEnabled)"
                   :aria-label="`Include ${feature.name}`"
                   :data-test="`feature-${feature.name}`"
-                  @update:model-value="value => feature.isEnabled = value === true"
+                  @update:model-value="value => setIncluded(app, feature, value === true)"
                 />
               </td>
               <td class="border-t px-4 py-2.5 align-middle">

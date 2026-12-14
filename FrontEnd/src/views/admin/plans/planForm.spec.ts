@@ -1,7 +1,7 @@
 import type { CatalogApplication, PlanDetails } from '@/services/plans'
 import type { Region } from '@/services/regions'
 import { describe, expect, it } from 'vitest'
-import { emptyForm, extraFeatures, formFromPlan, priceChanged, toRequest, validateStep } from './planForm'
+import { emptyForm, extraFeatures, formFromPlan, priceChanged, setIncluded, toRequest, validateStep } from './planForm'
 
 const catalog: CatalogApplication[] = [{
   id: 'app-1',
@@ -43,6 +43,22 @@ function plan(overrides: Partial<PlanDetails['currentVersion']> = {}): PlanDetai
 }
 
 describe('planForm', () => {
+  it('leaves out a feature\'s children when the feature is left out', () => {
+    const catalog = ['projects', 'boards', 'client'].map(id => ({
+      id, code: id, name: id, description: '', kind: 'Boolean' as const, unitLabel: '', isMandatory: false, isUsers: false,
+      parentFeatureId: id === 'projects' ? null : 'projects',
+    }))
+    const app = emptyForm([{ id: 'suites', code: 'suites', name: 'Suites', features: catalog }]).apps[0]!
+    const [projects, boards, client] = app.features
+    for (const feature of app.features) setIncluded(app, feature, true)
+
+    setIncluded(app, client!, false)
+    expect([projects!.isEnabled, boards!.isEnabled]).toEqual([true, true])
+
+    setIncluded(app, projects!, false)
+    expect([boards!.isEnabled, client!.isEnabled]).toEqual([false, false])
+  })
+
   it('starts a new plan with the users feature on and nothing included', () => {
     const form = emptyForm(catalog)
     expect(form.apps[0]!.included).toBe(false)

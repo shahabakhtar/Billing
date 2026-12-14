@@ -21,6 +21,9 @@ public class ApplicationFeature : IEntity
     /// <summary>Every plan that includes the application must include this feature. It can never be disabled.</summary>
     public bool IsMandatory { get; set; }
     public int SortOrder { get; set; }
+    /// <summary>A plan can include this feature only if it includes the parent too. One level, within one application.</summary>
+    public Guid? ParentFeatureId { get; set; }
+    public ApplicationFeature? ParentFeature { get; set; }
 
     /// <summary>Switched off for every organization at once, without touching plans, subscriptions or invoices. Set by admins, never by the seeder.</summary>
     public bool IsDisabled { get; set; }

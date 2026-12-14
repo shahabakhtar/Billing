@@ -92,6 +92,21 @@ describe('ApplicationView', () => {
     expect(view.find('[data-test="history-export"]').exists()).toBe(true)
   })
 
+  it('shows a child of a disabled parent as off, with its history but no Disable', async () => {
+    getApplication.mockResolvedValue(details([
+      feature({ id: 'projects', code: 'projects', name: 'Projects', isMandatory: false, isDisabled: true, disabledReason: 'Maintenance', disabledAt: '2026-12-10T09:00:00Z' }),
+      feature({ id: 'boards', code: 'boards', name: 'Boards', isMandatory: false, parentFeatureId: 'projects' }),
+    ]))
+
+    const view = await mountView(all)
+
+    expect(view.text()).toContain('Off because Projects is off')
+    expect(view.find('[data-test="status-boards"]').text()).toBe('Off')
+    expect(view.find('[data-test="disable-boards"]').exists()).toBe(false)
+    expect(view.find('[data-test="history-boards"]').exists()).toBe(true)
+    expect(view.find('[data-test="history-projects"]').exists()).toBe(true)
+  })
+
   it('enables a disabled feature after confirming', async () => {
     getApplication.mockResolvedValue(details([feature({ isDisabled: true, disabledReason: 'Maintenance', disabledAt: '2026-12-10T09:00:00Z' })]))
     enableFeature.mockResolvedValue(details([feature()]))

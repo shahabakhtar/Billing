@@ -34,6 +34,8 @@ public sealed class ApplicationFeatureDto
     public FeatureKind Kind { get; set; }
     public string UnitLabel { get; set; } = string.Empty;
     public bool IsMandatory { get; set; }
+    /// <summary>The feature that must be in a plan for this one to be in it. While the parent is disabled, this one is off too.</summary>
+    public Guid? ParentFeatureId { get; set; }
     /// <summary>Disabled right now. False once <see cref="DisabledUntil"/> has passed, even before anyone enables it.</summary>
     public bool IsDisabled { get; set; }
     public FeatureDisabledReason? DisabledReason { get; set; }

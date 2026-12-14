@@ -356,6 +356,15 @@ public sealed class PlanPublishService
                 if (!planApplication.Features.Any(feature => feature.ApplicationFeatureId == mandatory.Id && feature.IsEnabled))
                     problems.Add(Issue(ApplicationsStep, $"{mandatory.Name} is required in every plan that includes {name}."));
             }
+            var included = planApplication.Features.Where(feature => feature.IsEnabled).Select(feature => feature.ApplicationFeatureId).ToHashSet();
+            foreach (var child in application.Features.Where(feature => feature.ParentFeatureId != null && included.Contains(feature.Id)))
+            {
+                if (!included.Contains(child.ParentFeatureId!.Value))
+                {
+                    var parent = application.Features.First(feature => feature.Id == child.ParentFeatureId);
+                    problems.Add(Issue(ApplicationsStep, $"{child.Name} in {name} needs {parent.Name}. Include it too, or leave {child.Name} out."));
+                }
+            }
         }
 
         var defaultRegion = regions.Values.FirstOrDefault(region => region.IsDefault);

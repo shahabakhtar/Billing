@@ -341,7 +341,7 @@ Do not reuse `Permission` as a billable feature. Do not use `BillingFeature.Defa
 | `calendar` | Boolean | Calendar controllers |
 | `evaluations` | Boolean | Evaluation controllers |
 | `resourcing` | Boolean | Resourcing controllers |
-| `integrations` | Boolean | ZKTeco, Timelinks, Google Calendar |
+| `integrations` | Boolean | Timelinks, Google Calendar |
 | `storage` | Metered | `FileService` before save |
 
 Seat caps come from `BillingPlanVersion` (`IncludedSeats` / `AdditionalSeats`), not from a `users` quantity row, unless you mirror them for one entitlement reader.

@@ -52,15 +52,24 @@ async function load() {
 }
 watch(() => props.id, load, { immediate: true })
 
+/** The disabled parent that switches this feature off, if any. */
+function offBy(feature: ApplicationFeature) {
+  const parent = application.value?.features.find(item => item.id === feature.parentFeatureId)
+  return parent?.isDisabled ? parent.name : null
+}
+
 const features = computed(() => (application.value?.features ?? []).map(feature => ({
   ...feature,
+  offByParent: offBy(feature),
+  isOff: feature.isDisabled || !!offBy(feature),
+  statusText: feature.isDisabled ? 'Disabled' : offBy(feature) ? 'Off' : 'Enabled',
   kindText: feature.kind === 'Quota' ? `Limit in ${plural(feature.unitLabel)}` : 'On or off',
   untilText: feature.disabledUntil ? `Until ${formatDateTime(feature.disabledUntil)}` : 'Until someone enables it',
   byText: feature.disabledByName ? `By ${feature.disabledByName}, ${formatDateTime(feature.disabledAt)}` : `Since ${formatDateTime(feature.disabledAt)}`,
-  canDisable: canDisable.value && !feature.isDisabled && !feature.isMandatory,
+  canDisable: canDisable.value && !feature.isDisabled && !feature.isMandatory && !offBy(feature),
   canEnable: canDisable.value && feature.isDisabled,
 })))
-const disabled = computed(() => features.value.filter(feature => feature.isDisabled))
+const disabled = computed(() => features.value.filter(feature => feature.isOff))
 const disabledSummary = computed(() => disabled.value.length === 1
   ? `${disabled.value[0]!.name} is disabled for every organization.`
   : `${disabled.value.length} features are disabled for every organization.`)
@@ -68,6 +77,9 @@ const disabledSummary = computed(() => disabled.value.length === 1
 function plural(unit: string) {
   return !unit ? 'units' : unit.endsWith('s') ? unit : `${unit}s`
 }
+
+// The elbow line that ties a child feature to the parent above it.
+const childConnector = 'before:absolute before:-left-5 before:-top-2 before:h-5 before:w-3 before:rounded-bl-md before:border-b before:border-l'
 
 const disabling = ref<ApplicationFeature | null>(null)
 const viewingHistory = ref<ApplicationFeature | null>(null)
@@ -157,7 +169,7 @@ const { TableColumn, TableActions } = tableColumns<(typeof features.value)[numbe
       <DataTable label="Features" :rows="features" :loaded="true">
         <TableColumn field="name" label="Feature">
           <template #default="{ row }">
-            <div class="flex flex-col gap-0.5">
+            <div :class="['relative flex flex-col gap-0.5', row.parentFeatureId && ['ml-7', childConnector]]" :data-test="`feature-${row.code}`">
               <span class="flex items-center gap-2 font-medium">
                 {{ row.name }}
                 <LabelCapsule v-if="row.isMandatory">Required</LabelCapsule>
@@ -169,12 +181,13 @@ const { TableColumn, TableActions } = tableColumns<(typeof features.value)[numbe
         <TableColumn field="kindText" label="Type" />
         <TableColumn field="isDisabled" label="Status">
           <template #default="{ row }">
-            <StatusCapsule :on="!row.isDisabled" :data-test="`status-${row.code}`">{{ row.isDisabled ? 'Disabled' : 'Enabled' }}</StatusCapsule>
+            <StatusCapsule :on="!row.isOff" :data-test="`status-${row.code}`">{{ row.statusText }}</StatusCapsule>
           </template>
         </TableColumn>
         <TableColumn field="disabledReason" label="Why it's disabled">
           <template #default="{ row }">
-            <div v-if="row.isDisabled" class="flex max-w-65 flex-col gap-0.5 whitespace-normal">
+            <span v-if="!row.isDisabled && row.offByParent" class="text-[13px] leading-snug whitespace-normal text-muted-foreground">Off because {{ row.offByParent }} is off</span>
+            <div v-else-if="row.isDisabled" class="flex max-w-65 flex-col gap-0.5 whitespace-normal">
               <span class="font-medium">{{ row.disabledReason }}</span>
               <span class="text-[13px] leading-snug text-muted-foreground">{{ row.untilText }}</span>
               <span v-if="row.disabledMessage" class="text-[13px] leading-snug text-muted-foreground">“{{ row.disabledMessage }}”</span>
@@ -196,14 +209,15 @@ const { TableColumn, TableActions } = tableColumns<(typeof features.value)[numbe
         </TableActions>
 
         <template #mobile="{ row }">
-          <div class="flex flex-col gap-2">
+          <div :class="['flex flex-col gap-2', row.parentFeatureId && 'ml-4 border-l pl-3']">
             <div class="flex items-center gap-2.5">
               <span class="flex flex-1 flex-wrap items-center gap-2 font-medium">
                 {{ row.name }}
                 <LabelCapsule v-if="row.isMandatory">Required</LabelCapsule>
               </span>
-              <StatusCapsule :on="!row.isDisabled">{{ row.isDisabled ? 'Disabled' : 'Enabled' }}</StatusCapsule>
+              <StatusCapsule :on="!row.isOff">{{ row.statusText }}</StatusCapsule>
             </div>
+            <span v-if="!row.isDisabled && row.offByParent" class="text-[13px] text-muted-foreground">Off because {{ row.offByParent }} is off</span>
             <span class="text-[13px] leading-snug text-muted-foreground">{{ row.kindText }}. {{ row.description }}</span>
             <div v-if="row.isDisabled" class="flex flex-col gap-0.5 text-sm">
               <span class="font-medium">{{ row.disabledReason }}</span>

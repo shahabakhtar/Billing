@@ -29,6 +29,7 @@ public static class ApplicationFeatures
     public static readonly Guid SuitesEvaluationsId = Guid.Parse("e045fdeb-81ca-47ad-bfb9-10a31d097cc1");
     public static readonly Guid SuitesResourcingId = Guid.Parse("4590948e-97ad-4059-963a-768a9b6bd646");
     public static readonly Guid SuitesIntegrationsId = Guid.Parse("fc102d41-8cd0-4d5b-bc0c-6531c5b20cd3");
+    public static readonly Guid SuitesClientManagementId = Guid.Parse("6a1f3c9d-2b74-4e88-a5d1-7c3e9f04b812");
     #endregion
 
     #region TimeLinks
@@ -55,16 +56,17 @@ public static class ApplicationFeatures
         #region Suites
         Users(SuitesUsersId, Applications.SuitesId),
         Quota(SuitesProjectsId, Applications.SuitesId, ProjectsCode, "Projects", "Maximum projects.", "projects", 1),
-        Quota(SuitesBoardsId, Applications.SuitesId, BoardsCode, "Boards", "Boards module and the maximum number of boards.", "boards", 2),
-        Boolean(SuitesLeavesId, Applications.SuitesId, LeavesCode, "Leaves", "Leave management module.", 3),
-        Boolean(SuitesAttendanceId, Applications.SuitesId, AttendanceCode, "Attendance", "Attendance module.", 4),
-        Boolean(SuitesReimbursementsId, Applications.SuitesId, ReimbursementsCode, "Reimbursements", "Reimbursements module.", 5),
-        Boolean(SuitesAssetsId, Applications.SuitesId, AssetsCode, "Assets", "Assets module.", 6),
-        Boolean(SuitesJobsId, Applications.SuitesId, JobsCode, "Jobs", "Jobs and recruitment module.", 7),
-        Boolean(SuitesCalendarId, Applications.SuitesId, CalendarCode, "Calendar", "Calendar module.", 8),
-        Boolean(SuitesEvaluationsId, Applications.SuitesId, EvaluationsCode, "Evaluations", "Evaluations module.", 9),
-        Boolean(SuitesResourcingId, Applications.SuitesId, ResourcingCode, "Resourcing", "Resourcing module.", 10),
-        Boolean(SuitesIntegrationsId, Applications.SuitesId, IntegrationsCode, "Integrations", "ZKTeco, TimeLinks and Google Calendar integrations.", 11),
+        ChildOf(SuitesProjectsId, Quota(SuitesBoardsId, Applications.SuitesId, BoardsCode, "Boards", "Boards module and the maximum number of boards.", "boards", 2)),
+        ChildOf(SuitesProjectsId, Boolean(SuitesClientManagementId, Applications.SuitesId, ClientManagementCode, "Client Management", "Client pages: create, edit, archive and list clients.", 3)),
+        Boolean(SuitesLeavesId, Applications.SuitesId, LeavesCode, "Leaves", "Leave management module.", 4),
+        Boolean(SuitesAttendanceId, Applications.SuitesId, AttendanceCode, "Attendance", "Attendance module.", 5),
+        Boolean(SuitesReimbursementsId, Applications.SuitesId, ReimbursementsCode, "Reimbursements", "Reimbursements module.", 6),
+        Boolean(SuitesAssetsId, Applications.SuitesId, AssetsCode, "Assets", "Assets module.", 7),
+        Boolean(SuitesJobsId, Applications.SuitesId, JobsCode, "Jobs", "Jobs and recruitment module.", 8),
+        Boolean(SuitesCalendarId, Applications.SuitesId, CalendarCode, "Calendar", "Calendar module.", 9),
+        Boolean(SuitesEvaluationsId, Applications.SuitesId, EvaluationsCode, "Evaluations", "Evaluations module.", 10),
+        Boolean(SuitesResourcingId, Applications.SuitesId, ResourcingCode, "Resourcing", "Resourcing module.", 11),
+        Boolean(SuitesIntegrationsId, Applications.SuitesId, IntegrationsCode, "Integrations", "TimeLinks and Google Calendar integrations.", 12),
         #endregion
 
         #region TimeLinks
@@ -80,6 +82,12 @@ public static class ApplicationFeatures
         Users(MattermostUsersId, Applications.MattermostId)
         #endregion
     ];
+
+    private static ApplicationFeature ChildOf(Guid parentId, ApplicationFeature feature)
+    {
+        feature.ParentFeatureId = parentId;
+        return feature;
+    }
 
     private static ApplicationFeature Users(Guid id, Guid applicationId) => new()
     {

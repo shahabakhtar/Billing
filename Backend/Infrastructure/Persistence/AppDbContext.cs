@@ -165,6 +165,11 @@ public class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<ApplicationFeature>(feature =>
         {
+            feature.HasOne(entity => entity.ParentFeature)
+                .WithMany()
+                .HasForeignKey(entity => entity.ParentFeatureId)
+                .OnDelete(DeleteBehavior.Restrict);
+            feature.ToTable(table => table.HasCheckConstraint("CK_ApplicationFeatures_Parent", "\"ParentFeatureId\" <> \"Id\""));
             feature.Property(entity => entity.DisabledMessage).HasMaxLength(500);
             feature.ToTable(table => table.HasCheckConstraint(
                 "CK_ApplicationFeatures_Disabled",

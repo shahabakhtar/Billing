@@ -91,9 +91,11 @@ public static class ApplicationsSeeder
                 || existing.Kind != source.Kind
                 || existing.UnitLabel != source.UnitLabel
                 || existing.IsMandatory != source.IsMandatory
-                || existing.SortOrder != source.SortOrder)
+                || existing.SortOrder != source.SortOrder
+                || existing.ParentFeatureId != source.ParentFeatureId)
             {
                 existing.ApplicationId = source.ApplicationId;
+                existing.ParentFeatureId = source.ParentFeatureId;
                 existing.Code = source.Code;
                 existing.Name = source.Name;
                 existing.Description = source.Description;
