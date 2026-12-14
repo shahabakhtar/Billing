@@ -1,3 +1,4 @@
+using Billing.Core.Domain.Billing;
 using Billing.Core.Domain.Entities.Billing;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,9 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
 
     // Loads only the unpaid invoices: Open, Overdue and PartiallyPaid.
     public bool IncludeUnpaidInvoices { get; set; }
+    public bool IncludeExtras { get; set; }
+    // Has a First or Renewal invoice that should be Overdue or Expired by this date but is not yet.
+    public DateOnly? InvoiceToMoveOn { get; set; }
 
     public override void BindFilters(Dictionary<string, object>? filters)
     {
@@ -36,6 +40,8 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
         if (IncludeUnpaidInvoices)
             query = query.Include(subscription => subscription.Invoices.Where(invoice =>
                 invoice.Status == InvoiceStatus.Open || invoice.Status == InvoiceStatus.Overdue || invoice.Status == InvoiceStatus.PartiallyPaid));
+        if (IncludeExtras)
+            query = query.Include(subscription => subscription.FeatureAdjustments);
         if (IncludePlanCopy)
             query = query
                 .Include(subscription => subscription.BillingPlanVersion).ThenInclude(version => version.Plan)
@@ -61,6 +67,14 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
             query = query.Where(subscription => TenantIds.Contains(subscription.TenantId));
         if (Statuses != null)
             query = query.Where(subscription => Statuses.Contains(subscription.Status));
+        if (InvoiceToMoveOn is { } today)
+        {
+            var expired = UnpaidInvoiceStage.ExpiredIfDueBefore(today);
+            query = query.Where(subscription => subscription.Invoices.Any(invoice =>
+                (invoice.Kind == InvoiceKind.First || invoice.Kind == InvoiceKind.Renewal)
+                && ((invoice.Status == InvoiceStatus.Open && invoice.DueOn < today)
+                    || (invoice.Status == InvoiceStatus.Overdue && invoice.DueOn < expired))));
+        }
         if (RegionIds != null)
             query = query.Where(subscription => subscription.PlanPrice != null
                 ? RegionIds.Contains(subscription.PlanPrice.BillingRegionId)

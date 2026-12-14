@@ -78,6 +78,7 @@ public sealed class OrganizationSubscriptionDto
 {
     public Guid Id { get; set; }
     public SubscriptionStatus Status { get; set; }
+    public SubscriptionCancellationReason? CancellationReason { get; set; }
     public Guid PlanId { get; set; }
     public string PlanName { get; set; } = string.Empty;
     public bool IsUnrestricted { get; set; }

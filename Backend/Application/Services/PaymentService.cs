@@ -60,7 +60,7 @@ public sealed class PaymentService
         var owner = organization.Detail?.OwnerUser;
 
         var earliest = DateOnly.FromDateTime(invoice.IssuedAt);
-        var latest = BillingPeriod.PayableUntil(invoice.DueOn, invoice.IntervalSnapshot);
+        var latest = BillingPeriod.PayableUntil(invoice.DueOn);
         var today = BillingPeriod.Today(_clock);
         if (today < latest)
             latest = today;
@@ -182,7 +182,7 @@ public sealed class PaymentService
         var errors = new List<(string Key, string Message)>();
         var dateError = paymentDate is { } date
             ? PaymentDates.Check(date, DateOnly.FromDateTime(invoice.IssuedAt),
-                BillingPeriod.PayableUntil(invoice.DueOn, invoice.IntervalSnapshot), BillingPeriod.Today(_clock))
+                BillingPeriod.PayableUntil(invoice.DueOn), BillingPeriod.Today(_clock))
             : PaymentDates.RequiredMessage;
         if (dateError != null)
             errors.Add(("PaymentDate", dateError));
@@ -256,9 +256,9 @@ public sealed class PaymentService
         => await _organizations.GetBySpec(new OrganizationSpecification { Id = id, IgnoreQueryFilters = true, IncludeDetails = true })
             ?? throw new NotFoundException("Organization", id);
 
+    // Judged by the date, not the status: a payment made during the trial may be recorded after the trial has ended.
     private static bool EndsTrial(TenantSubscription subscription, DateOnly paidOn)
-        => subscription.Status == SubscriptionStatus.Trialing
-            && subscription.TrialEndsAt > paidOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        => subscription.TrialEndsAt > paidOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
     private static List<TenantFeatureAdjustment> PendingExtras(TenantSubscription subscription, BillingInvoice invoice)
         => subscription.FeatureAdjustments
