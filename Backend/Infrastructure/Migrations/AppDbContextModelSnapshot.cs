@@ -489,9 +489,8 @@ namespace Billing.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
-                    b.Property<string>("AttachmentPath")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                    b.Property<Guid?>("AttachmentFileId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("BillingGatewayId")
                         .HasColumnType("uuid");
@@ -534,6 +533,8 @@ namespace Billing.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_BillingInvoicePayments_OneSucceeded")
                         .HasFilter("\"Status\" = 1");
+
+                    b.HasIndex("AttachmentFileId", "TenantId");
 
                     b.HasIndex("BillingGatewayId", "ExternalPaymentId")
                         .IsUnique()
@@ -1989,6 +1990,52 @@ namespace Billing.Infrastructure.Migrations
                     b.ToTable("EmailOutbox", (string)null);
                 });
 
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Files.AppFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("StorageType")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("Path")
+                        .IsUnique();
+
+                    b.ToTable("AppFiles");
+                });
+
             modelBuilder.Entity("Billing.Core.Domain.Entities.Permission", b =>
                 {
                     b.Property<string>("Name")
@@ -2511,6 +2558,14 @@ namespace Billing.Infrastructure.Migrations
                         .HasForeignKey("BillingInvoiceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Billing.Core.Domain.Entities.Files.AppFile", "Attachment")
+                        .WithMany()
+                        .HasForeignKey("AttachmentFileId", "TenantId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Attachment");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.BillingPlanApplication", b =>
@@ -2996,6 +3051,15 @@ namespace Billing.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("AttachedInvoiceId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Billing.Core.Domain.Entities.Files.AppFile", b =>
+                {
+                    b.HasOne("Billing.Core.Domain.Entities.Billing.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Permission", b =>

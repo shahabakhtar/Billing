@@ -2,7 +2,9 @@ using Billing.Application.Abstractions;
 using Billing.Application.Common;
 using Billing.Application.Config;
 using Billing.Application.Emails;
+using Billing.Application.Files;
 using Billing.Infrastructure.Emails;
+using Billing.Infrastructure.Files;
 using Billing.Infrastructure.Injectors;
 using Billing.Infrastructure.Interceptors;
 using Billing.Infrastructure.Jobs;
@@ -38,6 +40,14 @@ public static class DependencyInjection
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<ICompanyProfileRepository, CompanyProfileRepository>();
         services.AddScoped<IInvoicePdfRenderer, InvoicePdfRenderer>();
+        services.AddScoped<IAppFileRepository, AppFileRepository>();
+        services.AddOptions<FileStorageConfig>()
+            .Bind(configuration.GetSection("FileStorage"))
+            .Validate(storage => storage.IsValid, "FileStorage:S3:BucketName and Region are required when FileStorage:Type is S3.")
+            .ValidateOnStart();
+        services.AddSingleton<IFileStorageService, LocalFileStorageService>();
+        services.AddSingleton<IFileStorageService, S3FileStorageService>();
+        services.AddScoped<FileStorageFactory>();
         services.AddScoped<IAccessTokenFactory, AccessTokenFactory>();
         services.AddScoped(typeof(BaseInjector<>));
         services.AddScoped<ControllerInjector>();

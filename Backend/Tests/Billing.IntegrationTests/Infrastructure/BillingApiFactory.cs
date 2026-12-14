@@ -29,6 +29,8 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
             .UntilHttpRequestIsSucceeded(request => request.ForPort(MailpitHttpPort).ForPath("/api/v1/info")))
         .Build();
 
+    private readonly string _uploadPath = Path.Combine(Path.GetTempPath(), $"billing-tests-{Guid.NewGuid():N}");
+
     /// <summary>Reads what the API sent. Available after the fixture has started.</summary>
     public MailpitClient Mailpit { get; private set; } = null!;
 
@@ -58,7 +60,9 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
             ["EmailOutbox:Enabled"] = "false",
             ["FeatureSchedule:Enabled"] = "false",
             ["PlanPublishSchedule:Enabled"] = "false",
-            ["AdminPortal:Url"] = TestSettings.AdminPortalUrl
+            ["AdminPortal:Url"] = TestSettings.AdminPortalUrl,
+            ["FileStorage:Type"] = "LocalStorage",
+            ["FileStorage:LocalStorage:UploadPath"] = _uploadPath
         }));
     }
 
@@ -74,6 +78,8 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
         Mailpit?.Dispose();
         await _mailpit.DisposeAsync();
         await _database.DisposeAsync();
+        if (Directory.Exists(_uploadPath))
+            Directory.Delete(_uploadPath, recursive: true);
     }
 }
 

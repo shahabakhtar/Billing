@@ -24,3 +24,6 @@ markdowns/DailyStatus/*.md
 # Local settings with secrets; not tracked
 Backend/WebApi/appsettings.json
 Backend/WebApi/appsettings.Development.json
+
+# Uploaded attachments
+Backend/WebApi/wwwroot/UploadedFiles/
