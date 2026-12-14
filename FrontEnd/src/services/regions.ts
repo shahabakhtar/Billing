@@ -131,7 +131,22 @@ export function setDefaultRegion(id: string) {
   return api.put<RegionDetails>(`${region(id)}/default`)
 }
 
-/** POST /api/admin/countries/lookup: every country with the region it is in, for in-browser search (at most 300). Needs `read_regions`. */
+/** A region as pickers list it (`RegionOptionDto`). */
+export interface RegionOption {
+  id: string
+  code: string
+  name: string
+  currency: Currency
+  isActive: boolean
+  isDefault: boolean
+}
+
+/** POST /api/admin/regions/lookup: every region, for filters and pickers. Needs `read_regions`, a plan permission or `read_organizations`. */
+export function lookupRegions() {
+  return api.post<PaginatedResponse<RegionOption>>('/api/admin/regions/lookup', { pageNumber: 1, pageSize: 100 })
+}
+
+/** POST /api/admin/countries/lookup: every country with the region it is in, for in-browser search (at most 300). Needs `read_regions` or `create_organizations`. */
 export function lookupAllCountries() {
   return api.post<PaginatedResponse<CountryOption>>('/api/admin/countries/lookup', { pageNumber: 1, pageSize: 300 })
 }

@@ -18,7 +18,7 @@ namespace Billing.IntegrationTests.Organizations;
 public class CreateOrganizationTests
 {
     // In no region, so it uses the default region (where the test plans are priced in PKR).
-    private const string Country = "IS";
+    internal const string Country = "IS";
 
     private readonly BillingApiFactory _factory;
 
@@ -145,13 +145,37 @@ public class CreateOrganizationTests
         var unrestrictedId = await UnrestrictedPlanIdAsync();
         var creator = await AdminRegionTests.ClientWithPermissionsAsync(_factory, Permissions.OrganizationsCreate);
 
-        var forOwner = await PlanOptionIdsAsync(owner);
-        var forCreator = await PlanOptionIdsAsync(creator);
+        var planName = await PlanNameAsync(planId);
 
-        Assert.Contains(planId, forOwner);
-        Assert.Contains(unrestrictedId, forOwner);
-        Assert.Contains(planId, forCreator);
-        Assert.DoesNotContain(unrestrictedId, forCreator);
+        Assert.Contains(planId, await PlanOptionIdsAsync(owner, planName));
+        Assert.Contains(unrestrictedId, await PlanOptionIdsAsync(owner, "Unrestricted"));
+        Assert.Contains(planId, await PlanOptionIdsAsync(creator, planName));
+        Assert.DoesNotContain(unrestrictedId, await PlanOptionIdsAsync(creator, "Unrestricted"));
+    }
+
+    [Fact]
+    public async Task PlanOptions_ArePaged_AndFilteredByIntervalTrialAndSearch()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var planId = await PublishedPlanAsync(admin);
+        var planName = await PlanNameAsync(planId);
+
+        var found = await PlanOptionsAsync(admin, planName);
+        var monthly = await PlanOptionsAsync(admin, planName, new { interval = new[] { "Monthly" }, hasTrial = false });
+        var yearly = await PlanOptionsAsync(admin, planName, new { interval = new[] { "Yearly" } });
+        var withTrial = await PlanOptionsAsync(admin, planName, new { hasTrial = true });
+        var onePerPage = await PlanOptionsAsync(admin, null, pageSize: 1);
+
+        var option = Assert.Single(found.GetProperty("items").EnumerateArray());
+        Assert.Equal(planId, option.GetProperty("id").GetGuid());
+        Assert.Equal(await RegionCashPriceIdAsync(planId), option.GetProperty("priceId").GetGuid());
+        Assert.Equal(1, found.GetProperty("totalItems").GetInt32());
+        Assert.False(string.IsNullOrEmpty(found.GetProperty("region").GetProperty("name").GetString()));
+        Assert.Single(monthly.GetProperty("items").EnumerateArray());
+        Assert.Empty(yearly.GetProperty("items").EnumerateArray());
+        Assert.Empty(withTrial.GetProperty("items").EnumerateArray());
+        Assert.Single(onePerPage.GetProperty("items").EnumerateArray());
+        Assert.True(onePerPage.GetProperty("totalItems").GetInt32() >= 2);
     }
 
     [Fact]
@@ -221,14 +245,14 @@ public class CreateOrganizationTests
         var planId = await PublishedPlanAsync(admin);
         var reader = await AdminRegionTests.ClientWithPermissionsAsync(_factory, Permissions.OrganizationsRead, Permissions.PlansRead);
 
-        using var options = await reader.GetAsync($"/api/admin/organizations/plan-options?countryCode={Country}");
+        using var options = await reader.PostAsJsonAsync($"/api/admin/organizations/plan-options/list?countryCode={Country}", new { });
         using var create = await reader.PostAsJsonAsync("/api/admin/organizations", Request(planId, "Nope", NewEmail()));
 
         Assert.Equal(HttpStatusCode.Forbidden, options.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
     }
 
-    private static object Request(Guid planId, string name, string ownerEmail, object[]? extras = null) => new
+    internal static object Request(Guid planId, string name, string ownerEmail, object[]? extras = null) => new
     {
         name,
         countryCode = Country,
@@ -240,13 +264,15 @@ public class CreateOrganizationTests
         extras = extras ?? []
     };
 
-    private async Task<Guid> PublishedPlanAsync(HttpClient admin, int trialDays = 0)
+    private Task<Guid> PublishedPlanAsync(HttpClient admin, int trialDays = 0) => PublishedPlanAsync(_factory, admin, trialDays);
+
+    internal static async Task<Guid> PublishedPlanAsync(BillingApiFactory factory, HttpClient admin, int trialDays = 0)
     {
-        var plan = await PlanPublishTests.CreateCompletePlanAsync(_factory, admin);
+        var plan = await PlanPublishTests.CreateCompletePlanAsync(factory, admin);
         (await admin.PostAsJsonAsync($"/api/admin/plans/{plan.Id}/publish", new { })).EnsureSuccessStatusCode();
         if (trialDays > 0)
         {
-            using var scope = _factory.Services.CreateScope();
+            using var scope = factory.Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingPlanVersions
                 .Where(version => version.BillingPlanId == plan.Id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(version => version.TrialDays, trialDays));
@@ -263,24 +289,43 @@ public class CreateOrganizationTests
         return await context.BillingPlans.Where(plan => plan.IsUnrestricted).Select(plan => plan.Id).SingleAsync();
     }
 
-    private static async Task<List<Guid>> PlanOptionIdsAsync(HttpClient client)
+    private static async Task<List<Guid>> PlanOptionIdsAsync(HttpClient client, string search)
+        => (await PlanOptionsAsync(client, search)).GetProperty("items").EnumerateArray().Select(plan => plan.GetProperty("id").GetGuid()).ToList();
+
+    private static async Task<JsonElement> PlanOptionsAsync(HttpClient client, string? search, object? filters = null, int pageSize = 10)
     {
-        using var response = await client.GetAsync($"/api/admin/organizations/plan-options?countryCode={Country}");
+        using var response = await client.PostAsJsonAsync($"/api/admin/organizations/plan-options/list?countryCode={Country}",
+            new { pageNumber = 1, pageSize, searchTerm = search, filters });
         response.EnsureSuccessStatusCode();
-        return (await DataAsync(response)).GetProperty("plans").EnumerateArray().Select(plan => plan.GetProperty("id").GetGuid()).ToList();
+        return await DataAsync(response);
+    }
+
+    private async Task<string> PlanNameAsync(Guid planId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingPlans
+            .Where(plan => plan.Id == planId).Select(plan => plan.Name).SingleAsync();
+    }
+
+    private async Task<Guid> RegionCashPriceIdAsync(Guid planId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingPlanPrices
+            .Where(price => price.Version.BillingPlanId == planId && price.Gateway.IsCash && price.IsActive && price.Region.IsDefault)
+            .Select(price => price.Id).SingleAsync();
     }
 
     private static int Sequence(JsonElement created) => int.Parse(created.GetProperty("invoiceNumber").GetString()![^6..]);
 
-    private static string NewEmail() => $"owner.{Guid.NewGuid():N}@tests.local";
+    internal static string NewEmail() => $"owner.{Guid.NewGuid():N}@tests.local";
 
-    private static async Task<JsonElement> DataAsync(HttpResponseMessage response)
+    internal static async Task<JsonElement> DataAsync(HttpResponseMessage response)
     {
         using var body = await response.ReadJsonAsync();
         return body.RootElement.GetProperty("data").Clone();
     }
 
-    private static async Task<List<JsonElement>> ErrorsAsync(HttpResponseMessage response)
+    internal static async Task<List<JsonElement>> ErrorsAsync(HttpResponseMessage response)
     {
         using var body = await response.ReadJsonAsync();
         return body.RootElement.GetProperty("errors").EnumerateArray().Select(error => error.Clone()).ToList();

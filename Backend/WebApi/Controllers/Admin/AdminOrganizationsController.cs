@@ -1,4 +1,5 @@
 using Billing.Application.DTO;
+using Billing.Application.Pagination;
 using Billing.Application.Services;
 using Billing.Core.Domain.Entities;
 using Billing.Infrastructure.Injectors;
@@ -12,17 +13,44 @@ namespace Billing.WebApi.Controllers.Admin;
 public class AdminOrganizationsController : BaseController
 {
     private readonly OrganizationService _organizations;
+    private readonly OrganizationReadService _reads;
 
-    public AdminOrganizationsController(OrganizationService organizations, ControllerInjector controllerInjector)
+    public AdminOrganizationsController(OrganizationService organizations, OrganizationReadService reads, ControllerInjector controllerInjector)
         : base(controllerInjector)
     {
         _organizations = organizations;
+        _reads = reads;
     }
 
-    [HttpGet("organizations/plan-options")]
+    [HttpPost("organizations/list")]
+    [RequiredPermissions(Permissions.OrganizationsRead)]
+    public Task<PaginatedResponse<OrganizationListItemDto>> List([FromBody] PaginationRequest? request)
+        => _reads.GetList(request);
+
+    [HttpGet("organizations/{id:guid}")]
+    [RequiredPermissions(Permissions.OrganizationsRead)]
+    public Task<OrganizationDetailsDto> Get(Guid id, CancellationToken cancellationToken)
+        => _reads.Get(id, cancellationToken);
+
+    [HttpGet("organizations/{id:guid}/invoices")]
+    [RequiredPermissions(Permissions.OrganizationsRead)]
+    public Task<List<OrganizationInvoiceDto>> Invoices(Guid id, CancellationToken cancellationToken)
+        => _reads.GetInvoices(id, cancellationToken);
+
+    [HttpGet("organizations/{id:guid}/invoices/{invoiceId:guid}")]
+    [RequiredPermissions(Permissions.OrganizationsRead)]
+    public Task<OrganizationInvoiceDetailsDto> Invoice(Guid id, Guid invoiceId, CancellationToken cancellationToken)
+        => _reads.GetInvoice(id, invoiceId, cancellationToken);
+
+    [HttpGet("organizations/owner-email")]
     [RequiredPermissions(Permissions.OrganizationsCreate)]
-    public Task<OrganizationPlanOptionsDto> PlanOptions([FromQuery] string? countryCode, CancellationToken cancellationToken)
-        => _organizations.GetPlanOptions(countryCode, cancellationToken);
+    public Task<OwnerEmailCheckDto> CheckOwnerEmail([FromQuery] string? email, CancellationToken cancellationToken)
+        => _reads.CheckOwnerEmail(email, cancellationToken);
+
+    [HttpPost("organizations/plan-options/list")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task<OrganizationPlanOptionsDto> PlanOptions([FromQuery] string? countryCode, [FromBody] PaginationRequest? request, CancellationToken cancellationToken)
+        => _organizations.GetPlanOptions(countryCode, request, cancellationToken);
 
     [HttpPost("organizations")]
     [RequiredPermissions(Permissions.OrganizationsCreate)]

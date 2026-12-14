@@ -1,0 +1,300 @@
+import type { ListState } from '@/api/pagination'
+import type { PaginatedResponse } from '@/api/types'
+import type { CurrencyCode } from '@/lib/currencies'
+import type { FeatureKind } from './applications'
+import type { BillingInterval, SeatBillingModel } from './plans'
+import { api } from '@/api/http'
+import { toPaginationRequest } from '@/api/pagination'
+
+export type SubscriptionStatus = 'Trialing' | 'Active' | 'PastDue' | 'Canceled' | 'Superseded' | 'Pending' | 'Grace' | 'Renewed' | 'Suspended'
+export type InvoiceStatus = 'Open' | 'Overdue' | 'PartiallyPaid' | 'Paid' | 'Expired' | 'Voided' | 'Cancelled'
+export type InvoiceKind = 'First' | 'Renewal' | 'Extras'
+export type InvoiceLineType = 'Plan' | 'ExtraUnits' | 'Manual' | 'Credit'
+export type CompanySize = 'From1To10' | 'From11To50' | 'From51To200' | 'From201To500' | 'From501To1000' | 'Over1000'
+export type Industry = 'SoftwareAndIt' | 'MarketingAndAdvertising' | 'EcommerceAndRetail' | 'FinanceAndInsurance' | 'Healthcare'
+  | 'Education' | 'ConsultingAndServices' | 'MediaAndEntertainment' | 'NonProfit' | 'Other'
+export type ReferralSource = 'GoogleSearch' | 'SocialMedia' | 'LinkedIn' | 'YouTube' | 'FriendOrColleague' | 'BlogOrArticle' | 'Event' | 'Other'
+export type OwnerEmailStatus = 'Free' | 'OrganizationUser' | 'Admin'
+
+/** The current subscription as the list shows it (`OrganizationSubscriptionSummaryDto`). */
+export interface OrganizationSubscriptionSummary {
+  id: string
+  status: SubscriptionStatus
+  planId: string
+  planName: string
+  isUnrestricted: boolean
+  regionName: string
+  trialEndsAt?: string | null
+  currentPeriodStart: string
+  currentPeriodLastDay: string
+  /** The oldest unpaid invoice's due date, or the renewal date when nothing is owed. */
+  nextDate?: string | null
+}
+
+/** A row of the organizations list (`OrganizationListItemDto`). */
+export interface OrganizationListItem {
+  id: string
+  name: string
+  slug: string
+  isActive: boolean
+  createdAt: string
+  countryCode: string
+  countryName: string
+  ownerName?: string | null
+  ownerEmail?: string | null
+  subscription?: OrganizationSubscriptionSummary | null
+}
+
+export interface OrganizationUser {
+  id: string
+  firstName: string
+  lastName: string
+  email: string
+  isOwner: boolean
+  addedAt: string
+}
+
+export interface OrganizationSubscriptionFeature {
+  applicationFeatureId: string
+  name: string
+  kind: FeatureKind
+  unitLabel: string
+  isEnabled: boolean
+  isUnlimited: boolean
+  quantity?: number | null
+  /** Extras on unpaid invoices: not usable yet. */
+  pendingExtra: number
+  activeExtra: number
+  maxAdditionalQuantity: number
+  additionalQuantityStep: number
+  pendingInvoiceNumber?: string | null
+}
+
+export interface OrganizationSubscription {
+  id: string
+  status: SubscriptionStatus
+  planId: string
+  planName: string
+  isUnrestricted: boolean
+  versionNumber: number
+  interval: BillingInterval
+  regionName: string
+  gatewayName: string
+  currency: CurrencyCode
+  amount: number
+  startedAt: string
+  currentPeriodStart: string
+  currentPeriodLastDay: string
+  trialEndsAt?: string | null
+  applications: { applicationId: string, name: string, features: OrganizationSubscriptionFeature[] }[]
+}
+
+/** The organization page (`OrganizationDetailsDto`). */
+export interface OrganizationDetails {
+  id: string
+  name: string
+  slug: string
+  isActive: boolean
+  createdAt: string
+  trialUsedAt?: string | null
+  legalName: string
+  registrationNumber: string
+  email: string
+  phoneNumber: string
+  website: string
+  countryCode: string
+  countryName: string
+  address?: string | null
+  companySize?: CompanySize | null
+  industry?: Industry | null
+  referralSource?: ReferralSource | null
+  currency?: CurrencyCode | null
+  timeZone: string
+  dateFormat: string
+  users: OrganizationUser[]
+  subscription?: OrganizationSubscription | null
+  nextInvoice?: { id: string, number: string, currency: CurrencyCode, total: number, dueOn: string } | null
+  invoiceCount: number
+  applications: { applicationId: string, name: string, inPlan: boolean, externalOrganizationId?: string | null }[]
+}
+
+export interface OrganizationInvoice {
+  id: string
+  number: string
+  kind: InvoiceKind
+  status: InvoiceStatus
+  currency: CurrencyCode
+  total: number
+  planName: string
+  periodStart: string
+  periodLastDay: string
+  issuedAt: string
+  dueOn: string
+  payableUntil: string
+}
+
+/** An invoice exactly as it was issued (`OrganizationInvoiceDetailsDto`). */
+export interface OrganizationInvoiceDetails extends OrganizationInvoice {
+  amountDue: number
+  interval: BillingInterval
+  gatewayName: string
+  paidAt?: string | null
+  trialEndsAt?: string | null
+  sellerName: string
+  sellerAddress: string
+  sellerEmail: string
+  payerName: string
+  payerAddress: string
+  payerEmail: string
+  lines: {
+    lineType: InvoiceLineType
+    description: string
+    quantity: number
+    unitAmount: number
+    lineTotal: number
+    periodStart?: string | null
+    periodLastDay?: string | null
+  }[]
+}
+
+export interface OwnerEmailCheck {
+  status: OwnerEmailStatus
+  firstName?: string | null
+  lastName?: string | null
+  ownedOrganizations: number
+}
+
+/** A feature of a plan on offer (`OrganizationPlanFeatureDto`). Only switched-on features are listed. */
+export interface PlanOptionFeature {
+  applicationFeatureId: string
+  code: string
+  name: string
+  kind: FeatureKind
+  unitLabel: string
+  isUnlimited: boolean
+  quantity?: number | null
+  maxAdditionalQuantity: number
+  additionalQuantityStep: number
+  /** The price of one extra unit; set only when the feature sells extras. */
+  extraUnitAmount?: number | null
+}
+
+/** A plan the organization can be given (`OrganizationPlanOptionDto`), with its Cash price in the region. */
+export interface PlanOption {
+  id: string
+  name: string
+  description: string
+  interval: BillingInterval
+  isPublic: boolean
+  isUnrestricted: boolean
+  trialDays: number
+  seatBillingModel: SeatBillingModel
+  priceId: string
+  currency: CurrencyCode
+  amount: number
+  applications: { applicationId: string, name: string, features: PlanOptionFeature[] }[]
+}
+
+/** One page of the plans on offer, with the region they are priced for. */
+export interface PlanOptionsPage extends PaginatedResponse<PlanOption> {
+  region: { id: string, code: string, name: string, currency: CurrencyCode, isActive: boolean, isDefault: boolean }
+}
+
+export interface PlanOptionsQuery {
+  page: number
+  size: number
+  search: string
+  interval?: BillingInterval | null
+  seatBillingModel?: SeatBillingModel | null
+  hasTrial?: boolean | null
+}
+
+export interface CreateOrganizationRequest {
+  name: string
+  legalName?: string
+  registrationNumber?: string
+  email?: string
+  phoneNumber?: string
+  website?: string
+  countryCode: string
+  companySize?: CompanySize | null
+  industry?: Industry | null
+  referralSource?: ReferralSource | null
+  address?: { line1?: string, line2?: string, city?: string, state?: string, postalCode?: string } | null
+  owner: { firstName: string, lastName: string, email: string }
+  planId: string
+  extras: { applicationFeatureId: string, quantity: number }[]
+}
+
+export interface CreatedOrganization {
+  id: string
+  slug: string
+  ownerUserId: string
+  subscriptionId: string
+  subscriptionStatus: SubscriptionStatus
+  invoiceId: string
+  invoiceNumber: string
+  invoiceStatus: InvoiceStatus
+  currency: CurrencyCode
+  invoiceTotal: number
+  dueOn: string
+}
+
+export interface OrganizationFilters extends Record<string, unknown> {
+  status: SubscriptionStatus[]
+  planId: string[]
+  regionId: string[]
+}
+
+export type OrganizationSort = 'created' | 'name'
+export type OrganizationListState = ListState<OrganizationFilters, OrganizationSort>
+
+const sortColumns = { created: 'createdAt', name: 'name' } as const satisfies Record<OrganizationSort, string>
+const organization = (id: string) => `/api/admin/organizations/${encodeURIComponent(id)}`
+
+/** POST /api/admin/organizations/list. Newest first. Search matches name, slug and owner email. Needs `read_organizations`. */
+export function listOrganizations(state: OrganizationListState) {
+  return api.post<PaginatedResponse<OrganizationListItem>>('/api/admin/organizations/list', toPaginationRequest(state, sortColumns))
+}
+
+/** GET /api/admin/organizations/{id}: details, owner, the current subscription's copy of its plan. Needs `read_organizations`. */
+export function getOrganization(id: string) {
+  return api.get<OrganizationDetails>(organization(id))
+}
+
+/** GET /api/admin/organizations/{id}/invoices, newest first. Needs `read_organizations`. */
+export function getOrganizationInvoices(id: string) {
+  return api.get<OrganizationInvoice[]>(`${organization(id)}/invoices`)
+}
+
+/** GET /api/admin/organizations/{id}/invoices/{invoiceId}: the invoice as issued. Needs `read_organizations`. */
+export function getOrganizationInvoice(id: string, invoiceId: string) {
+  return api.get<OrganizationInvoiceDetails>(`${organization(id)}/invoices/${encodeURIComponent(invoiceId)}`)
+}
+
+/** GET /api/admin/organizations/owner-email: free, an organization user's, or an admin's. Needs `create_organizations`. */
+export function checkOwnerEmail(email: string) {
+  return api.get<OwnerEmailCheck>('/api/admin/organizations/owner-email', { params: { email } })
+}
+
+/**
+ * POST /api/admin/organizations/plan-options/list: a page of the plans on sale with a Cash price in the country's region,
+ * by name. Search also matches application names. Needs `create_organizations`.
+ */
+export function listPlanOptions(countryCode: string, query: PlanOptionsQuery) {
+  const filters: Record<string, unknown> = {}
+  if (query.interval) filters.interval = [query.interval]
+  if (query.seatBillingModel) filters.seatBillingModel = [query.seatBillingModel]
+  if (query.hasTrial != null) filters.hasTrial = query.hasTrial
+  return api.post<PlanOptionsPage>('/api/admin/organizations/plan-options/list', {
+    pageNumber: query.page,
+    pageSize: query.size,
+    searchTerm: query.search.trim() || undefined,
+    filters,
+  }, { params: { countryCode } })
+}
+
+/** POST /api/admin/organizations: the organization, its owner, subscription, first invoice and welcome email. Needs `create_organizations`. */
+export function createOrganization(request: CreateOrganizationRequest) {
+  return api.post<CreatedOrganization>('/api/admin/organizations', request)
+}

@@ -236,6 +236,9 @@ public class AppDbContext : DbContext
             .HasForeignKey(detail => detail.AddressId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<CompanyProfile>()
+            .Property(profile => profile.Version)
+            .IsRowVersion();
+        modelBuilder.Entity<CompanyProfile>()
             .HasOne(profile => profile.Address)
             .WithMany()
             .HasForeignKey(profile => profile.AddressId)
