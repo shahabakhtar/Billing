@@ -145,7 +145,7 @@ public sealed class PlanPublishService
 
     /// <summary>
     /// Takes the plan off sale and, in one save: ends trials (the organization can trial again), voids unpaid plan
-    /// invoices and suspends their subscriptions, voids unpaid Extras invoices, stops paid subscriptions from renewing
+    /// invoices and cancels their subscriptions, cancels unpaid Extras invoices, stops paid subscriptions from renewing
     /// and fails pending payments on the invoices it voids or cancels. Switching back on changes none of this.
     /// </summary>
     public async Task<PlanSwitchOffImpactDto> SwitchOff(Guid id, SwitchPlanOffRequest request, CancellationToken cancellationToken = default)
@@ -181,26 +181,15 @@ public sealed class PlanPublishService
         {
             foreach (var invoice in subscription.Invoices)
             {
-                if (subscription.Status == SubscriptionStatus.Trialing && invoice.Kind == InvoiceKind.First)
-                {
-                    invoice.Status = InvoiceStatus.Cancelled;
-                    invoice.CancelledAt = now;
-                    invoice.CancelledBy = adminId;
-                }
-                else
-                {
-                    invoice.Status = InvoiceStatus.Voided;
-                    invoice.VoidedAt = now;
-                    invoice.VoidedBy = adminId;
-                }
+                invoice.Status = InvoiceStatus.Cancelled;
+                invoice.CancelledAt = now;
+                invoice.CancelledBy = adminId;
                 invoice.StatusReason = reason;
             }
 
             switch (Outcome(subscription))
             {
                 case SwitchOffOutcome.TrialEnded:
-                    subscription.Status = SubscriptionStatus.Canceled;
-                    subscription.CanceledAt = now;
                     End(subscription);
                     if (organizations.TryGetValue(subscription.TenantId, out var organization))
                     {
@@ -208,9 +197,7 @@ public sealed class PlanPublishService
                         organization.UpdatedAt = now;
                     }
                     break;
-                case SwitchOffOutcome.Suspended:
-                    subscription.Status = SubscriptionStatus.Suspended;
-                    subscription.SuspendedAt = now;
+                case SwitchOffOutcome.Cancelled:
                     End(subscription);
                     break;
                 case SwitchOffOutcome.NotRenewing:
@@ -233,6 +220,9 @@ public sealed class PlanPublishService
 
         void End(TenantSubscription subscription)
         {
+            subscription.Status = SubscriptionStatus.Cancelled;
+            subscription.CancellationReason = SubscriptionCancellationReason.StoppedByAdmin;
+            subscription.CancelledAt = now;
             subscription.IsCurrent = false;
             subscription.EndedAt = now;
             subscription.StatusReason = reason;
@@ -261,15 +251,15 @@ public sealed class PlanPublishService
     private enum SwitchOffOutcome
     {
         TrialEnded,
-        Suspended,
+        Cancelled,
         NotRenewing
     }
 
-    // Trialing ends the trial; a subscription waiting for its plan invoice is suspended; any other runs to its cycle end.
+    // Trialing ends the trial; a subscription waiting for its plan invoice is cancelled; any other runs to its cycle end.
     private static SwitchOffOutcome Outcome(TenantSubscription subscription) => subscription.Status switch
     {
         SubscriptionStatus.Trialing => SwitchOffOutcome.TrialEnded,
-        SubscriptionStatus.Grace or SubscriptionStatus.PastDue or SubscriptionStatus.Pending => SwitchOffOutcome.Suspended,
+        SubscriptionStatus.Grace or SubscriptionStatus.Pending => SwitchOffOutcome.Cancelled,
         _ => SwitchOffOutcome.NotRenewing
     };
 
@@ -284,8 +274,8 @@ public sealed class PlanPublishService
                 case SwitchOffOutcome.TrialEnded:
                     impact.TrialsEnded++;
                     break;
-                case SwitchOffOutcome.Suspended:
-                    impact.SubscriptionsSuspended++;
+                case SwitchOffOutcome.Cancelled:
+                    impact.SubscriptionsCancelled++;
                     break;
                 default:
                     impact.SubscriptionsNotRenewing++;
@@ -295,9 +285,9 @@ public sealed class PlanPublishService
             foreach (var invoice in subscription.Invoices)
             {
                 if (invoice.Kind == InvoiceKind.Extras)
-                    impact.ExtrasInvoicesVoided++;
+                    impact.ExtrasInvoicesCancelled++;
                 else if (outcome != SwitchOffOutcome.TrialEnded || invoice.Kind != InvoiceKind.First)
-                    impact.PlanInvoicesVoided++;
+                    impact.PlanInvoicesCancelled++;
             }
         }
         return impact;

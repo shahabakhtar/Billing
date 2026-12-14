@@ -20,17 +20,15 @@ public enum InvoiceStatus
 {
     /// <summary>Issued and the due date has not passed. Payable.</summary>
     Open = 0,
-    /// <summary>The due date has passed unpaid. Still payable until the interval ends; paying then restarts the cycle on the payment date.</summary>
+    /// <summary>The due date has passed unpaid. Still payable for a limited time; paying then restarts the cycle on the payment date.</summary>
     Overdue = 1,
     /// <summary>Part of the amount is recorded. Not used yet.</summary>
     PartiallyPaid = 2,
     /// <summary>The full amount is recorded. The subscription becomes Active and anything bought is granted.</summary>
     Paid = 3,
-    /// <summary>The interval ended unpaid. No longer payable; the subscription is Canceled and the system issues no new invoice.</summary>
+    /// <summary>The interval ended unpaid. No longer payable; the subscription is Cancelled and the system issues no new invoice.</summary>
     Expired = 4,
-    /// <summary>Issued by mistake, or its plan was switched off before it was paid. Nothing is owed and nothing replaces it.</summary>
-    Voided = 5,
-    /// <summary>Replaced by a new invoice, or its subscription was superseded by a plan change. No longer payable.</summary>
+    /// <summary>Withdrawn by us: replaced, its plan changed or was switched off, or issued by mistake. No longer payable.</summary>
     Cancelled = 6
 }
 
@@ -75,8 +73,6 @@ public class BillingInvoice : IEntity, ITenant, IFinancialRecord
     public Guid? ReplacesInvoiceId { get; set; }
     public BillingInvoice? ReplacesInvoice { get; set; }
 
-    public DateTime? VoidedAt { get; set; }
-    public Guid? VoidedBy { get; set; }
     public DateTime? CancelledAt { get; set; }
     public Guid? CancelledBy { get; set; }
     public string? StatusReason { get; set; }

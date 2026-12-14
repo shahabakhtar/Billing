@@ -210,7 +210,7 @@ public enum LedgerEntryType
     Invoice = 0,
     /// <summary>A payment was received.</summary>
     Payment = 1,
-    /// <summary>An unpaid invoice was voided, cancelled or expired: it is no longer owed.</summary>
+    /// <summary>An unpaid invoice was cancelled or expired: it is no longer owed.</summary>
     Closed = 2
 }
 

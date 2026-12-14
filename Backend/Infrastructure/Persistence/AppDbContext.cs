@@ -536,10 +536,13 @@ public class AppDbContext : DbContext
             .ToTable(table =>
             {
                 table.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
-                // Canceled, Superseded, Renewed and Suspended subscriptions are history and can never be current.
+                // Cancelled and Renewed subscriptions are history and can never be current.
                 table.HasCheckConstraint(
                     "CK_TenantSubscriptions_Current",
-                    $"NOT \"IsCurrent\" OR \"Status\" NOT IN ({(int)SubscriptionStatus.Canceled}, {(int)SubscriptionStatus.Superseded}, {(int)SubscriptionStatus.Renewed}, {(int)SubscriptionStatus.Suspended})");
+                    $"NOT \"IsCurrent\" OR \"Status\" NOT IN ({(int)SubscriptionStatus.Cancelled}, {(int)SubscriptionStatus.Renewed})");
+                table.HasCheckConstraint(
+                    "CK_TenantSubscriptions_CancellationReason",
+                    $"(\"Status\" = {(int)SubscriptionStatus.Cancelled}) = (\"CancellationReason\" IS NOT NULL)");
             });
         modelBuilder.Entity<TenantSubscription>()
             .HasOne(subscription => subscription.BillingPlanVersion)

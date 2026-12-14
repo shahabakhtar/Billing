@@ -377,12 +377,6 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<int>("VersionNumberSnapshot")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime?>("VoidedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("VoidedBy")
-                        .HasColumnType("uuid");
-
                     b.HasKey("Id");
 
                     b.HasIndex("BillingGatewayId");
@@ -1578,7 +1572,7 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid>("BillingPlanPriceId")
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("CanceledAt")
+                    b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<decimal>("ChargedAmount")
@@ -1682,7 +1676,10 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid>("BillingPlanVersionId")
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("CanceledAt")
+                    b.Property<int?>("CancellationReason")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CountryCode")
@@ -1729,9 +1726,6 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<string>("StatusReason")
                         .HasColumnType("text");
 
-                    b.Property<DateTime?>("SuspendedAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -1765,7 +1759,9 @@ namespace Billing.Infrastructure.Migrations
 
                     b.ToTable("TenantSubscriptions", t =>
                         {
-                            t.HasCheckConstraint("CK_TenantSubscriptions_Current", "NOT \"IsCurrent\" OR \"Status\" NOT IN (3, 4, 7, 8)");
+                            t.HasCheckConstraint("CK_TenantSubscriptions_CancellationReason", "(\"Status\" = 3) = (\"CancellationReason\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_TenantSubscriptions_Current", "NOT \"IsCurrent\" OR \"Status\" NOT IN (3, 7)");
 
                             t.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
                         });

@@ -179,9 +179,9 @@ export interface PublishCheck {
 /** What switching the plan off would do (`PlanSwitchOffImpactDto`). */
 export interface PlanSwitchOffImpact {
   trialsEnded: number
-  subscriptionsSuspended: number
-  planInvoicesVoided: number
-  extrasInvoicesVoided: number
+  subscriptionsCancelled: number
+  planInvoicesCancelled: number
+  extrasInvoicesCancelled: number
   subscriptionsNotRenewing: number
   paymentsFailed: number
 }
@@ -296,7 +296,7 @@ export function switchPriceOn(id: string, priceId: string, rowVersion?: number) 
   return api.post(`${plan(id)}/prices/${encodeURIComponent(priceId)}/switch-on`, undefined, { params: { rowVersion } })
 }
 
-export type SubscriptionStatus = 'Trialing' | 'Active' | 'PastDue' | 'Canceled' | 'Superseded' | 'Pending' | 'Grace' | 'Renewed' | 'Suspended'
+export type SubscriptionStatus = 'Trialing' | 'Active' | 'Pending' | 'Grace' | 'Renewed' | 'Cancelled'
 
 /** An organization whose current subscription is on the plan (`PlanOrganizationDto`). */
 export interface PlanOrganization {

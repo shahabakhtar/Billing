@@ -50,8 +50,8 @@ const lines = computed(() => {
   if (!value) return []
   const all = [
     { count: value.trialsEnded, tone: 'info' as const, text: `${plural(value.trialsEnded, 'organization', 'organizations')} in their trial: the trial ends now, the first invoice is cancelled, and they can start a trial on another plan.` },
-    { count: value.subscriptionsSuspended, tone: 'danger' as const, text: `${plural(value.subscriptionsSuspended, 'subscription', 'subscriptions')} with unpaid invoices ${value.subscriptionsSuspended === 1 ? 'is' : 'are'} suspended now, and ${plural(value.planInvoicesVoided, 'invoice is', 'invoices are')} voided.` },
-    { count: value.extrasInvoicesVoided, tone: 'warning' as const, text: `${plural(value.extrasInvoicesVoided, 'extras invoice is', 'extras invoices are')} voided. ${value.extrasInvoicesVoided === 1 ? 'Its subscription is' : 'Their subscriptions are'} paid, so they keep running.` },
+    { count: value.subscriptionsCancelled, tone: 'danger' as const, text: `${plural(value.subscriptionsCancelled, 'subscription', 'subscriptions')} with unpaid invoices ${value.subscriptionsCancelled === 1 ? 'is' : 'are'} cancelled now, along with ${plural(value.planInvoicesCancelled, 'invoice', 'invoices')}.` },
+    { count: value.extrasInvoicesCancelled, tone: 'warning' as const, text: `${plural(value.extrasInvoicesCancelled, 'extras invoice is', 'extras invoices are')} cancelled. ${value.extrasInvoicesCancelled === 1 ? 'Its subscription is' : 'Their subscriptions are'} paid, so they keep running.` },
     { count: value.subscriptionsNotRenewing, tone: 'neutral' as const, text: `${plural(value.subscriptionsNotRenewing, 'paid subscription runs', 'paid subscriptions run')} to the end of the cycle and then ${value.subscriptionsNotRenewing === 1 ? 'doesn\'t' : 'don\'t'} renew.` },
     { count: value.paymentsFailed, tone: 'warning' as const, text: `${plural(value.paymentsFailed, 'online payment', 'online payments')} in progress ${value.paymentsFailed === 1 ? 'is' : 'are'} marked failed.` },
   ]
