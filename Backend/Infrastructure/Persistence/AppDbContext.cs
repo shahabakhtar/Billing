@@ -3,6 +3,7 @@ using Billing.Core.Domain.Common;
 using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
 using Billing.Core.Domain.Entities.Emails;
+using Billing.Core.Domain.Entities.Files;
 using Billing.Infrastructure.Security;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -98,6 +99,7 @@ public class AppDbContext : DbContext
     public DbSet<InvoiceNumberCounter> InvoiceNumberCounters => Set<InvoiceNumberCounter>();
     public DbSet<InvoiceDueDateExtension> InvoiceDueDateExtensions => Set<InvoiceDueDateExtension>();
     public DbSet<BillingWebhookEvent> BillingWebhookEvents => Set<BillingWebhookEvent>();
+    public DbSet<AppFile> AppFiles => Set<AppFile>();
 
     #endregion
 
@@ -765,7 +767,26 @@ public class AppDbContext : DbContext
             .HasFilter("\"ExternalPaymentId\" IS NOT NULL");
         modelBuilder.Entity<BillingInvoicePayment>().Property(payment => payment.ExternalPaymentId).HasMaxLength(200);
         modelBuilder.Entity<BillingInvoicePayment>().Property(payment => payment.Notes).HasMaxLength(2000);
-        modelBuilder.Entity<BillingInvoicePayment>().Property(payment => payment.AttachmentPath).HasMaxLength(500);
+        modelBuilder.Entity<AppFile>(file =>
+        {
+            file.Property(entity => entity.Path).HasMaxLength(500);
+            file.Property(entity => entity.Title).HasMaxLength(255);
+            file.Property(entity => entity.ContentType).HasMaxLength(100);
+            file.HasIndex(entity => entity.Path).IsUnique();
+            file.HasAlternateKey(entity => new { entity.Id, entity.OrganizationId });
+            file.HasOne<Organization>()
+                .WithMany()
+                .HasForeignKey(entity => entity.OrganizationId)
+                .OnDelete(DeleteBehavior.Restrict);
+            file.HasQueryFilter(entity => Tenant.IsSet && entity.OrganizationId == Tenant.Id);
+        });
+        // The organization is part of the key, so a payment can never point to another organization's file.
+        modelBuilder.Entity<BillingInvoicePayment>()
+            .HasOne(payment => payment.Attachment)
+            .WithMany()
+            .HasForeignKey(payment => new { payment.AttachmentFileId, payment.TenantId })
+            .HasPrincipalKey(file => new { file.Id, file.OrganizationId })
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<InvoiceNumberCounter>()
             .ToTable(table => table.HasCheckConstraint("CK_InvoiceNumberCounters_LastNumber", "\"LastNumber\" >= 0"));
         modelBuilder.Entity<InvoiceDueDateExtension>()

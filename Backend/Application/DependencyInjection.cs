@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<OrganizationService>();
         services.AddScoped<OrganizationReadService>();
         services.AddScoped<CompanyProfileService>();
+        services.AddScoped<FileService>();
         services.AddSingleton(TimeProvider.System);
         return services;
     }

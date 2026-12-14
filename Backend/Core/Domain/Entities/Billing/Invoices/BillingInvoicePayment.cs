@@ -1,4 +1,5 @@
 using Billing.Core.Domain.Common;
+using Billing.Core.Domain.Entities.Files;
 
 namespace Billing.Core.Domain.Entities.Billing;
 
@@ -24,7 +25,8 @@ public class BillingInvoicePayment : IEntity, ITenant, IFinancialRecord
     /// <summary>The gateway's payment id, or for cash an optional receipt or deposit slip number.</summary>
     public string? ExternalPaymentId { get; set; }
     public string? Notes { get; set; }
-    public string? AttachmentPath { get; set; }
+    public Guid? AttachmentFileId { get; set; }
+    public AppFile? Attachment { get; set; }
     /// <summary>The admin who entered a cash payment; empty for online payments.</summary>
     public Guid? RecordedBy { get; set; }
 }
