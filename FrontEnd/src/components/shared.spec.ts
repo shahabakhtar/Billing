@@ -16,6 +16,7 @@ import FieldError from '@/components/form/FieldError.vue'
 import FormField from '@/components/form/FormField.vue'
 import NativeSelect from '@/components/form/NativeSelect.vue'
 import PasswordInput from '@/components/form/PasswordInput.vue'
+import RadioCard from '@/components/form/RadioCard.vue'
 import RadioCardGroup from '@/components/form/RadioCardGroup.vue'
 import Textarea from '@/components/form/Textarea.vue'
 
@@ -166,7 +167,12 @@ describe('RadioCardGroup', () => {
   function group(props: { error?: string, hideLabel?: boolean, disabled?: boolean }) {
     return mount(RadioCardGroup, {
       props: { id: 'interval', label: 'Billing interval', ...props },
-      slots: { default: () => h('input', { type: 'radio', name: 'interval' }) },
+      slots: {
+        default: () => [
+          h(RadioCard, { value: 'Monthly', name: 'interval', title: 'Monthly', modelValue: null }),
+          h(RadioCard, { value: 'Yearly', name: 'interval', title: 'Yearly', modelValue: null }),
+        ],
+      },
     })
   }
 
@@ -176,11 +182,14 @@ describe('RadioCardGroup', () => {
     expect(group({}).find('legend').text()).toBe('Billing interval')
   })
 
-  it('marks the group invalid and points it at the error', () => {
-    const fieldset = group({ error: 'Choose an interval.' }).find('fieldset')
-    expect(fieldset.attributes('aria-invalid')).toBe('true')
-    expect(group({ error: 'Choose an interval.' }).find(`#${fieldset.attributes('aria-describedby')}`).text()).toBe('Choose an interval.')
-    expect(group({}).find('fieldset').attributes('aria-invalid')).toBeUndefined()
+  it('marks every radio invalid and red, pointing at the error, and not the fieldset', () => {
+    const view = group({ error: 'Choose an interval.' })
+    const radios = view.findAll('input[type="radio"]')
+    expect(radios.every(radio => radio.attributes('aria-invalid') === 'true')).toBe(true)
+    expect(view.find(`#${radios[0]!.attributes('aria-describedby')}`).text()).toBe('Choose an interval.')
+    expect(view.findAll('label').every(card => card.classes().includes('border-danger'))).toBe(true)
+    expect(view.find('fieldset').attributes('aria-invalid')).toBeUndefined()
+    expect(group({}).find('input[type="radio"]').attributes('aria-invalid')).toBeUndefined()
   })
 
   it('disables every choice at once', () => {

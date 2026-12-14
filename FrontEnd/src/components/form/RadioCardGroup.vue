@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 import FieldError from './FieldError.vue'
+import { radioCardGroupKey } from './radioCardGroup'
 
+// While invalid, every RadioCard inside marks its own radio (aria-invalid) and turns red; the fieldset carries no state.
 const props = defineProps<{
   id: string
   label: string
@@ -13,14 +15,13 @@ const props = defineProps<{
 }>()
 
 const errorId = computed(() => `${props.id}-error`)
+provide(radioCardGroupKey, { errorId: computed(() => props.error ? errorId.value : undefined) })
 </script>
 
 <template>
   <fieldset
     :id="id"
     :disabled="disabled"
-    :aria-invalid="error ? 'true' : undefined"
-    :aria-describedby="error ? errorId : undefined"
     class="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
   >
     <legend :class="hideLabel ? 'sr-only' : 'mb-1.5 p-0 text-sm font-medium'">{{ label }}</legend>
