@@ -1,5 +1,4 @@
 using Billing.Core.Domain.Billing;
-using Billing.Core.Domain.Entities.Billing;
 
 namespace Billing.UnitTests.Billing;
 
@@ -31,6 +30,6 @@ public class PaymentDatesTests
     }
 
     [Fact]
-    public void PayableUntil_IsOneIntervalFromTheDueDate()
-        => Assert.Equal(new DateOnly(2027, 1, 14), BillingPeriod.PayableUntil(new DateOnly(2026, 12, 15), BillingInterval.Monthly));
+    public void PayableUntil_IsThirtyDaysAfterTheDueDate()
+        => Assert.Equal(new DateOnly(2027, 1, 14), BillingPeriod.PayableUntil(new DateOnly(2026, 12, 15)));
 }

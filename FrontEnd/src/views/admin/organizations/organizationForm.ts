@@ -227,7 +227,7 @@ export function estimateFirstInvoice(plan: PlanOption, extras: Record<string, st
     status: total === 0 ? 'Active' : trial ? 'Trialing' : 'Pending',
     trialLastDay: trial ? toDateOnly(addDays(due, -1)) : null,
     dueOn: toDateOnly(due),
-    payableUntil: toDateOnly(addDays(nextStart(due, plan.interval), -1)),
+    payableUntil: toDateOnly(addDays(due, 30)),
     paidOnCreate: total === 0,
   }
 }

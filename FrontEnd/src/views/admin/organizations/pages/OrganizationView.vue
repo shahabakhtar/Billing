@@ -102,6 +102,11 @@ const subscription = computed(() => organization.value?.subscription ?? null)
 const status = computed(() => subscription.value ? subscriptionStatus(subscription.value.status) : null)
 const owner = computed(() => organization.value?.users.find(user => user.isOwner) ?? null)
 const ended = computed(() => !subscription.value || subscription.value.status === 'Cancelled')
+const endedBecause = { NotPaid: 'the invoice was not paid', PlanChanged: 'the plan was changed', StoppedByAdmin: 'it was stopped by an admin' }
+const endedText = computed(() => {
+  const reason = subscription.value?.cancellationReason
+  return reason ? `Cancelled because ${endedBecause[reason]}.` : ''
+})
 const planApplications = computed(() => organization.value?.applications.filter(item => item.inPlan) ?? [])
 const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`
 const dayOnly = (value: string) => new Date(`${value.slice(0, 10)}T00:00:00`).getTime()
@@ -264,7 +269,7 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
       </div>
 
       <AppAlert v-if="ended" variant="attention" :title="subscription ? 'This subscription has ended.' : 'This organization has no plan yet.'" data-test="no-plan-banner">
-        <p class="m-0 text-[13px]">{{ subscription ? 'Its plan can be changed once plan changes arrive.' : 'Assigning a plan comes with a later update.' }}</p>
+        <p class="m-0 text-[13px]">{{ subscription ? `${endedText} A new plan can be given once plan changes arrive.`.trim() : 'Assigning a plan comes with a later update.' }}</p>
       </AppAlert>
 
       <Card class="gap-0 p-0" data-test="status-card">
@@ -277,7 +282,7 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
           @click="statusOpen = !statusOpen"
         >
           <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <span class="text-base font-semibold">{{ statusCard?.title ?? 'No plan yet' }}</span>
+            <span class="text-base font-semibold">{{ statusCard?.title ?? (subscription ? 'Subscription ended' : 'No plan yet') }}</span>
             <span v-if="statusCard" class="text-sm text-muted-foreground">{{ statusCard.remaining }}</span>
             <span v-if="!statusOpen && organization.nextInvoice" class="text-[13px] text-muted-foreground" data-test="status-summary">
               First invoice {{ formatMoney(organization.nextInvoice.total, organization.nextInvoice.currency) }}, due {{ formatDay(organization.nextInvoice.dueOn) }}

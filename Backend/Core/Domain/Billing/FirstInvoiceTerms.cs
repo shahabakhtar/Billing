@@ -30,5 +30,5 @@ public sealed record FirstInvoiceTerms(
     private static FirstInvoiceTerms Starting(
         DateOnly start, BillingInterval interval, SubscriptionStatus subscription, InvoiceStatus invoice, DateOnly dueOn, DateOnly? trialEndsOn)
         => new(subscription, invoice, start, BillingPeriod.NextStart(start, interval), dueOn,
-            BillingPeriod.LastDay(BillingPeriod.NextStart(dueOn, interval)), trialEndsOn);
+            BillingPeriod.PayableUntil(dueOn), trialEndsOn);
 }

@@ -72,6 +72,8 @@ public static class DependencyInjection
         services.AddHostedService<FeatureScheduleWorker>();
         services.AddOptions<PlanPublishScheduleConfig>().Bind(configuration.GetSection("PlanPublishSchedule"));
         services.AddHostedService<PlanPublishScheduleWorker>();
+        services.AddOptions<SubscriptionLifecycleConfig>().Bind(configuration.GetSection("SubscriptionLifecycle"));
+        services.AddHostedService<SubscriptionLifecycleWorker>();
 
         return services;
     }

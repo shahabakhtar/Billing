@@ -85,6 +85,14 @@ public sealed class OrganizationReadService
             IgnoreQueryFilters = true,
             IncludePlanCopy = true
         });
+        // With nothing current, the page shows how the latest one ended.
+        subscription ??= await _subscriptions.GetBySpec(new SubscriptionSpecification
+        {
+            TenantIds = [id],
+            NewestFirst = true,
+            IgnoreQueryFilters = true,
+            IncludePlanCopy = true
+        });
         var unpaid = await _invoices.GetListBySpec(
             new InvoiceSpecification { TenantId = id, IsUnpaid = true, IgnoreQueryFilters = true, OldestDueFirst = true },
             invoice => new { invoice.Id, invoice.Number, invoice.Currency, invoice.Total, invoice.DueOn });
@@ -184,7 +192,7 @@ public sealed class OrganizationReadService
         foreach (var item in page.Items)
         {
             item.PeriodLastDay = BillingPeriod.LastDay(item.PeriodLastDay);
-            item.PayableUntil = BillingPeriod.PayableUntil(item.DueOn, item.Interval);
+            item.PayableUntil = BillingPeriod.PayableUntil(item.DueOn);
         }
         return page;
     }
@@ -221,7 +229,7 @@ public sealed class OrganizationReadService
             PeriodLastDay = BillingPeriod.LastDay(invoice.PeriodEnd),
             IssuedAt = invoice.IssuedAt,
             DueOn = invoice.DueOn,
-            PayableUntil = BillingPeriod.PayableUntil(invoice.DueOn, invoice.IntervalSnapshot),
+            PayableUntil = BillingPeriod.PayableUntil(invoice.DueOn),
             PaidAt = paid ? invoice.PaidAt : null,
             TrialEndsAt = invoice.Kind == InvoiceKind.First ? subscription?.TrialEndsAt : null,
             SellerName = invoice.SellerName,
@@ -312,7 +320,7 @@ public sealed class OrganizationReadService
                 var closedAt = invoice.Status switch
                 {
                     InvoiceStatus.Cancelled => invoice.CancelledAt,
-                    _ => BillingPeriod.PayableUntil(invoice.DueOn, invoice.IntervalSnapshot).AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+                    _ => BillingPeriod.PayableUntil(invoice.DueOn).AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
                 } ?? invoice.IssuedAt;
                 entries.Add((closedAt, 2, new LedgerEntryDto
                 {
@@ -447,6 +455,7 @@ public sealed class OrganizationReadService
         {
             Id = subscription.Id,
             Status = subscription.Status,
+            CancellationReason = subscription.CancellationReason,
             PlanId = subscription.BillingPlanVersion.BillingPlanId,
             PlanName = subscription.BillingPlanVersion.Plan.Name,
             IsUnrestricted = subscription.BillingPlanVersion.Plan.IsUnrestricted,

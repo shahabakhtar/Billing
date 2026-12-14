@@ -75,7 +75,7 @@ public sealed class InvoiceReadService
         {
             item.OrganizationName = names.GetValueOrDefault(item.OrganizationId) ?? "";
             item.PeriodLastDay = BillingPeriod.LastDay(item.PeriodLastDay);
-            item.PayableUntil = BillingPeriod.PayableUntil(item.DueOn, item.Interval);
+            item.PayableUntil = BillingPeriod.PayableUntil(item.DueOn);
         }
         return page;
     }
