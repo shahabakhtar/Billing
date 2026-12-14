@@ -259,7 +259,7 @@ public sealed class OrganizationReadService
     }
 
     /// <summary>
-    /// Every invoice and payment of the organization in date order, with what was owed after each. An invoice that is voided,
+    /// Every invoice and payment of the organization in date order, with what was owed after each. An invoice that is
     /// cancelled or expired unpaid gets a closing entry, so it stops counting as owed.
     /// </summary>
     public async Task<OrganizationLedgerDto> GetLedger(Guid id, PaginationRequest? request, CancellationToken cancellationToken = default)
@@ -278,7 +278,6 @@ public sealed class OrganizationReadService
                 invoice.IssuedAt,
                 invoice.DueOn,
                 invoice.IntervalSnapshot,
-                invoice.VoidedAt,
                 invoice.CancelledAt
             });
         var payments = await _payments.GetListBySpec(
@@ -308,11 +307,10 @@ public sealed class OrganizationReadService
                 Invoiced = invoice.Total
             }, invoice.Total));
 
-            if (invoice.Status is InvoiceStatus.Voided or InvoiceStatus.Cancelled or InvoiceStatus.Expired)
+            if (invoice.Status is InvoiceStatus.Cancelled or InvoiceStatus.Expired)
             {
                 var closedAt = invoice.Status switch
                 {
-                    InvoiceStatus.Voided => invoice.VoidedAt,
                     InvoiceStatus.Cancelled => invoice.CancelledAt,
                     _ => BillingPeriod.PayableUntil(invoice.DueOn, invoice.IntervalSnapshot).AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
                 } ?? invoice.IssuedAt;
@@ -372,7 +370,7 @@ public sealed class OrganizationReadService
 
         var paging = Page(request);
         var items = shown.Skip((paging.PageNumber - 1) * paging.PageSize).Take(paging.PageSize).ToList();
-        var open = invoices.Where(invoice => invoice.Status is not (InvoiceStatus.Voided or InvoiceStatus.Cancelled or InvoiceStatus.Expired)).ToList();
+        var open = invoices.Where(invoice => invoice.Status is not (InvoiceStatus.Cancelled or InvoiceStatus.Expired)).ToList();
         return new OrganizationLedgerDto(items, shown.Count, paging.PageNumber, paging.PageSize)
         {
             Currency = invoices.Count == 0 ? null : invoices[0].Currency,
@@ -444,7 +442,7 @@ public sealed class OrganizationReadService
     private static OrganizationSubscriptionDto ToSubscription(TenantSubscription subscription, IReadOnlyDictionary<Guid, string> unpaidNumbers)
     {
         var price = subscription.PlanPrice;
-        var adjustments = subscription.FeatureAdjustments.Where(adjustment => adjustment.Status != FeatureAdjustmentStatus.Canceled).ToList();
+        var adjustments = subscription.FeatureAdjustments.Where(adjustment => adjustment.Status != FeatureAdjustmentStatus.Cancelled).ToList();
         return new OrganizationSubscriptionDto
         {
             Id = subscription.Id,

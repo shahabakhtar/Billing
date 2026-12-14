@@ -23,7 +23,7 @@ public class PlanSwitchOffTests
     }
 
     [Fact]
-    public async Task SwitchingOff_EndsTrials_SuspendsUnpaid_VoidsExtras_AndStopsRenewals()
+    public async Task SwitchingOff_EndsTrials_CancelsUnpaid_CancelsExtras_AndStopsRenewals()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var planId = await CreatePublishedPlanAsync(admin);
@@ -32,8 +32,8 @@ public class PlanSwitchOffTests
         var trialInvoice = await SeedInvoiceAsync(trial, InvoiceKind.First, InvoiceStatus.Open);
         var trialPayment = await SeedPaymentAsync(trialInvoice, PaymentStatus.Pending);
 
-        var pastDue = await SeedSubscriptionAsync(planId, SubscriptionStatus.PastDue);
-        var renewal = await SeedInvoiceAsync(pastDue, InvoiceKind.Renewal, InvoiceStatus.Overdue);
+        var unpaid = await SeedSubscriptionAsync(planId, SubscriptionStatus.Pending);
+        var renewal = await SeedInvoiceAsync(unpaid, InvoiceKind.Renewal, InvoiceStatus.Overdue);
 
         var active = await SeedSubscriptionAsync(planId, SubscriptionStatus.Active);
         var paid = await SeedInvoiceAsync(active, InvoiceKind.Renewal, InvoiceStatus.Paid);
@@ -42,9 +42,9 @@ public class PlanSwitchOffTests
         using var impact = await admin.GetAsync($"/api/admin/plans/{planId}/switch-off-impact");
         var counts = await DataAsync(impact);
         Assert.Equal(1, counts.GetProperty("trialsEnded").GetInt32());
-        Assert.Equal(1, counts.GetProperty("subscriptionsSuspended").GetInt32());
-        Assert.Equal(1, counts.GetProperty("planInvoicesVoided").GetInt32());
-        Assert.Equal(1, counts.GetProperty("extrasInvoicesVoided").GetInt32());
+        Assert.Equal(1, counts.GetProperty("subscriptionsCancelled").GetInt32());
+        Assert.Equal(1, counts.GetProperty("planInvoicesCancelled").GetInt32());
+        Assert.Equal(1, counts.GetProperty("extrasInvoicesCancelled").GetInt32());
         Assert.Equal(1, counts.GetProperty("subscriptionsNotRenewing").GetInt32());
         Assert.Equal(1, counts.GetProperty("paymentsFailed").GetInt32());
 
@@ -58,12 +58,14 @@ public class PlanSwitchOffTests
 
         var subscriptions = await context.TenantSubscriptions.IgnoreQueryFilters().AsNoTracking()
             .Where(subscription => subscription.BillingPlanVersion.BillingPlanId == planId).ToDictionaryAsync(subscription => subscription.Id);
-        Assert.Equal(SubscriptionStatus.Canceled, subscriptions[trial.Id].Status);
+        Assert.Equal(SubscriptionStatus.Cancelled, subscriptions[trial.Id].Status);
+        Assert.Equal(SubscriptionCancellationReason.StoppedByAdmin, subscriptions[trial.Id].CancellationReason);
         Assert.False(subscriptions[trial.Id].IsCurrent);
         Assert.Equal(reason, subscriptions[trial.Id].StatusReason);
-        Assert.Equal(SubscriptionStatus.Suspended, subscriptions[pastDue.Id].Status);
-        Assert.NotNull(subscriptions[pastDue.Id].SuspendedAt);
-        Assert.False(subscriptions[pastDue.Id].IsCurrent);
+        Assert.Equal(SubscriptionStatus.Cancelled, subscriptions[unpaid.Id].Status);
+        Assert.Equal(SubscriptionCancellationReason.StoppedByAdmin, subscriptions[unpaid.Id].CancellationReason);
+        Assert.NotNull(subscriptions[unpaid.Id].CancelledAt);
+        Assert.False(subscriptions[unpaid.Id].IsCurrent);
         Assert.Equal(SubscriptionStatus.Active, subscriptions[active.Id].Status);
         Assert.True(subscriptions[active.Id].IsCurrent);
         Assert.NotNull(subscriptions[active.Id].RenewalStoppedAt);
@@ -73,10 +75,10 @@ public class PlanSwitchOffTests
             .Where(invoice => subscriptions.Keys.Contains(invoice.TenantSubscriptionId)).ToDictionaryAsync(invoice => invoice.Id);
         Assert.Equal(InvoiceStatus.Cancelled, invoices[trialInvoice.Id].Status);
         Assert.NotNull(invoices[trialInvoice.Id].CancelledBy);
-        Assert.Equal(InvoiceStatus.Voided, invoices[renewal.Id].Status);
+        Assert.Equal(InvoiceStatus.Cancelled, invoices[renewal.Id].Status);
         Assert.Equal(reason, invoices[renewal.Id].StatusReason);
-        Assert.NotNull(invoices[renewal.Id].VoidedBy);
-        Assert.Equal(InvoiceStatus.Voided, invoices[extras.Id].Status);
+        Assert.NotNull(invoices[renewal.Id].CancelledBy);
+        Assert.Equal(InvoiceStatus.Cancelled, invoices[extras.Id].Status);
         Assert.Equal(InvoiceStatus.Paid, invoices[paid.Id].Status);
 
         var payment = await context.BillingInvoicePayments.IgnoreQueryFilters().AsNoTracking().SingleAsync(entity => entity.Id == trialPayment.Id);
@@ -115,8 +117,8 @@ public class PlanSwitchOffTests
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var planId = await CreatePublishedPlanAsync(admin);
-        var pastDue = await SeedSubscriptionAsync(planId, SubscriptionStatus.PastDue);
-        var renewal = await SeedInvoiceAsync(pastDue, InvoiceKind.Renewal, InvoiceStatus.Overdue);
+        var unpaid = await SeedSubscriptionAsync(planId, SubscriptionStatus.Pending);
+        var renewal = await SeedInvoiceAsync(unpaid, InvoiceKind.Renewal, InvoiceStatus.Overdue);
         (await admin.PostAsJsonAsync($"/api/admin/plans/{planId}/switch-off", new { reason = "Test" })).EnsureSuccessStatusCode();
 
         using var switchedOn = await admin.PostAsJsonAsync($"/api/admin/plans/{planId}/switch-on", new { });
@@ -125,8 +127,8 @@ public class PlanSwitchOffTests
         Assert.True((await DataAsync(switchedOn)).GetProperty("isActive").GetBoolean());
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.Equal(SubscriptionStatus.Suspended, (await context.TenantSubscriptions.IgnoreQueryFilters().SingleAsync(entity => entity.Id == pastDue.Id)).Status);
-        Assert.Equal(InvoiceStatus.Voided, (await context.BillingInvoices.IgnoreQueryFilters().SingleAsync(entity => entity.Id == renewal.Id)).Status);
+        Assert.Equal(SubscriptionStatus.Cancelled, (await context.TenantSubscriptions.IgnoreQueryFilters().SingleAsync(entity => entity.Id == unpaid.Id)).Status);
+        Assert.Equal(InvoiceStatus.Cancelled, (await context.BillingInvoices.IgnoreQueryFilters().SingleAsync(entity => entity.Id == renewal.Id)).Status);
     }
 
     [Fact]

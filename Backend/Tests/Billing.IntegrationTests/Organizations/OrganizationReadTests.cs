@@ -212,18 +212,18 @@ public class OrganizationReadTests
     }
 
     [Fact]
-    public async Task Ledger_StopsCountingAnUnpaidInvoiceThatWasVoided()
+    public async Task Ledger_StopsCountingAnUnpaidInvoiceThatWasCancelled()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var planId = await PublishedPlanAsync(_factory, admin);
-        var id = await CreateAsync(admin, planId, "Voided Co", NewEmail());
+        var id = await CreateAsync(admin, planId, "Cancelled Co", NewEmail());
         var invoiceId = (await InvoicesAsync(admin, id, new { }))[0].GetProperty("id").GetGuid();
         using (var scope = _factory.Services.CreateScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var invoice = await context.BillingInvoices.IgnoreQueryFilters().SingleAsync(item => item.Id == invoiceId);
-            invoice.Status = InvoiceStatus.Voided;
-            invoice.VoidedAt = DateTime.UtcNow;
+            invoice.Status = InvoiceStatus.Cancelled;
+            invoice.CancelledAt = DateTime.UtcNow;
             await context.SaveChangesAsync();
         }
 

@@ -8,20 +8,21 @@ public enum SubscriptionStatus
     Trialing = 0,
     /// <summary>Paid for the current cycle.</summary>
     Active = 1,
-    /// <summary>The renewal invoice's due date passed unpaid. Still payable until the interval ends; paying restarts the cycle on the payment date.</summary>
-    PastDue = 2,
-    /// <summary>The interval ended unpaid. Never current again; the system issues no new invoice, and data is kept.</summary>
-    Canceled = 3,
-    /// <summary>Replaced by a plan change. Never renewed or current again; its open invoices are Cancelled.</summary>
-    Superseded = 4,
-    /// <summary>A new plan (plan change, or a trial ended unpaid) whose invoice is not paid yet. Payable until the interval ends, then Canceled.</summary>
+    /// <summary>Over for good, for the reason in <see cref="SubscriptionCancellationReason"/>. Never current again; data is kept.</summary>
+    Cancelled = 3,
+    /// <summary>Waiting for payment, with no access: a new plan, or an invoice whose due date has passed.</summary>
     Pending = 5,
-    /// <summary>A renewal invoice is issued and within its 7-day due period. Still active; paying returns it to Active.</summary>
+    /// <summary>A renewal invoice is issued and not yet due. Unpaid, but access continues.</summary>
     Grace = 6,
     /// <summary>The interval completed and the next subscription continues it (linked through ReplacedSubscriptionId). Never current again.</summary>
-    Renewed = 7,
-    /// <summary>Stopped by an admin action, such as switching its plan off while an invoice was unpaid. Never current again; data is kept.</summary>
-    Suspended = 8
+    Renewed = 7
+}
+
+public enum SubscriptionCancellationReason
+{
+    NotPaid = 0,
+    PlanChanged = 1,
+    StoppedByAdmin = 2
 }
 
 public class TenantSubscription : IEntity, ITenant, IFinancialRecord
@@ -48,8 +49,9 @@ public class TenantSubscription : IEntity, ITenant, IFinancialRecord
     public DateOnly CurrentPeriodStart { get; set; }
     public DateOnly CurrentPeriodEnd { get; set; }
     public DateTime? TrialEndsAt { get; set; }
-    public DateTime? CanceledAt { get; set; }
-    public DateTime? SuspendedAt { get; set; }
+    public DateTime? CancelledAt { get; set; }
+    /// <summary>Set exactly when the status is Cancelled.</summary>
+    public SubscriptionCancellationReason? CancellationReason { get; set; }
     public string? StatusReason { get; set; }
     /// <summary>Set when the plan is switched off while this subscription is paid: it runs to its cycle end and is not renewed.</summary>
     public DateTime? RenewalStoppedAt { get; set; }

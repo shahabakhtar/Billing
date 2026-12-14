@@ -6,7 +6,7 @@ public enum FeatureAdjustmentStatus
 {
     PendingPayment = 0,
     Active = 1,
-    Canceled = 2
+    Cancelled = 2
 }
 
 public class TenantFeatureAdjustment : IEntity, ITenant, IFinancialRecord
@@ -36,6 +36,6 @@ public class TenantFeatureAdjustment : IEntity, ITenant, IFinancialRecord
     public BillingPlanPrice BillingPlanPrice { get; set; } = null!;
 
     public DateTime CreatedAt { get; set; }
-    public DateTime? CanceledAt { get; set; }
+    public DateTime? CancelledAt { get; set; }
     public uint Version { get; set; }
 }

@@ -4,8 +4,8 @@
  * - success  solid circle   working, done           (Active, Paid)
  * - info     ring           waiting, nothing wrong  (Invited, Open, Trialing)
  * - warning  diamond        needs attention soon    (Past due, Partly paid, Invite expired)
- * - danger   square         stopped or failed       (Locked, Overdue, Failed, Suspended)
- * - neutral  faint circle   inactive, closed        (Draft, Void, Cancelled, Archived)
+ * - danger   square         stopped or failed       (Locked, Overdue, Failed)
+ * - neutral  faint circle   inactive, closed        (Draft, Cancelled, Archived)
  * Each list maps its own statuses onto these.
  */
 export type StatusTone = 'success' | 'info' | 'warning' | 'danger' | 'neutral'

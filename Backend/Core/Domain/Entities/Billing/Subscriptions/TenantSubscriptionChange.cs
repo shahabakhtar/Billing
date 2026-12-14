@@ -2,7 +2,7 @@ using Billing.Core.Domain.Common;
 
 namespace Billing.Core.Domain.Entities.Billing;
 
-/// <summary>Audit record of one plan change. The change is immediate: the old subscription is Superseded and the new one starts Pending.</summary>
+/// <summary>Audit record of one plan change. The change is immediate: the old subscription is Cancelled and the new one starts Pending.</summary>
 public class TenantSubscriptionChange : IEntity, ITenant, IFinancialRecord
 {
     public Guid Id { get; set; }

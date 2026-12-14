@@ -101,7 +101,7 @@ function moveTab(event: KeyboardEvent, index: number) {
 const subscription = computed(() => organization.value?.subscription ?? null)
 const status = computed(() => subscription.value ? subscriptionStatus(subscription.value.status) : null)
 const owner = computed(() => organization.value?.users.find(user => user.isOwner) ?? null)
-const ended = computed(() => !subscription.value || subscription.value.status === 'Canceled' || subscription.value.status === 'Superseded')
+const ended = computed(() => !subscription.value || subscription.value.status === 'Cancelled')
 const planApplications = computed(() => organization.value?.applications.filter(item => item.inPlan) ?? [])
 const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`
 const dayOnly = (value: string) => new Date(`${value.slice(0, 10)}T00:00:00`).getTime()
@@ -132,10 +132,8 @@ const statusCard = computed<StatusCard | null>(() => {
   const state = status.value!.label
   const text: Record<string, string> = {
     Active: 'The subscription is paid and running.',
-    Pending: 'Waiting for the first invoice to be paid.',
-    Grace: 'The invoice is overdue; the organization keeps access for now.',
-    PastDue: 'The invoice is overdue.',
-    Suspended: 'Access is suspended until the invoice is paid.',
+    Pending: 'Waiting for payment. There is no access until the invoice is paid.',
+    Grace: 'A renewal invoice is due; the organization keeps access in the meantime.',
   }
   return { title: `${state} subscription`, remaining: `${days(left)} left in this period`, text: text[state] ?? '', start, end, percent }
 })

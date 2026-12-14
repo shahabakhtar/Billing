@@ -43,18 +43,15 @@ const subscriptionStatuses: Record<SubscriptionStatus, { label: string, tone: St
   Trialing: { label: 'Trialing', tone: 'info' },
   Active: { label: 'Active', tone: 'success' },
   Grace: { label: 'Grace', tone: 'warning' },
-  PastDue: { label: 'Past due', tone: 'warning' },
   Pending: { label: 'Pending', tone: 'warning' },
-  Suspended: { label: 'Suspended', tone: 'danger' },
-  Canceled: { label: 'Canceled', tone: 'neutral' },
-  Superseded: { label: 'Superseded', tone: 'neutral' },
+  Cancelled: { label: 'Cancelled', tone: 'neutral' },
   Renewed: { label: 'Renewed', tone: 'neutral' },
 }
 
 export const subscriptionStatus = (status: SubscriptionStatus) => subscriptionStatuses[status]
 
 /** The statuses a current subscription can have, for the list filter. */
-export const subscriptionStatusOptions: FilterOption<SubscriptionStatus>[] = (['Trialing', 'Active', 'Pending', 'Grace', 'PastDue', 'Suspended'] as const)
+export const subscriptionStatusOptions: FilterOption<SubscriptionStatus>[] = (['Trialing', 'Active', 'Pending', 'Grace'] as const)
   .map(value => ({ value, label: subscriptionStatuses[value].label, tone: subscriptionStatuses[value].tone }))
 
 const invoiceStatuses: Record<InvoiceStatus, { label: string, tone: StatusTone }> = {
@@ -63,7 +60,6 @@ const invoiceStatuses: Record<InvoiceStatus, { label: string, tone: StatusTone }
   PartiallyPaid: { label: 'Partly paid', tone: 'warning' },
   Paid: { label: 'Paid', tone: 'success' },
   Expired: { label: 'Expired', tone: 'neutral' },
-  Voided: { label: 'Void', tone: 'neutral' },
   Cancelled: { label: 'Cancelled', tone: 'neutral' },
 }
 

@@ -76,14 +76,15 @@ public class PlanPriceStructureTests
     }
 
     [Fact]
-    public async Task ASuspendedSubscription_KeepsItsReason_AndCannotBeCurrent()
+    public async Task ACancelledSubscription_KeepsItsReason_AndCannotBeCurrent()
     {
         var subscription = await InvoiceStructureTests.SeedSubscriptionAsync(_factory);
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var saved = await context.TenantSubscriptions.IgnoreQueryFilters().SingleAsync(entity => entity.Id == subscription.Id);
-        saved.Status = SubscriptionStatus.Suspended;
-        saved.SuspendedAt = DateTime.UtcNow;
+        saved.Status = SubscriptionStatus.Cancelled;
+        saved.CancellationReason = SubscriptionCancellationReason.StoppedByAdmin;
+        saved.CancelledAt = DateTime.UtcNow;
         saved.StatusReason = "Plan switched off";
         await context.SaveChangesAsync();
 

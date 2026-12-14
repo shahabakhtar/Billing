@@ -66,10 +66,7 @@ const statusText: Record<SubscriptionStatus, [string, StatusTone]> = {
   Active: ['Active', 'success'],
   Grace: ['In grace period', 'warning'],
   Pending: ['Pending payment', 'danger'],
-  PastDue: ['Past due', 'danger'],
-  Suspended: ['Suspended', 'neutral'],
-  Canceled: ['Canceled', 'neutral'],
-  Superseded: ['Replaced', 'neutral'],
+  Cancelled: ['Cancelled', 'neutral'],
   Renewed: ['Renewed', 'neutral'],
 }
 

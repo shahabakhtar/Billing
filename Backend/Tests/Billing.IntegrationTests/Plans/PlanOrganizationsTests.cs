@@ -29,7 +29,7 @@ public class PlanOrganizationsTests
         var tag = Guid.NewGuid().ToString("N")[..8];
         await SeedSubscriptionAsync(planId, $"Northwind {tag}", SubscriptionStatus.Active, isCurrent: true, startedDaysAgo: 5);
         await SeedSubscriptionAsync(planId, $"Indus {tag}", SubscriptionStatus.Trialing, isCurrent: true, startedDaysAgo: 1);
-        await SeedSubscriptionAsync(planId, $"Former {tag}", SubscriptionStatus.Canceled, isCurrent: false, startedDaysAgo: 40);
+        await SeedSubscriptionAsync(planId, $"Former {tag}", SubscriptionStatus.Cancelled, isCurrent: false, startedDaysAgo: 40);
 
         using var response = await admin.PostAsJsonAsync($"/api/admin/plans/{planId}/organizations/list", new { pageNumber = 1, pageSize = 10 });
 
@@ -104,6 +104,7 @@ public class PlanOrganizationsTests
             BillingPlanPriceId = price.Id,
             CountryCode = "PK",
             Status = status,
+            CancellationReason = status == SubscriptionStatus.Cancelled ? SubscriptionCancellationReason.NotPaid : null,
             IsCurrent = isCurrent,
             StartedAt = DateTime.UtcNow.AddDays(-startedDaysAgo),
             CurrentPeriodStart = new DateOnly(2027, 1, 1),

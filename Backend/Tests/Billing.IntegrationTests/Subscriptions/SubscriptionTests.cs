@@ -22,9 +22,8 @@ public class SubscriptionTests
     [InlineData(SubscriptionStatus.Trialing, true)]
     [InlineData(SubscriptionStatus.Pending, true)]
     [InlineData(SubscriptionStatus.Grace, true)]
-    [InlineData(SubscriptionStatus.PastDue, true)]
-    [InlineData(SubscriptionStatus.Canceled, false)]
-    [InlineData(SubscriptionStatus.Superseded, false)]
+    [InlineData(SubscriptionStatus.Active, true)]
+    [InlineData(SubscriptionStatus.Cancelled, false)]
     [InlineData(SubscriptionStatus.Renewed, false)]
     public async Task OnlyLiveStatuses_CanBeCurrent(SubscriptionStatus status, bool allowed)
     {
@@ -33,7 +32,29 @@ public class SubscriptionTests
         var save = () => UpdateSubscriptionAsync(subscription.Id, entity =>
         {
             entity.Status = status;
+            entity.CancellationReason = status == SubscriptionStatus.Cancelled ? SubscriptionCancellationReason.NotPaid : null;
             entity.IsCurrent = true;
+        });
+
+        if (allowed)
+            await save();
+        else
+            await Assert.ThrowsAsync<DbUpdateException>(save);
+    }
+
+    [Theory]
+    [InlineData(SubscriptionStatus.Cancelled, SubscriptionCancellationReason.PlanChanged, true)]
+    [InlineData(SubscriptionStatus.Cancelled, null, false)]
+    [InlineData(SubscriptionStatus.Pending, SubscriptionCancellationReason.NotPaid, false)]
+    public async Task ACancellationReason_IsSetExactlyWhenCancelled(SubscriptionStatus status, SubscriptionCancellationReason? reason, bool allowed)
+    {
+        var subscription = await SeedSubscriptionAsync(_factory);
+
+        var save = () => UpdateSubscriptionAsync(subscription.Id, entity =>
+        {
+            entity.Status = status;
+            entity.CancellationReason = reason;
+            entity.IsCurrent = false;
         });
 
         if (allowed)
