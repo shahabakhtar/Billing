@@ -4,6 +4,7 @@ using Billing.Application.DTO;
 using Billing.Application.Emails;
 using Billing.Application.Exceptions;
 using Billing.Application.Helpers;
+using Billing.Application.Pagination;
 using Billing.Application.Specifications;
 using Billing.Core.Domain.Billing;
 using Billing.Core.Domain.Entities;
@@ -50,19 +51,31 @@ public sealed class OrganizationService
         _clock = clock;
     }
 
-    public async Task<OrganizationPlanOptionsDto> GetPlanOptions(string? countryCode, CancellationToken cancellationToken = default)
+    // Filters: interval, seatBillingModel, hasTrial. Search matches plan and application names. Only the region's Cash price is loaded.
+    public async Task<OrganizationPlanOptionsDto> GetPlanOptions(string? countryCode, PaginationRequest? request, CancellationToken cancellationToken = default)
     {
         var (code, _) = await FindCountry(countryCode, cancellationToken);
         var region = await FindRegion(code, cancellationToken);
-        var plans = await _plans.GetListBySpec(new PlanSpecification
+        var specification = new PlanSpecification
         {
             CashPriceRegionId = region.Id,
+            IncludeCashPriceInRegionId = region.Id,
             IsUnrestricted = await IsOwner(cancellationToken) ? null : false,
             IncludeApplications = true,
-            IncludePrices = true,
+            SearchTerm = string.IsNullOrWhiteSpace(request?.SearchTerm) ? null : request.SearchTerm,
+            SearchApplicationNames = true,
             SortBy = "name"
+        };
+        specification.BindFilters(request?.Filters);
+        var page = await _plans.GetPaginatedListBySpec(specification, new PaginationRequest
+        {
+            PageNumber = Math.Max(1, request?.PageNumber ?? 1),
+            PageSize = Math.Clamp(request?.PageSize ?? 10, 1, OrganizationReadService.MaxPageSize)
         });
-        return new OrganizationPlanOptionsDto { Region = region, Plans = plans.Select(plan => ToOption(plan, region.Id)).ToList() };
+        return new OrganizationPlanOptionsDto(page.Items.Select(plan => ToOption(plan, region.Id)).ToList(), page.TotalItems, page.PageNumber, page.PageSize)
+        {
+            Region = region
+        };
     }
 
     public async Task<CreatedOrganizationDto> Create(CreateOrganizationRequest request, CancellationToken cancellationToken = default)

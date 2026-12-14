@@ -5,6 +5,7 @@ import { administrationRoutes } from './routes/administration'
 import { catalogRoutes } from './routes/catalog'
 import { customerRoutes } from './routes/customers'
 import { moneyRoutes } from './routes/money'
+import { settingsRoutes } from './routes/settings'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -31,6 +32,7 @@ const routes: RouteRecordRaw[] = [
       ...moneyRoutes,
       ...catalogRoutes,
       ...administrationRoutes,
+      ...settingsRoutes,
     ],
   },
   {

@@ -1,3 +1,4 @@
+using Billing.Application.Pagination;
 using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
 
@@ -60,10 +61,10 @@ public sealed class CreatedOrganizationDto
 }
 
 /// <summary>The plans an admin may give a new organization in this country: on sale with an active Cash price in its region.</summary>
-public sealed class OrganizationPlanOptionsDto
+public sealed class OrganizationPlanOptionsDto(List<OrganizationPlanOptionDto> items, int totalItems, int pageNumber, int pageSize)
+    : PaginatedResponse<OrganizationPlanOptionDto>(items, totalItems, pageNumber, pageSize)
 {
     public RegionOptionDto Region { get; set; } = new();
-    public List<OrganizationPlanOptionDto> Plans { get; set; } = [];
 }
 
 public sealed class OrganizationPlanOptionDto

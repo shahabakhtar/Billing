@@ -13,7 +13,8 @@ describe('visibleNavigation', () => {
     expect(all).toContain('Regions')
     expect(all).toContain('Gateways')
     expect(all).toContain('Applications')
-    expect(all).toHaveLength(11)
+    expect(all).toContain('Company profile')
+    expect(all).toHaveLength(12)
   })
 
   it('hides items the role has no permission for', () => {
@@ -29,6 +30,8 @@ describe('visibleNavigation', () => {
   it('drops a group when none of its items are visible', () => {
     const groups = visibleNavigation(() => false).map(group => group.title)
     expect(groups).not.toContain('Administration')
-    expect(groups).toContain('Customers')
+    expect(groups).not.toContain('Customers')
+    expect(groups).not.toContain('Settings')
+    expect(groups).toContain('Money')
   })
 })

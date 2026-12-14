@@ -21,7 +21,7 @@ public class AdminRegionsController : BaseController
 
     // For region dropdowns, which the plan price forms show too.
     [HttpPost("regions/lookup")]
-    [RequiredPermissions(Permissions.RegionsRead, Permissions.PlansRead, Permissions.PlansCreate, Permissions.PlansUpdate)]
+    [RequiredPermissions(Permissions.RegionsRead, Permissions.PlansRead, Permissions.PlansCreate, Permissions.PlansUpdate, Permissions.OrganizationsRead)]
     public Task<PaginatedResponse<RegionOptionDto>> Lookup([FromBody] PaginationRequest? request)
         => _regions.Lookup(request);
 
@@ -103,7 +103,7 @@ public class AdminRegionsController : BaseController
         => _regions.GetGatewayImpact(id, gatewayId, cancellationToken);
 
     [HttpPost("countries/lookup")]
-    [RequiredPermissions(Permissions.RegionsRead)]
+    [RequiredPermissions(Permissions.RegionsRead, Permissions.OrganizationsCreate)]
     public Task<PaginatedResponse<CountryOptionDto>> LookupCountries([FromBody] PaginationRequest? request, CancellationToken cancellationToken)
         => _regions.LookupCountries(request, cancellationToken);
 }

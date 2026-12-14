@@ -9,11 +9,16 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
     public bool? IsActive { get; set; }
     public bool? IsPublic { get; set; }
     public List<BillingInterval>? Intervals { get; set; }
+    public List<SeatBillingModel>? SeatBillingModels { get; set; }
+    // Whether the current version has trial days.
+    public bool? HasTrial { get; set; }
     // The status of the plan's current version: Draft or Published.
     public List<BillingPlanVersionStatus>? Statuses { get; set; }
     // Active and Inactive are published plans on or off sale; NotOnSale is a draft.
     public List<PlanSale>? Sales { get; set; }
     public string? SearchTerm { get; set; }
+    // Search also matches the names of the applications in the current version.
+    public bool SearchApplicationNames { get; set; }
 
     /// <summary>createdAt or name. Anything else keeps creation order.</summary>
     public string SortBy { get; set; } = "";
@@ -24,6 +29,8 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
 
     // The current version with every price, its region, gateway and extras.
     public bool IncludePrices { get; set; }
+    // The current version with only its active Cash prices in this region, with their gateway and extras.
+    public Guid? IncludeCashPriceInRegionId { get; set; }
     // On sale (published and active) with an active Cash price in this region, its gateway enabled there.
     public Guid? CashPriceRegionId { get; set; }
     public bool? IsUnrestricted { get; set; }
@@ -36,6 +43,8 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
         BindBool(filters, "isActive", "IsActive", value => IsActive = value);
         BindBool(filters, "isPublic", "IsPublic", value => IsPublic = value);
         BindEnumList<BillingInterval>(filters, "interval", "Interval", values => Intervals = values);
+        BindEnumList<SeatBillingModel>(filters, "seatBillingModel", "SeatBillingModel", values => SeatBillingModels = values);
+        BindBool(filters, "hasTrial", "HasTrial", value => HasTrial = value);
         BindEnumList<BillingPlanVersionStatus>(filters, "status", "Status", values => Statuses = values);
         BindEnumList<PlanSale>(filters, "sale", "Sale", values => Sales = values);
     }
@@ -62,6 +71,14 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
                 .Include(plan => plan.Versions.Where(version => version.IsCurrent))
                     .ThenInclude(version => version.Prices)
                         .ThenInclude(price => price.Gateway);
+        if (IncludeCashPriceInRegionId is { } regionId)
+            query = query
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Prices.Where(price => price.IsActive && price.BillingRegionId == regionId && price.Gateway.IsCash))
+                        .ThenInclude(price => price.FeatureExtras)
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Prices.Where(price => price.IsActive && price.BillingRegionId == regionId && price.Gateway.IsCash))
+                        .ThenInclude(price => price.Gateway);
         return query;
     }
 
@@ -83,6 +100,10 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
                     && price.Region.Gateways.Any(link => link.BillingGatewayId == price.BillingGatewayId && link.IsEnabled))));
         if (Intervals != null)
             query = query.Where(plan => Intervals.Contains(plan.Interval));
+        if (SeatBillingModels != null)
+            query = query.Where(plan => plan.Versions.Any(version => version.IsCurrent && SeatBillingModels.Contains(version.SeatBillingModel)));
+        if (HasTrial != null)
+            query = query.Where(plan => plan.Versions.Any(version => version.IsCurrent && (version.TrialDays > 0) == HasTrial));
         if (Statuses != null)
             query = query.Where(plan => plan.Versions.Any(version => version.IsCurrent && Statuses.Contains(version.Status)));
         if (Sales != null)
@@ -104,7 +125,9 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
             return query;
 
         var term = SearchTerm.Trim().ToLower();
-        return query.Where(plan => plan.Name.ToLower().Contains(term) || plan.Code.ToLower().Contains(term));
+        return query.Where(plan => plan.Name.ToLower().Contains(term) || plan.Code.ToLower().Contains(term)
+            || (SearchApplicationNames && plan.Versions.Any(version => version.IsCurrent
+                && version.Applications.Any(application => application.Application.Name.ToLower().Contains(term)))));
     }
 
     public override IQueryable<BillingPlan> ApplySorting(IQueryable<BillingPlan> query)

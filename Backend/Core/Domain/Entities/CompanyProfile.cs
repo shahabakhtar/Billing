@@ -16,4 +16,5 @@ public class CompanyProfile : IEntity
     public Address? Address { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public Guid? UpdatedBy { get; set; }
+    public uint Version { get; set; }
 }
