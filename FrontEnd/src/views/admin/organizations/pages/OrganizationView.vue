@@ -18,6 +18,7 @@ import { formatMoney } from '@/lib/format/money'
 import { Permissions } from '@/lib/permissions'
 import { getOrganization } from '@/services/organizations'
 import { useAuthStore } from '@/stores/auth'
+import RecordPaymentDialog from '@/views/admin/invoices/components/dialogs/RecordPaymentDialog.vue'
 import InvoiceDialog from '../components/dialogs/InvoiceDialog.vue'
 import OrganizationInvoicesTab from '../components/OrganizationInvoicesTab.vue'
 import OrganizationLedgerTab from '../components/OrganizationLedgerTab.vue'
@@ -44,6 +45,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 
 const openInvoice = ref<string | null>(null)
+const paying = ref<string | null>(null)
 const statusOpen = ref(true)
 const closedApplications = ref(new Set<string>())
 const usersApplication = ref<string>('all')
@@ -247,7 +249,16 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
           </div>
           <div class="flex flex-wrap items-center gap-2" data-test="organization-actions">
             <Button variant="outline" disabled title="Comes with a later update">Edit</Button>
-            <Button variant="outline" disabled title="Comes with a later update">Record payment</Button>
+            <Button
+              v-if="auth.can(Permissions.PaymentsRecord)"
+              variant="outline"
+              :disabled="!organization.nextInvoice"
+              :title="organization.nextInvoice ? undefined : 'Nothing is owed'"
+              data-test="record-payment"
+              @click="paying = organization.nextInvoice?.id ?? null"
+            >
+              Record payment
+            </Button>
             <Button disabled title="Comes with a later update">Change plan</Button>
             <Button variant="outline" size="icon" disabled aria-label="More actions" title="Comes with a later update"><Ellipsis /></Button>
           </div>
@@ -547,6 +558,7 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
       </section>
 
       <InvoiceDialog :organization-id="organization.id" :invoice-id="openInvoice" @close="openInvoice = null" />
+      <RecordPaymentDialog :invoice-id="paying" @close="paying = null" @recorded="load" />
     </template>
   </div>
 </template>

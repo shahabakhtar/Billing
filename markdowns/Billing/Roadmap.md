@@ -155,7 +155,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 ### Payments
 
-- **Cash gateway** = offline payment (bank transfer or cash in hand). The admin records it manually: amount, date, method, reference or receipt number, notes, attachment, and who recorded it.
+- **Cash gateway** = offline payment (bank transfer or cash in hand). The admin records it manually: amount, date, reference number (optional), notes, receipt file (optional), and who recorded it. There is no payment method field (decided 2026-12-14).
 - `PartiallyPaid` exists. For now the admin must record the **full** amount; partial payments come later.
 
 ### Gateways (decided 2026-12-09)
@@ -299,7 +299,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **Lines:** `ApplicationId`, `ApplicationFeatureId`, `PeriodStart`, `PeriodEnd`, `SortOrder` added.
 - **Replacement chain:** `ReplacesInvoiceId`; a replacement bills the same period and copies the due date (required), so reissuing never restarts grace. Only one Open invoice per chain. Due-date extensions go to a history table (old date, new date, reason, who, when).
 - **On the invoice:** our company's name and address (from configuration) and the payer's name and address **copied from the organization at issue time**, so later changes to the organization never alter an issued invoice.
-- **Cash payment:** method, unique receipt/reference number, notes, attachment, recorded by. At most one Succeeded payment per invoice; amount and currency equal the invoice's.
+- **Cash payment:** reference number (optional, unique when given), notes, attachment, recorded by; no payment method (decided 2026-12-14). At most one Succeeded payment per invoice; amount and currency equal the invoice's.
 - **Payment attachment (pattern built 2026-12-14):** a `AppFiles` row per file (with its `OrganizationId`), written and read only through `FileService`, stored at `{organizationId}/Payments/{paymentId}/{fileId}_{name}` on local disk (default `wwwroot/UploadedFiles`, never served publicly) or in a private S3 bucket (`FileStorage:Type`). Each row remembers its storage. PDF, JPG or PNG up to 5 MB. The payment keeps `AttachmentFileId`.
 - **Currencies (decided 2026-12-10):** `Currency` is the ISO 4217 list Suite360 uses, stored by ISO number (USD 840, AED 784, PKR 586; `NA` = 0, not specified). `CurrencyCatalog` gives each one its name, symbol, flag (flagcdn.com country code) and ISO decimal places. Not specified, metals, funds and bond units, test codes and replaced currencies (HRK, SLL, ZWL, ANG, BGN, CUC, VED) stay in the list but can't be chosen for a region. ZWG added; XCG left out because ISO gives it ANG's number. The admin picks a currency from a searchable list with flags.
 - **Currency decimal places (decided 2026-12-09, extended 2026-12-10):** ISO decimal places for every currency (JPY 0, EUR 2, KWD 3), except PKR 0 (whole rupees). Every amount is rounded **half away from zero** (600.5 → 601), once per line; the invoice total is the sum of the rounded lines.
@@ -356,7 +356,7 @@ Proposed design:
 
 ### Safeguards (decided 2026-12-07)
 
-- Each cash payment has a **unique receipt/reference number**; a duplicate is refused.
+- A cash payment's **reference number is optional** (decided 2026-12-14); one that is already on another payment is refused.
 - Separate admin permissions for recording payments, changing a subscription's access state, cancelling or voiding invoices, and extending due dates.
 - **One trial per organization**, set by its first subscription (changed 2026-12-13).
 
@@ -498,7 +498,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|
 | T39 | Invoice numbering |
 | T40 | First invoice on subscription create (cash path) |
-| T41 | Record cash payment (full amount only); Paid activates the subscription. **Moved up (2026-12-13): next after T30b, with invoice list and detail screens.** |
+| T41 | **Built 2026-12-14.** Record a cash or bank transfer payment (full amount only, `record_payments`), with the invoice list and invoice screens (`read_invoices`). **Moved up (2026-12-13)**. Fields: payment date (not in the future, not before the invoice was issued, not after its payable-until day), reference number (optional, unique), notes and a receipt file (both optional, admins only; PDF, JPG or PNG up to 5 MB). **Effects:** invoice Paid; subscription Active; the first period starts on the payment date on the invoice, its lines and the subscription; paying during the trial ends it that day; the invoice's extras become usable; the owner gets a **Payment received** email with the paid invoice attached (moved here from T47). Recording can't be undone and the receipt can't be replaced or removed. **Only First invoices** can be paid for now: renewal and plan-change invoices are added with the tasks that issue them (T43, T46). **Screens:** Invoices (all organizations; search by number or organization; status, kind, issued and due filters), the invoice with its payment, and the Record payment dialog, also opened from the organization page. |
 | T42 | Daily lifecycle job: renewal invoice Overdue and subscription PastDue on the due date; when grace ends, invoice Expired and subscription Canceled (non-payment rules above; safe to run twice) |
 | T43 | Renewal invoice, issued ahead of the renewal date |
 | T44 | Mid-period purchase of extra seats and features: extras invoice prorated from its issue date, granted only when Paid, expires 1 day after issue if unpaid |
@@ -510,7 +510,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 
 | # | Task |
 |---|---|
-| T47 | Invoice notifications: invoice issued, payment received |
+| T47 | Invoice notifications: invoice issued (the payment received email moved to T41, 2026-12-14) |
 | T48 | Payment reminders before and after the due date; grace-ending and subscription-canceled notices |
 | T49 | Plan-change notices |
 

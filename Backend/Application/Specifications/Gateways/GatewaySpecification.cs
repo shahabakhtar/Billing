@@ -4,6 +4,7 @@ namespace Billing.Application.Specifications;
 
 public sealed class GatewaySpecification : BaseSpecification<BillingGateway>
 {
+    public Guid? Id { get; set; }
     public bool? IsActive { get; set; }
     public string? SearchTerm { get; set; }
 
@@ -16,7 +17,13 @@ public sealed class GatewaySpecification : BaseSpecification<BillingGateway>
     }
 
     public override IQueryable<BillingGateway> ApplyFilters(IQueryable<BillingGateway> query)
-        => IsActive == null ? query : query.Where(gateway => gateway.IsActive == IsActive);
+    {
+        if (Id != null)
+            query = query.Where(gateway => gateway.Id == Id);
+        if (IsActive != null)
+            query = query.Where(gateway => gateway.IsActive == IsActive);
+        return query;
+    }
 
     public override IQueryable<BillingGateway> ApplySearch(IQueryable<BillingGateway> query)
     {

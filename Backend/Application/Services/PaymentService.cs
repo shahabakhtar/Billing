@@ -1,0 +1,280 @@
+using Billing.Application.Abstractions;
+using Billing.Application.Common;
+using Billing.Application.DTO;
+using Billing.Application.Emails;
+using Billing.Application.Exceptions;
+using Billing.Application.Files;
+using Billing.Application.Helpers;
+using Billing.Application.Specifications;
+using Billing.Core.Domain.Billing;
+using Billing.Core.Domain.Entities;
+using Billing.Core.Domain.Entities.Billing;
+
+namespace Billing.Application.Services;
+
+/// <summary>
+/// Records a cash or bank transfer payment of a first invoice, always in full. Paying starts the first period on the
+/// payment date, ends the trial that day and makes the invoice's extras usable. It cannot be undone.
+/// </summary>
+public sealed class PaymentService
+{
+    public const int MaxReferenceLength = 200;
+    public const int MaxNotesLength = 2000;
+    public const string ReferenceUsedMessage = "This reference number is already on another payment.";
+    public const string AlreadyPaidMessage = "This invoice is already paid.";
+    public const string NotPayableMessage = "This invoice can no longer be paid.";
+    public const string ChangedMessage = "This invoice changed while you were recording the payment. Reload and try again.";
+
+    private readonly IInvoiceRepository _invoices;
+    private readonly ISubscriptionRepository _subscriptions;
+    private readonly IPaymentRepository _payments;
+    private readonly IGatewayRepository _gateways;
+    private readonly IOrganizationRepository _organizations;
+    private readonly ICompanyProfileRepository _company;
+    private readonly IEmailService _emails;
+    private readonly FileService _files;
+    private readonly ICurrentUser _currentUser;
+    private readonly TimeProvider _clock;
+
+    public PaymentService(
+        IInvoiceRepository invoices, ISubscriptionRepository subscriptions, IPaymentRepository payments, IGatewayRepository gateways,
+        IOrganizationRepository organizations, ICompanyProfileRepository company, IEmailService emails, FileService files,
+        ICurrentUser currentUser, TimeProvider clock)
+    {
+        _invoices = invoices;
+        _subscriptions = subscriptions;
+        _payments = payments;
+        _gateways = gateways;
+        _organizations = organizations;
+        _company = company;
+        _emails = emails;
+        _files = files;
+        _currentUser = currentUser;
+        _clock = clock;
+    }
+
+    public async Task<RecordPaymentOptionsDto> GetOptions(Guid invoiceId, DateOnly? paymentDate, CancellationToken cancellationToken = default)
+    {
+        var (invoice, subscription) = await GetPayableInvoice(invoiceId);
+        var organization = await GetOrganization(invoice.TenantId);
+        var owner = organization.Detail?.OwnerUser;
+
+        var earliest = DateOnly.FromDateTime(invoice.IssuedAt);
+        var latest = BillingPeriod.PayableUntil(invoice.DueOn, invoice.IntervalSnapshot);
+        var today = BillingPeriod.Today(_clock);
+        if (today < latest)
+            latest = today;
+        var date = paymentDate is { } chosen && chosen >= earliest && chosen <= latest ? chosen : latest;
+
+        return new RecordPaymentOptionsDto
+        {
+            InvoiceId = invoice.Id,
+            Number = invoice.Number,
+            OrganizationName = organization.Name,
+            Currency = invoice.Currency,
+            Amount = invoice.Total,
+            Interval = invoice.IntervalSnapshot,
+            EarliestDate = earliest,
+            LatestDate = latest,
+            PaymentDate = date,
+            PeriodStart = date,
+            PeriodLastDay = BillingPeriod.LastDay(BillingPeriod.NextStart(date, invoice.IntervalSnapshot)),
+            EndsTrial = EndsTrial(subscription, date),
+            Extras = ExtrasText(subscription, PendingExtras(subscription, invoice)),
+            OwnerName = owner == null ? "" : $"{owner.FirstName} {owner.LastName}".Trim()
+        };
+    }
+
+    public async Task Record(Guid invoiceId, RecordPaymentRequest request, FileUpload? receipt, CancellationToken cancellationToken = default)
+    {
+        var (invoice, subscription) = await GetPayableInvoice(invoiceId);
+        var reference = NullIfEmpty(request.Reference);
+        var notes = NullIfEmpty(request.Notes);
+        var paidOn = CheckRequest(request.PaymentDate, reference, notes, invoice);
+        if (reference != null && await _payments.AnyBySpec(new PaymentSpecification
+            {
+                BillingGatewayId = invoice.BillingGatewayId!.Value,
+                ExternalPaymentId = reference,
+                IgnoreQueryFilters = true
+            }))
+            throw Refuse("Reference", ReferenceUsedMessage);
+
+        var organization = await GetOrganization(invoice.TenantId);
+        var company = await _company.GetProfileAsync(cancellationToken);
+        var paidAt = paidOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var payment = new BillingInvoicePayment
+        {
+            Id = Guid.NewGuid(),
+            TenantId = invoice.TenantId,
+            BillingInvoiceId = invoice.Id,
+            BillingGatewayId = invoice.BillingGatewayId!.Value,
+            Amount = invoice.Total,
+            Currency = invoice.Currency,
+            Status = PaymentStatus.Succeeded,
+            PaidAt = paidAt,
+            ExternalPaymentId = reference,
+            Notes = notes,
+            RecordedBy = _currentUser.UserId
+        };
+
+        using var transaction = _payments.BeginTransaction();
+        // Saving the file saves the context, so nothing else is changed before it.
+        var file = receipt == null
+            ? null
+            : await _files.SaveForEntityAsync(receipt, AttachmentFolders.Payments, invoice.TenantId, payment.Id, "Receipt", cancellationToken);
+        try
+        {
+            payment.AttachmentFileId = file?.Id;
+            var trialEnded = EndsTrial(subscription, paidOn);
+            var extras = PendingExtras(subscription, invoice);
+            var extrasText = ExtrasText(subscription, extras);
+            Apply(invoice, subscription, extras, paidOn);
+            await QueueEmail(organization, company, invoice, payment, trialEnded, extrasText);
+
+            var result = await _payments.SaveRecordedAsync(payment, cancellationToken);
+            if (result == PaymentSaveResult.ReferenceUsed)
+                throw Refuse("Reference", ReferenceUsedMessage);
+            if (result == PaymentSaveResult.InvoiceChanged)
+                throw new UserVisibleException(ChangedMessage, showToast: true);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            if (file != null)
+                await _files.DiscardAsync(file);
+            throw;
+        }
+    }
+
+    private async Task<(BillingInvoice Invoice, TenantSubscription Subscription)> GetPayableInvoice(Guid invoiceId)
+    {
+        var invoice = await _invoices.GetBySpec(
+            new InvoiceSpecification { Id = invoiceId, IgnoreQueryFilters = true, IncludeLines = true, AsNoTracking = false })
+            ?? throw new NotFoundException("Invoice", invoiceId);
+        if (invoice.Status == InvoiceStatus.Paid)
+            throw new UserVisibleException(AlreadyPaidMessage, showToast: true);
+        if (invoice.Status is not (InvoiceStatus.Open or InvoiceStatus.Overdue))
+            throw new UserVisibleException(NotPayableMessage, showToast: true);
+        // Renewal and plan change invoices move their periods differently; they are added with those features.
+        if (invoice.Kind != InvoiceKind.First)
+            throw new UserVisibleException("Payments can only be recorded on first invoices for now.", showToast: true);
+
+        var gateway = invoice.BillingGatewayId is { } gatewayId
+            ? await _gateways.GetBySpec(new GatewaySpecification { Id = gatewayId })
+            : null;
+        if (gateway is not { IsCash: true })
+            throw new UserVisibleException("Only cash and bank transfer invoices are paid here.", showToast: true);
+
+        var subscription = await _subscriptions.GetBySpec(new SubscriptionSpecification
+        {
+            Id = invoice.TenantSubscriptionId,
+            IgnoreQueryFilters = true,
+            IncludePlanCopy = true,
+            AsNoTracking = false
+        });
+        if (subscription is not { IsCurrent: true })
+            throw new UserVisibleException(NotPayableMessage, showToast: true);
+        return (invoice, subscription);
+    }
+
+    private DateOnly CheckRequest(DateOnly? paymentDate, string? reference, string? notes, BillingInvoice invoice)
+    {
+        var errors = new List<(string Key, string Message)>();
+        var dateError = paymentDate is { } date
+            ? PaymentDates.Check(date, DateOnly.FromDateTime(invoice.IssuedAt),
+                BillingPeriod.PayableUntil(invoice.DueOn, invoice.IntervalSnapshot), BillingPeriod.Today(_clock))
+            : PaymentDates.RequiredMessage;
+        if (dateError != null)
+            errors.Add(("PaymentDate", dateError));
+        if (reference?.Length > MaxReferenceLength)
+            errors.Add(("Reference", $"The reference number can't be longer than {MaxReferenceLength} characters."));
+        if (notes?.Length > MaxNotesLength)
+            errors.Add(("Notes", $"Notes can't be longer than {MaxNotesLength} characters."));
+        if (errors.Count > 0)
+            throw new ModelValidationException(errors);
+        return paymentDate!.Value;
+    }
+
+    private void Apply(BillingInvoice invoice, TenantSubscription subscription, IReadOnlyList<TenantFeatureAdjustment> extras, DateOnly paidOn)
+    {
+        var periodEnd = BillingPeriod.NextStart(paidOn, invoice.IntervalSnapshot);
+        var paidAt = paidOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+        invoice.Status = InvoiceStatus.Paid;
+        invoice.PaidAt = paidAt;
+        invoice.PeriodStart = paidOn;
+        invoice.PeriodEnd = periodEnd;
+        foreach (var line in invoice.Lines.Where(line => line.PeriodStart != null))
+        {
+            line.PeriodStart = paidOn;
+            line.PeriodEnd = periodEnd;
+        }
+
+        subscription.Status = SubscriptionStatus.Active;
+        subscription.CurrentPeriodStart = paidOn;
+        subscription.CurrentPeriodEnd = periodEnd;
+        if (subscription.TrialEndsAt > paidAt)
+            subscription.TrialEndsAt = paidAt;
+        subscription.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
+
+        foreach (var extra in extras)
+        {
+            extra.Status = FeatureAdjustmentStatus.Active;
+            extra.EffectiveFrom = paidAt;
+            extra.EffectiveTo = periodEnd.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            extra.PeriodDays = BillingPeriod.DaysInPeriod(paidOn, periodEnd);
+            extra.RemainingDays = extra.PeriodDays;
+        }
+    }
+
+    private async Task QueueEmail(
+        Organization organization, CompanyProfile? company, BillingInvoice invoice, BillingInvoicePayment payment,
+        bool trialEnded, string extras)
+    {
+        var owner = organization.Detail?.OwnerUser;
+        if (owner == null)
+            return;
+
+        var companyAddress = company?.Address == null ? "" : OrganizationReadService.AddressText(company.Address, company.Address.Country?.Name);
+        var email = new PaymentReceivedEmail(
+            owner.FirstName,
+            organization.Name,
+            invoice.PlanNameSnapshot,
+            invoice.Number,
+            CurrencyRules.Format(payment.Amount, payment.Currency),
+            invoice.PeriodStart,
+            payment.ExternalPaymentId,
+            invoice.PeriodStart,
+            BillingPeriod.LastDay(invoice.PeriodEnd),
+            trialEnded,
+            extras.Length == 0 ? null : $"The {extras} can now be used.",
+            new WelcomeEmailCompany(company?.Name ?? "", company?.Email ?? "", company?.PhoneNumber ?? "", companyAddress));
+        await _emails.QueueAsync(owner.Email, $"{owner.FirstName} {owner.LastName}".Trim(), email, invoice.Id);
+    }
+
+    private async Task<Organization> GetOrganization(Guid id)
+        => await _organizations.GetBySpec(new OrganizationSpecification { Id = id, IgnoreQueryFilters = true, IncludeDetails = true })
+            ?? throw new NotFoundException("Organization", id);
+
+    private static bool EndsTrial(TenantSubscription subscription, DateOnly paidOn)
+        => subscription.Status == SubscriptionStatus.Trialing
+            && subscription.TrialEndsAt > paidOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+    private static List<TenantFeatureAdjustment> PendingExtras(TenantSubscription subscription, BillingInvoice invoice)
+        => subscription.FeatureAdjustments
+            .Where(extra => extra.BillingInvoiceId == invoice.Id && extra.Status == FeatureAdjustmentStatus.PendingPayment)
+            .ToList();
+
+    private static string ExtrasText(TenantSubscription subscription, IReadOnlyList<TenantFeatureAdjustment> extras)
+        => string.Join(" and ", extras.Select(extra =>
+        {
+            var (application, feature) = subscription.PlanApplications
+                .SelectMany(application => application.Features.Select(feature => (application, feature)))
+                .First(pair => pair.feature.ApplicationFeatureId == extra.ApplicationFeatureId);
+            return $"{extra.Quantity} extra {application.Application.Name} {FirstSubscription.ExtraLabel(feature.ApplicationFeature)}";
+        }));
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static ModelValidationException Refuse(string key, string message) => new([(key, message)]);
+}

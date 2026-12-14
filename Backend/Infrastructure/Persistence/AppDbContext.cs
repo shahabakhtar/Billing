@@ -116,6 +116,7 @@ public class AppDbContext : DbContext
 
     /// <summary>The unique index that keeps emails unique, ignoring case.</summary>
     public const string UserEmailIndex = "IX_Users_Email_Lower";
+    public const string SucceededPaymentIndex = "IX_BillingInvoicePayments_OneSucceeded";
 
     public const string OrganizationSlugIndex = "IX_Organizations_Slug";
 
@@ -760,7 +761,7 @@ public class AppDbContext : DbContext
             .HasIndex(payment => payment.BillingInvoiceId)
             .IsUnique()
             .HasFilter($"\"Status\" = {(int)PaymentStatus.Succeeded}")
-            .HasDatabaseName("IX_BillingInvoicePayments_OneSucceeded");
+            .HasDatabaseName(SucceededPaymentIndex);
         modelBuilder.Entity<BillingInvoicePayment>()
             .HasIndex(payment => new { payment.BillingGatewayId, payment.ExternalPaymentId })
             .IsUnique()

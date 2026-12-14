@@ -138,7 +138,7 @@ public sealed class OrganizationApplicationDto
     public string? ExternalOrganizationId { get; set; }
 }
 
-public sealed class OrganizationInvoiceDto
+public class OrganizationInvoiceDto
 {
     public Guid Id { get; set; }
     public string Number { get; set; } = string.Empty;

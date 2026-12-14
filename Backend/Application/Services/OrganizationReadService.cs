@@ -184,7 +184,7 @@ public sealed class OrganizationReadService
         foreach (var item in page.Items)
         {
             item.PeriodLastDay = BillingPeriod.LastDay(item.PeriodLastDay);
-            item.PayableUntil = PayableUntil(item.DueOn, item.Interval);
+            item.PayableUntil = BillingPeriod.PayableUntil(item.DueOn, item.Interval);
         }
         return page;
     }
@@ -221,7 +221,7 @@ public sealed class OrganizationReadService
             PeriodLastDay = BillingPeriod.LastDay(invoice.PeriodEnd),
             IssuedAt = invoice.IssuedAt,
             DueOn = invoice.DueOn,
-            PayableUntil = PayableUntil(invoice.DueOn, invoice.IntervalSnapshot),
+            PayableUntil = BillingPeriod.PayableUntil(invoice.DueOn, invoice.IntervalSnapshot),
             PaidAt = paid ? invoice.PaidAt : null,
             TrialEndsAt = invoice.Kind == InvoiceKind.First ? subscription?.TrialEndsAt : null,
             SellerName = invoice.SellerName,
@@ -314,7 +314,7 @@ public sealed class OrganizationReadService
                 {
                     InvoiceStatus.Voided => invoice.VoidedAt,
                     InvoiceStatus.Cancelled => invoice.CancelledAt,
-                    _ => PayableUntil(invoice.DueOn, invoice.IntervalSnapshot).AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
+                    _ => BillingPeriod.PayableUntil(invoice.DueOn, invoice.IntervalSnapshot).AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
                 } ?? invoice.IssuedAt;
                 entries.Add((closedAt, 2, new LedgerEntryDto
                 {
@@ -348,7 +348,8 @@ public sealed class OrganizationReadService
             }, -payment.Amount));
         }
 
-        var ordered = entries.OrderBy(entry => entry.At).ThenBy(entry => entry.Order).ToList();
+        // A payment has a date but no time, so within a day invoices come before payments.
+        var ordered = entries.OrderBy(entry => entry.At.Date).ThenBy(entry => entry.Order).ThenBy(entry => entry.At).ToList();
         decimal balance = 0;
         foreach (var entry in ordered)
         {
@@ -501,10 +502,7 @@ public sealed class OrganizationReadService
             throw new NotFoundException("Organization", id);
     }
 
-    private static DateOnly PayableUntil(DateOnly dueOn, BillingInterval interval)
-        => BillingPeriod.LastDay(BillingPeriod.NextStart(dueOn, interval));
-
-    private static string AddressText(Address address, string? countryName)
+    internal static string AddressText(Address address, string? countryName)
     {
         var cityLine = string.Join(" ", new[] { address.City, address.State, address.PostalCode }.Where(value => !string.IsNullOrWhiteSpace(value)));
         return string.Join(", ", new[] { address.Line1, address.Line2, cityLine, countryName }.Where(value => !string.IsNullOrWhiteSpace(value)));
@@ -512,7 +510,7 @@ public sealed class OrganizationReadService
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
-    private static PaginationRequest Page(PaginationRequest? request) => new()
+    internal static PaginationRequest Page(PaginationRequest? request) => new()
     {
         PageNumber = Math.Max(1, request?.PageNumber ?? 1),
         PageSize = Math.Clamp(request?.PageSize ?? 10, 1, MaxPageSize)

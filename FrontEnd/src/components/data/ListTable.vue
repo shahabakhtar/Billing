@@ -7,6 +7,7 @@ import type { PaginatedResponse } from '@/api/types'
 import { RefreshCw } from '@lucide/vue'
 import { useLocalStorage } from '@vueuse/core'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import DateRangePicker from '@/components/date/DateRangePicker.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
 import { Button } from '@/components/ui/button'
@@ -98,6 +99,12 @@ function setSize(size: number) {
   list.update({ size })
 }
 
+function dayRange(value: unknown) {
+  if (typeof value !== 'string') return null
+  const [from = '', to = ''] = value.split('..')
+  return { from, to }
+}
+
 // ── Selected rows, also from pages no longer on screen ──
 const seen = shallowRef(new Map<string | number, T>())
 watch(items, (rows) => {
@@ -137,8 +144,17 @@ defineExpose({ reload: list.reload, items })
       <div class="flex flex-wrap items-center gap-2">
         <SearchInput v-model="searchText" :label="`Search ${label.toLowerCase()}`" :placeholder="searchPlaceholder" data-test="search" />
         <template v-for="filter in filters" :key="filter.key">
+          <div v-if="filter.dateRange" :class="['shrink-0 [&>div]:h-9', state.filters[filter.key] ? 'w-[250px]' : 'w-[130px]']">
+            <DateRangePicker
+              :model-value="dayRange(state.filters[filter.key])"
+              :placeholder="filter.label"
+              :data-test="`${filter.key}-filter`"
+              @update:model-value="value => list.setFilter(filter.key, value ? `${value.from}..${value.to}` : undefined)"
+              @clear="list.setFilter(filter.key, undefined)"
+            />
+          </div>
           <MultiFilterSelect
-            v-if="filter.multiple"
+            v-else-if="filter.multiple"
             :model-value="state.filters[filter.key] as string[] | undefined"
             :label="filter.label"
             :options="filter.options"
