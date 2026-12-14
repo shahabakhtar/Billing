@@ -69,7 +69,11 @@ const invoiceStatuses: Record<InvoiceStatus, { label: string, tone: StatusTone }
 
 export const invoiceStatus = (status: InvoiceStatus) => invoiceStatuses[status]
 
-export const invoiceKindLabels: Record<InvoiceKind, string> = { First: 'First', Renewal: 'Renewal', Extras: 'Extras' }
+export const invoiceStatusOptions = (Object.keys(invoiceStatuses) as InvoiceStatus[]).map(value => ({ value, label: invoiceStatuses[value].label, tone: invoiceStatuses[value].tone }))
+
+export const invoiceKindLabels: Record<InvoiceKind, string> = { First: 'First', Renewal: 'Renewal', Extras: 'Extras', PlanChange: 'Plan change', Manual: 'Manual' }
+
+export const invoiceKindOptions = (Object.keys(invoiceKindLabels) as InvoiceKind[]).map(value => ({ value, label: invoiceKindLabels[value] }))
 
 /** A date-only value from the API ("2026-12-27") read as that calendar day wherever the browser is. */
 export const formatDay = (value?: string | null) => formatDate(value ? `${value.slice(0, 10)}T00:00:00` : null)

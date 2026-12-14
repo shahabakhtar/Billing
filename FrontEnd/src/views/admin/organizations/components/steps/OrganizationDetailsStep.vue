@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 
 const props = defineProps<{ errors: FormErrors, countries: CountryOption[], countriesError?: string | null }>()
 const form = defineModel<OrganizationForm>('form', { required: true })
-
+  
 // Countries in a region are suggested first: they are the ones plans are priced for.
 const suggested = computed(() => props.countries.filter(country => country.regionId))
 </script>

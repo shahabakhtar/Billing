@@ -2,8 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Billing.Core.Domain.Entities;
+using Billing.Core.Domain.Entities.Billing;
+using Billing.Infrastructure.Persistence;
 using Billing.IntegrationTests.Infrastructure;
 using Billing.IntegrationTests.Regions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static Billing.IntegrationTests.Organizations.CreateOrganizationTests;
 
 namespace Billing.IntegrationTests.Organizations;
@@ -95,7 +99,7 @@ public class OrganizationReadTests
         var id = await CreateAsync(admin, planId, "Invoice Co", ownerEmail,
             [new { applicationFeatureId = ApplicationFeatures.TimeLinksUsersId, quantity = 5 }]);
 
-        var list = (await GetAsync(admin, $"/api/admin/organizations/{id}/invoices")).EnumerateArray().ToList();
+        var list = await InvoicesAsync(admin, id, new { });
         var row = Assert.Single(list);
         var invoiceId = row.GetProperty("id").GetGuid();
         var invoice = await GetAsync(admin, $"/api/admin/organizations/{id}/invoices/{invoiceId}");
@@ -111,13 +115,134 @@ public class OrganizationReadTests
     }
 
     [Fact]
+    public async Task Invoices_AreFilteredByStatusKindNumberAmountAndDates()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var planId = await PublishedPlanAsync(_factory, admin);
+        var id = await CreateAsync(admin, planId, "Filter Invoices Co", NewEmail());
+        var number = (await InvoicesAsync(admin, id, new { }))[0].GetProperty("number").GetString()!;
+        var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var yesterday = DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd");
+
+        Assert.Single(await InvoicesAsync(admin, id, new { filters = new { status = new[] { "Open" }, kind = new[] { "First" } } }));
+        Assert.Empty(await InvoicesAsync(admin, id, new { filters = new { status = new[] { "Paid" } } }));
+        Assert.Empty(await InvoicesAsync(admin, id, new { filters = new { kind = new[] { "Renewal", "Extras" } } }));
+        Assert.Single(await InvoicesAsync(admin, id, new { searchTerm = number[^6..].ToLowerInvariant() }));
+        Assert.Empty(await InvoicesAsync(admin, id, new { searchTerm = "NOPE-999" }));
+        Assert.Single(await InvoicesAsync(admin, id, new { filters = new { amountMin = 1, amountMax = 100000 } }));
+        Assert.Empty(await InvoicesAsync(admin, id, new { filters = new { amountMin = 100000 } }));
+        Assert.Single(await InvoicesAsync(admin, id, new { filters = new { issuedFrom = today, issuedTo = today } }));
+        Assert.Empty(await InvoicesAsync(admin, id, new { filters = new { issuedTo = yesterday } }));
+    }
+
+    [Fact]
+    public async Task InvoiceView_CarriesThePdfsOwnWords()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var planId = await PublishedPlanAsync(_factory, admin, trialDays: 14);
+        var id = await CreateAsync(admin, planId, "Words Co", NewEmail());
+        var invoiceId = (await InvoicesAsync(admin, id, new { }))[0].GetProperty("id").GetGuid();
+
+        var invoice = await GetAsync(admin, $"/api/admin/organizations/{id}/invoices/{invoiceId}");
+
+        Assert.Equal("OPEN", invoice.GetProperty("statusLabel").GetString());
+        Assert.Equal("First invoice", invoice.GetProperty("kindLabel").GetString());
+        Assert.Equal("Cash or bank transfer", invoice.GetProperty("payWith").GetString());
+        Assert.Contains(invoice.GetProperty("number").GetString()!, invoice.GetProperty("howToPay").GetString());
+        Assert.NotEmpty(invoice.GetProperty("applications").EnumerateArray());
+        Assert.False(string.IsNullOrEmpty(invoice.GetProperty("regionCode").GetString()));
+        Assert.NotNull(invoice.GetProperty("trialEndsAt").GetString());
+        var period = invoice.GetProperty("lines")[0].GetProperty("periodText").GetString();
+        Assert.Contains("or one month from the day it is paid", period);
+    }
+
+    [Fact]
+    public async Task InvoicePdf_IsTheSameDocumentAsTheEmail_AndStaysInsideItsOrganization()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var planId = await PublishedPlanAsync(_factory, admin);
+        var first = await CreateAsync(admin, planId, "Pdf Co", NewEmail());
+        var second = await CreateAsync(admin, planId, "Other Pdf Co", NewEmail());
+        var invoiceId = (await InvoicesAsync(admin, first, new { }))[0].GetProperty("id").GetGuid();
+
+        using var response = await admin.GetAsync($"/api/admin/organizations/{first}/invoices/{invoiceId}/pdf");
+        using var elsewhere = await admin.GetAsync($"/api/admin/organizations/{second}/invoices/{invoiceId}/pdf");
+        var planReader = await AdminRegionTests.ClientWithPermissionsAsync(_factory, Permissions.PlansRead);
+        using var forbidden = await planReader.GetAsync($"/api/admin/organizations/{first}/invoices/{invoiceId}/pdf");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/pdf", response.Content.Headers.ContentType?.MediaType);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+        Assert.Equal(HttpStatusCode.NotFound, elsewhere.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+    }
+
+    [Fact]
+    public async Task Ledger_ListsInvoicesAndPayments_WithWhatIsStillOwed()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var planId = await PublishedPlanAsync(_factory, admin);
+        var id = await CreateAsync(admin, planId, "Ledger Co", NewEmail());
+
+        var before = await LedgerAsync(admin, id, new { });
+        var invoice = Assert.Single(before.GetProperty("items").EnumerateArray());
+        var total = invoice.GetProperty("invoiced").GetDecimal();
+        Assert.Equal("Invoice", invoice.GetProperty("type").GetString());
+        Assert.Equal(total, before.GetProperty("totalInvoiced").GetDecimal());
+        Assert.Equal(0m, before.GetProperty("totalPaid").GetDecimal());
+        Assert.Equal(total, before.GetProperty("balanceOwed").GetDecimal());
+
+        await PayAsync(id, invoice.GetProperty("invoiceId").GetGuid(), total);
+
+        var after = await LedgerAsync(admin, id, new { });
+        var items = after.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(["Invoice", "Payment"], items.Select(item => item.GetProperty("type").GetString()));
+        Assert.Equal(0m, items[1].GetProperty("balanceOwed").GetDecimal());
+        Assert.Equal(total, after.GetProperty("totalPaid").GetDecimal());
+        Assert.Equal(0m, after.GetProperty("balanceOwed").GetDecimal());
+        Assert.StartsWith("Payment by", items[1].GetProperty("what").GetString());
+
+        var payments = await LedgerAsync(admin, id, new { filters = new { type = "payment" } });
+        Assert.Single(payments.GetProperty("items").EnumerateArray());
+        Assert.Equal(0m, payments.GetProperty("balanceOwed").GetDecimal() - after.GetProperty("balanceOwed").GetDecimal());
+        var tomorrow = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
+        Assert.Empty((await LedgerAsync(admin, id, new { filters = new { from = tomorrow } })).GetProperty("items").EnumerateArray());
+        Assert.Single((await LedgerAsync(admin, id, new { searchTerm = "payment by" })).GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Ledger_StopsCountingAnUnpaidInvoiceThatWasVoided()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var planId = await PublishedPlanAsync(_factory, admin);
+        var id = await CreateAsync(admin, planId, "Voided Co", NewEmail());
+        var invoiceId = (await InvoicesAsync(admin, id, new { }))[0].GetProperty("id").GetGuid();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var invoice = await context.BillingInvoices.IgnoreQueryFilters().SingleAsync(item => item.Id == invoiceId);
+            invoice.Status = InvoiceStatus.Voided;
+            invoice.VoidedAt = DateTime.UtcNow;
+            await context.SaveChangesAsync();
+        }
+
+        var ledger = await LedgerAsync(admin, id, new { });
+
+        var items = ledger.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(["Invoice", "Closed"], items.Select(item => item.GetProperty("type").GetString()));
+        Assert.Equal(0m, ledger.GetProperty("totalInvoiced").GetDecimal());
+        Assert.Equal(0m, ledger.GetProperty("balanceOwed").GetDecimal());
+    }
+
+    [Fact]
     public async Task Invoice_OfAnotherOrganization_IsNotFound()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var planId = await PublishedPlanAsync(_factory, admin);
         var first = await CreateAsync(admin, planId, "First Co", NewEmail());
         var second = await CreateAsync(admin, planId, "Second Co", NewEmail());
-        var invoiceId = (await GetAsync(admin, $"/api/admin/organizations/{first}/invoices"))[0].GetProperty("id").GetGuid();
+        var invoiceId = (await InvoicesAsync(admin, first, new { }))[0].GetProperty("id").GetGuid();
 
         using var response = await admin.GetAsync($"/api/admin/organizations/{second}/invoices/{invoiceId}");
 
@@ -154,13 +279,15 @@ public class OrganizationReadTests
 
         using var list = await planReader.PostAsJsonAsync("/api/admin/organizations/list", new { });
         using var page = await planReader.GetAsync($"/api/admin/organizations/{id}");
-        using var invoices = await planReader.GetAsync($"/api/admin/organizations/{id}/invoices");
+        using var invoices = await planReader.PostAsJsonAsync($"/api/admin/organizations/{id}/invoices/list", new { });
+        using var ledger = await planReader.PostAsJsonAsync($"/api/admin/organizations/{id}/ledger/list", new { });
         using var readerPage = await reader.GetAsync($"/api/admin/organizations/{id}");
         using var readerOwnerCheck = await reader.GetAsync($"/api/admin/organizations/owner-email?email={Uri.EscapeDataString(NewEmail())}");
 
         Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, page.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, invoices.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, ledger.StatusCode);
         Assert.Equal(HttpStatusCode.OK, readerPage.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, readerOwnerCheck.StatusCode);
     }
@@ -177,6 +304,44 @@ public class OrganizationReadTests
         using var response = await admin.PostAsJsonAsync("/api/admin/organizations/list", request);
         response.EnsureSuccessStatusCode();
         return (await DataAsync(response)).GetProperty("items").EnumerateArray().ToList();
+    }
+
+    private static async Task<List<JsonElement>> InvoicesAsync(HttpClient admin, Guid organizationId, object request)
+    {
+        using var response = await admin.PostAsJsonAsync($"/api/admin/organizations/{organizationId}/invoices/list", request);
+        response.EnsureSuccessStatusCode();
+        return (await DataAsync(response)).GetProperty("items").EnumerateArray().ToList();
+    }
+
+    private static async Task<JsonElement> LedgerAsync(HttpClient admin, Guid organizationId, object request)
+    {
+        using var response = await admin.PostAsJsonAsync($"/api/admin/organizations/{organizationId}/ledger/list", request);
+        response.EnsureSuccessStatusCode();
+        return await DataAsync(response);
+    }
+
+    private async Task PayAsync(Guid organizationId, Guid invoiceId, decimal amount)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var invoice = await context.BillingInvoices.IgnoreQueryFilters().SingleAsync(item => item.Id == invoiceId);
+        var cash = await context.BillingGateways.SingleAsync(gateway => gateway.IsCash);
+        invoice.Status = InvoiceStatus.Paid;
+        invoice.PaidAt = DateTime.UtcNow;
+        context.BillingInvoicePayments.Add(new BillingInvoicePayment
+        {
+            Id = Guid.NewGuid(),
+            TenantId = organizationId,
+            BillingInvoiceId = invoiceId,
+            BillingGatewayId = cash.Id,
+            Amount = amount,
+            Currency = invoice.Currency,
+            Status = PaymentStatus.Succeeded,
+            CreatedAt = DateTime.UtcNow,
+            PaidAt = DateTime.UtcNow,
+            ExternalPaymentId = "CASH-1"
+        });
+        await context.SaveChangesAsync();
     }
 
     private static async Task<JsonElement> GetAsync(HttpClient admin, string url)

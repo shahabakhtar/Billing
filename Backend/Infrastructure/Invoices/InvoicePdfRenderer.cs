@@ -1,5 +1,6 @@
 using System.Globalization;
 using Billing.Application.Emails;
+using Billing.Application.Invoices;
 using Billing.Core.Domain.Billing;
 using Billing.Core.Domain.Entities.Billing;
 using Billing.Infrastructure.Persistence;
@@ -86,7 +87,7 @@ public sealed class InvoicePdfRenderer : IInvoicePdfRenderer
                     title.Item().AlignRight().Text("INVOICE").FontSize(26).SemiBold().LetterSpacing(0.08f);
                     title.Item().AlignRight().Text(invoice.Number).FontSize(11).SemiBold();
                     title.Item().AlignRight().PaddingTop(6).Border(1.5f).PaddingVertical(2).PaddingHorizontal(8)
-                        .Text(StatusLabel(invoice.Status)).FontSize(9).SemiBold().LetterSpacing(0.06f);
+                        .Text(InvoiceWording.StatusLabel(invoice.Status)).FontSize(9).SemiBold().LetterSpacing(0.06f);
                 });
             });
 
@@ -116,8 +117,8 @@ public sealed class InvoicePdfRenderer : IInvoicePdfRenderer
                             Fact(facts, "Due", Date(invoice.DueOn));
                             Fact(facts, "Payable until", Date(payableUntil));
                         }
-                        Fact(facts, "Kind", KindLabel(invoice.Kind));
-                        Fact(facts, "Pay with", "Cash or bank transfer");
+                        Fact(facts, "Kind", InvoiceWording.KindLabel(invoice.Kind));
+                        Fact(facts, "Pay with", InvoiceWording.PayWith);
                     });
                 });
 
@@ -153,7 +154,7 @@ public sealed class InvoicePdfRenderer : IInvoicePdfRenderer
                         {
                             cell.Item().Text(line.Description);
                             if (line.PeriodStart != null && line.PeriodEnd != null)
-                                cell.Item().Text(LinePeriod(line, invoice)).FontSize(8.5f).FontColor(Muted);
+                                cell.Item().Text(InvoiceWording.LinePeriod(line, invoice)).FontSize(8.5f).FontColor(Muted);
                         });
                         BodyCell(table.Cell(), line.Quantity.ToString(CultureInfo.InvariantCulture));
                         BodyCell(table.Cell(), Amount(line.UnitAmount, invoice.Currency));
@@ -176,7 +177,7 @@ public sealed class InvoicePdfRenderer : IInvoicePdfRenderer
                         return;
                     }
                     pay.Item().PaddingBottom(4).Text("How to pay").SemiBold();
-                    pay.Item().Text($"Pay by bank transfer or in cash. {ContactText(invoice)} Quote {invoice.Number} as the reference.")
+                    pay.Item().Text(InvoiceWording.HowToPay(invoice))
                         .FontColor("#333333");
                 });
             });
@@ -195,19 +196,6 @@ public sealed class InvoicePdfRenderer : IInvoicePdfRenderer
                 });
             });
         })).GeneratePdf();
-    }
-
-    private static string ContactText(BillingInvoice invoice) => string.IsNullOrWhiteSpace(invoice.SellerEmail)
-        ? "Contact us to arrange it."
-        : $"Contact us at {invoice.SellerEmail} to arrange it.";
-
-    private static string LinePeriod(BillingInvoiceLine line, BillingInvoice invoice)
-    {
-        var range = $"{Date(line.PeriodStart!.Value)} – {Date(BillingPeriod.LastDay(line.PeriodEnd!.Value))}";
-        // An unpaid first invoice's period moves to the payment date (paying ends the trial that day).
-        return invoice.Kind == InvoiceKind.First && invoice.Status != InvoiceStatus.Paid
-            ? $"{range}, or one {(invoice.IntervalSnapshot == BillingInterval.Yearly ? "year" : "month")} from the day it is paid"
-            : range;
     }
 
     private static void Fact(ColumnDescriptor column, string label, string value)
@@ -236,20 +224,7 @@ public sealed class InvoicePdfRenderer : IInvoicePdfRenderer
     private static string Amount(decimal amount, Currency currency)
         => CurrencyRules.Round(amount, currency).ToString("N" + CurrencyRules.Decimals(currency), CultureInfo.InvariantCulture);
 
-    private static string Date(DateOnly date) => date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+    private static string Date(DateOnly date) => InvoiceWording.Date(date);
 
     private static string Or(string value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value;
-
-    private static string StatusLabel(InvoiceStatus status) => status switch
-    {
-        InvoiceStatus.PartiallyPaid => "PARTIALLY PAID",
-        _ => status.ToString().ToUpperInvariant()
-    };
-
-    private static string KindLabel(InvoiceKind kind) => kind switch
-    {
-        InvoiceKind.First => "First invoice",
-        InvoiceKind.PlanChange => "Plan change",
-        _ => kind.ToString()
-    };
 }

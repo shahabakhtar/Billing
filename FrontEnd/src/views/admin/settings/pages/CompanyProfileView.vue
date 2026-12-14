@@ -8,8 +8,8 @@ import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
+import CountrySelect from '@/components/form/CountrySelect.vue'
 import FormField from '@/components/form/FormField.vue'
-import NativeSelect from '@/components/form/NativeSelect.vue'
 import FormSection from '@/components/page/FormSection.vue'
 import PageHeader from '@/components/page/PageHeader.vue'
 import { Button } from '@/components/ui/button'
@@ -229,10 +229,7 @@ onBeforeRouteLeave(() => {
               </FormField>
             </div>
             <FormField id="countryCode" label="Country" optional :error="errors.countryCode" v-slot="field">
-              <NativeSelect v-bind="field" v-model="form.countryCode" data-test="company-country">
-                <option value="">Choose a country</option>
-                <option v-for="country in countries" :key="country.code" :value="country.code">{{ country.name }}</option>
-              </NativeSelect>
+              <CountrySelect v-bind="field" v-model="form.countryCode" :countries="countries" clearable data-test="company-country" />
             </FormField>
           </FormSection>
         </fieldset>

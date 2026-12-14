@@ -96,6 +96,15 @@ public abstract class BaseSpecification<T> : ISpecification<T> where T : class, 
             apply(parsed);
     }
 
+    protected static void BindDate(Dictionary<string, object> filters, string key, string altKey, Action<DateOnly> apply)
+    {
+        if (!FilterValueUtil.TryTakeRaw(filters, key, altKey, out var raw))
+            return;
+
+        if (FilterValueUtil.TryParseDate(raw, out var parsed))
+            apply(parsed);
+    }
+
     protected static void BindGuidList(Dictionary<string, object> filters, string key, string altKey, Action<List<Guid>> apply)
     {
         if (!FilterValueUtil.TryTakeRaw(filters, key, altKey, out var raw))
