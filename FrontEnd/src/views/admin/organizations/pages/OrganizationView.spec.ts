@@ -52,6 +52,11 @@ const listOrganizationInvoices = vi.fn()
 const listOrganizationLedger = vi.fn()
 const downloadOrganizationInvoicePdf = vi.fn()
 const saveBlob = vi.fn()
+const getPaymentOptions = vi.fn(() => new Promise(() => {}))
+vi.mock('@/services/invoices', () => ({
+  getPaymentOptions: (...args: unknown[]) => getPaymentOptions(...args as []),
+  recordPayment: vi.fn(),
+}))
 vi.mock('@/services/organizations', () => ({
   getOrganization: (...args: unknown[]) => getOrganization(...args),
   getOrganizationInvoice: (...args: unknown[]) => getOrganizationInvoice(...args),
@@ -61,10 +66,10 @@ vi.mock('@/services/organizations', () => ({
 }))
 vi.mock('@/lib/download', () => ({ saveBlob: (...args: unknown[]) => saveBlob(...args) }))
 
-async function mountView(tab?: string) {
+async function mountView(tab?: string, permissions = ['read_organizations', 'record_payments']) {
   useAuthStore().user = {
     id: 'me', firstName: 'Maya', lastName: 'Torres', fullName: 'Maya Torres', email: 'maya@example.com', roleId: 'support', defaultLoginPage: '/admin',
-    permissions: ['read_organizations'],
+    permissions,
   }
   const router = createRouter({
     history: createMemoryHistory(),
@@ -143,12 +148,34 @@ describe('OrganizationView', () => {
     expect(view.find('[data-test="status-summary"]').text()).toContain('PKR 13,500')
   })
 
-  it('draws the header actions disabled, since nothing can be changed from here yet', async () => {
+  it('records a payment of the invoice that is owed', async () => {
+    const view = await mountView()
+
+    await view.find('[data-test="record-payment"]').trigger('click')
+    await flushPromises()
+
+    expect(getPaymentOptions).toHaveBeenCalledWith('inv-1', undefined)
+  })
+
+  it('has no Record payment button without the permission', async () => {
+    const view = await mountView(undefined, ['read_organizations'])
+
+    expect(view.find('[data-test="record-payment"]').exists()).toBe(false)
+  })
+
+  it('cannot record a payment when nothing is owed', async () => {
+    getOrganization.mockResolvedValue({ ...organization, nextInvoice: null })
+    const view = await mountView()
+
+    expect(view.find('[data-test="record-payment"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('draws the other header actions disabled, since nothing else can be changed from here yet', async () => {
     const view = await mountView()
 
     const buttons = view.findAll('[data-test="organization-actions"] button')
     expect(buttons.map(button => button.text()).filter(Boolean)).toEqual(['Edit', 'Record payment', 'Change plan'])
-    expect(buttons.every(button => button.attributes('disabled') !== undefined)).toBe(true)
+    expect(buttons.filter(button => button.text() !== 'Record payment').every(button => button.attributes('disabled') !== undefined)).toBe(true)
   })
 
   it('warns when the organization has no plan', async () => {

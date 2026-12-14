@@ -25,6 +25,8 @@ export interface ListQueryConfig<TFilters extends Record<string, unknown>, TSort
 /** Separates the values of a filter with several values in the URL: `?status=Invited,Locked`. */
 const LIST_SEPARATOR = ','
 
+const DAY_RANGE = /^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/
+
 /** A filter parser for one value out of `allowed`. */
 export function oneOf<V extends string>(allowed: readonly V[]) {
   return (value: string): V | undefined => allowed.find(option => option === value)
@@ -145,6 +147,8 @@ export function listConfig(options: ListOptions): ListQueryConfig<Record<string,
     firstDir: Object.fromEntries(options.sorts.filter(sort => sort.firstDir).map(sort => [sort.key, sort.firstDir])),
     pageSizes,
     filters: Object.fromEntries((options.filters ?? []).map((filter) => {
+      if (filter.dateRange)
+        return [filter.key, (value: string) => DAY_RANGE.test(value) ? value : undefined]
       const values = filter.options.map(option => option.value)
       return [filter.key, filter.multiple ? manyOf(values) : oneOf(values)]
     })),

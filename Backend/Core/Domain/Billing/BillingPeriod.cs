@@ -27,6 +27,9 @@ public static class BillingPeriod
 
     public static DateOnly LastDay(DateOnly end) => end.AddDays(-1);
 
+    /// <summary>The last day an unpaid invoice can still be paid: one interval from its due date.</summary>
+    public static DateOnly PayableUntil(DateOnly dueOn, BillingInterval interval) => LastDay(NextStart(dueOn, interval));
+
     public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
     private static int MonthLength(int month) => month switch

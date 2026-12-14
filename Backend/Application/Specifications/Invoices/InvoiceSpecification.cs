@@ -21,6 +21,8 @@ public sealed class InvoiceSpecification : BaseSpecification<BillingInvoice>
     public decimal? AmountMin { get; set; }
     public decimal? AmountMax { get; set; }
     public string? SearchTerm { get; set; }
+    // Invoices of these organizations match the search term too: the caller looks them up by name.
+    public IReadOnlyCollection<Guid>? SearchTenantIds { get; set; }
     public string SortBy { get; set; } = "";
     public bool SortDescending { get; set; } = true;
 
@@ -81,7 +83,8 @@ public sealed class InvoiceSpecification : BaseSpecification<BillingInvoice>
         if (string.IsNullOrWhiteSpace(SearchTerm))
             return query;
         var term = SearchTerm.Trim().ToLower();
-        return query.Where(invoice => invoice.Number.ToLower().Contains(term));
+        var tenantIds = SearchTenantIds ?? [];
+        return query.Where(invoice => invoice.Number.ToLower().Contains(term) || tenantIds.Contains(invoice.TenantId));
     }
 
     public override IQueryable<BillingInvoice> ApplySorting(IQueryable<BillingInvoice> query)

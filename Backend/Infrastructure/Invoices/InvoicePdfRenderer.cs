@@ -128,7 +128,8 @@ public sealed class InvoicePdfRenderer : IInvoicePdfRenderer
                     if (applications.Count > 0)
                         Summary(row, "Applications", string.Join(", ", applications));
                     Summary(row, "Region", $"{invoice.RegionCodeSnapshot} ({invoice.Currency})");
-                    if (trialEndsAt != null && startedAt != null)
+                    // A trial paid on its first day never ran.
+                    if (trialEndsAt != null && startedAt != null && trialEndsAt.Value.Date > startedAt.Value.Date)
                         Summary(row, "Trial", $"{Date(DateOnly.FromDateTime(startedAt.Value))} – {Date(DateOnly.FromDateTime(trialEndsAt.Value).AddDays(-1))}");
                 });
 

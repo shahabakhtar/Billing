@@ -17,4 +17,6 @@ export interface ListFilter<V extends string = string> {
   options: FilterOption<V>[]
   /** Several values at once (MultiFilterSelect) instead of one (FilterSelect). */
   multiple?: boolean
+  /** A range of days (DateRangePicker), kept as "2026-12-01..2026-12-31"; `options` is then empty. */
+  dateRange?: boolean
 }

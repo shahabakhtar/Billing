@@ -1,0 +1,73 @@
+@inherits EmailTemplate<PaymentReceivedEmail>
+
+<EmailLayout Title="@($"Payment received for {Model.InvoiceNumber}")"
+             Preheader="@($"We've received {Model.Amount} for {Model.OrganizationName}")"
+             Footer="@CompanyLine">
+  <p>Hi @Model.FirstName,</p>
+  <p>Thank you. We've received @Model.Amount for @Model.OrganizationName, and your @Model.PlanName plan is now active.</p>
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e5e7eb;border-radius:8px;margin:0 0 18px;font-size:14px">
+    <tr>
+      <td colspan="2" style="padding:12px 16px;background:#f9fafb;border-bottom:1px solid #e5e7eb">
+        <b style="font-size:15px">Payment</b> <span style="color:#6b7280;font-size:13px">@Model.InvoiceNumber</span>
+      </td>
+    </tr>
+    <tr>
+      <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280;border-bottom:1px solid #f0f1f3">Amount</th>
+      <td align="right" style="padding:8px 16px;font-weight:600;border-bottom:1px solid #f0f1f3">@Model.Amount</td>
+    </tr>
+    <tr>
+      <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280;border-bottom:1px solid #f0f1f3">Paid on</th>
+      <td align="right" style="padding:8px 16px;font-weight:600;border-bottom:1px solid #f0f1f3">@Date(Model.PaidOn)</td>
+    </tr>
+    @if (!string.IsNullOrWhiteSpace(Model.Reference))
+    {
+      <tr>
+        <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280;border-bottom:1px solid #f0f1f3">Reference number</th>
+        <td align="right" style="padding:8px 16px;font-weight:600;border-bottom:1px solid #f0f1f3">@Model.Reference</td>
+      </tr>
+    }
+    <tr>
+      <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280">Current period</th>
+      <td align="right" style="padding:8px 16px;font-weight:600">@Date(Model.PeriodStart) – @Date(Model.PeriodLastDay)</td>
+    </tr>
+  </table>
+
+  @if (Note != null)
+  {
+    <p style="margin:0 0 18px;padding:12px 16px;border-left:3px solid #d1d5db;color:#374151;font-size:14px">@Note</p>
+  }
+
+  <p style="font-size:13px;color:#374151">Your paid invoice @(Model.InvoiceNumber).pdf is attached.</p>
+  @if (ContactWays != null)
+  {
+    <p>Questions about this payment? Contact us at @ContactWays.</p>
+  }
+
+  <p style="margin:0;color:#374151">Thank you,<br>The @(string.IsNullOrWhiteSpace(Model.Company.Name) ? "Billing" : Model.Company.Name) team</p>
+</EmailLayout>
+
+@code {
+    private string? Note
+    {
+        get
+        {
+            var parts = new[] { Model.TrialEnded ? "Your trial ended when you paid." : null, Model.ExtrasNote };
+            var note = string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+            return note.Length == 0 ? null : note;
+        }
+    }
+
+    private string? ContactWays
+    {
+        get
+        {
+            var ways = new[] { Model.Company.Email, Model.Company.PhoneNumber }.Where(value => !string.IsNullOrWhiteSpace(value)).ToList();
+            return ways.Count == 0 ? null : string.Join(" or ", ways);
+        }
+    }
+
+    private string? CompanyLine => string.Join(" · ", new[] { Model.Company.Name, Model.Company.Address }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    private static string Date(DateOnly date) => date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+}
