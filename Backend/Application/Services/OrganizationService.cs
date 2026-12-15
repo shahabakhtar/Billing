@@ -96,7 +96,7 @@ public sealed class OrganizationService
         if (plan.IsUnrestricted && !await IsOwner(cancellationToken))
             throw new UserVisibleException("Only Owners can give the Unrestricted plan.", key: nameof(request.PlanId));
         var version = plan.Versions.Single(item => item.IsCurrent);
-        var price = CashPrice(version, region.Id)!;
+        var price = BillingPricing.CashPrice(version, region.Id)!;
         var applicationIds = version.Applications.Select(item => item.ApplicationId).ToList();
         var applications = await _applications.GetListBySpec(new ApplicationSpecification { Ids = applicationIds, IncludeFeatures = true });
 
@@ -127,13 +127,7 @@ public sealed class OrganizationService
 
         var organization = await NewOrganization(request, countryCode, region, owner.Id, now, cancellationToken);
         var company = await _company.GetProfileAsync(cancellationToken);
-        var parties = new InvoiceParties(
-            company?.Name ?? string.Empty,
-            company?.Address == null ? string.Empty : AddressText(company.Address, company.Address.Country?.Name),
-            company?.Email ?? string.Empty,
-            organization.Detail!.LegalName.Length > 0 ? organization.Detail.LegalName : organization.Name,
-            organization.Detail.Address == null ? countryName : AddressText(organization.Detail.Address, countryName),
-            owner.Email);
+        var parties = InvoiceParties.For(company, organization, countryName, owner.Email);
         var built = FirstSubscription.Build(
             organization.Id, countryCode, plan, version, price, applications, request.Extras, parties, now);
 
@@ -252,14 +246,14 @@ public sealed class OrganizationService
             {
                 var feature = applications.SelectMany(application => application.Features.Select(item => (application, item)))
                     .First(pair => pair.item.Id == extra.ApplicationFeatureId);
-                return $"{extra.Quantity} extra {feature.application.Name} {FirstSubscription.ExtraLabel(feature.item)}";
+                return $"{extra.Quantity} extra {feature.application.Name} {SubscriptionPlanCopy.ExtraLabel(feature.item)}";
             });
             extrasNote = built.Terms.InvoiceStatus == InvoiceStatus.Paid
                 ? $"{string.Join(" and ", bought)} are included and ready to use."
                 : $"The {string.Join(" and ", bought)} are on your first invoice. They can be used once it's paid.";
         }
 
-        var companyAddress = company?.Address == null ? string.Empty : AddressText(company.Address, company.Address.Country?.Name);
+        var companyAddress = company?.Address == null ? string.Empty : company.Address.ToText(company.Address.Country?.Name);
         return new OrganizationWelcomeEmail(
             firstName,
             organizationName,
@@ -283,7 +277,7 @@ public sealed class OrganizationService
     {
         if (catalog.Kind != FeatureKind.Quota)
             return catalog.Name.ToLowerInvariant();
-        var label = FirstSubscription.ExtraLabel(catalog);
+        var label = SubscriptionPlanCopy.ExtraLabel(catalog);
         if (plan.IsUnlimited)
             return $"unlimited {label}";
         return extra > 0 ? $"{plan.Quantity} {label} (+{extra} on order)" : $"{plan.Quantity} {label}";
@@ -292,7 +286,7 @@ public sealed class OrganizationService
     private OrganizationPlanOptionDto ToOption(BillingPlan plan, Guid regionId)
     {
         var version = plan.Versions.Single(item => item.IsCurrent);
-        var price = CashPrice(version, regionId)!;
+        var price = BillingPricing.CashPrice(version, regionId)!;
         var extras = price.FeatureExtras.ToDictionary(extra => extra.BillingPlanFeatureId, extra => extra.ExtraUnitAmount);
         return new OrganizationPlanOptionDto
         {
@@ -332,9 +326,6 @@ public sealed class OrganizationService
         };
     }
 
-    private static BillingPlanPrice? CashPrice(BillingPlanVersion version, Guid regionId)
-        => version.Prices.FirstOrDefault(price => price.IsActive && price.BillingRegionId == regionId && price.Gateway.IsCash && price.Gateway.IsActive);
-
     private async Task<(string Code, string Name)> FindCountry(string? countryCode, CancellationToken cancellationToken)
     {
         var code = countryCode?.Trim().ToUpperInvariant() ?? string.Empty;
@@ -354,12 +345,6 @@ public sealed class OrganizationService
         var userId = _currentUser.UserId ?? throw new UnauthorizedException();
         var admin = await _users.GetBySpec(new UserSpecification { Id = userId, IgnoreQueryFilters = true });
         return admin != null && (admin.IsSuper || admin.Role?.IsSuper == true);
-    }
-
-    private static string AddressText(Address address, string? countryName)
-    {
-        var cityLine = string.Join(" ", new[] { address.City, address.State, address.PostalCode }.Where(value => !string.IsNullOrWhiteSpace(value)));
-        return string.Join(", ", new[] { address.Line1, address.Line2, cityLine, countryName }.Where(value => !string.IsNullOrWhiteSpace(value)));
     }
 
     private static string Clean(string? value) => value?.Trim() ?? string.Empty;

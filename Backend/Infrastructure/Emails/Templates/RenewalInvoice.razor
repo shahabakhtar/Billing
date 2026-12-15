@@ -1,0 +1,78 @@
+@inherits EmailTemplate<RenewalInvoiceEmail>
+
+<EmailLayout Title="@($"Your renewal invoice {Model.InvoiceNumber}")"
+             Preheader="@($"{Model.Amount} for {Model.OrganizationName}, due {Date(Model.DueOn)}")"
+             Footer="@CompanyLine">
+  <p>Hi @Model.FirstName,</p>
+  @if (Model.IsPaid)
+  {
+    <p>Your @Model.PlanName plan for @Model.OrganizationName has renewed. There is nothing to pay this time.</p>
+  }
+  else
+  {
+    <p>Your @Model.PlanName plan for @Model.OrganizationName renews on @Date(Model.PeriodStart). Your renewal invoice is ready, and you keep full access while it is waiting to be paid.</p>
+  }
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e5e7eb;border-radius:8px;margin:0 0 18px;font-size:14px">
+    <tr>
+      <td colspan="2" style="padding:12px 16px;background:#f9fafb;border-bottom:1px solid #e5e7eb">
+        <b style="font-size:15px">Renewal invoice</b> <span style="color:#6b7280;font-size:13px">@Model.InvoiceNumber</span>
+      </td>
+    </tr>
+    <tr>
+      <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280;border-bottom:1px solid #f0f1f3">Amount</th>
+      <td align="right" style="padding:8px 16px;font-weight:600;border-bottom:1px solid #f0f1f3">@Model.Amount</td>
+    </tr>
+    <tr>
+      <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280;border-bottom:1px solid #f0f1f3">New @Period</th>
+      <td align="right" style="padding:8px 16px;font-weight:600;border-bottom:1px solid #f0f1f3">@Date(Model.PeriodStart) – @Date(Model.PeriodLastDay)</td>
+    </tr>
+    @if (!Model.IsPaid)
+    {
+      <tr>
+        <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280">Due</th>
+        <td align="right" style="padding:8px 16px;font-weight:600">@Date(Model.DueOn)</td>
+      </tr>
+    }
+  </table>
+
+  @if (Note != null)
+  {
+    <p style="margin:0 0 18px;padding:12px 16px;border-left:3px solid #d1d5db;color:#374151;font-size:14px">@Note</p>
+  }
+
+  @if (!Model.IsPaid)
+  {
+    <p><b>How to pay.</b> Pay by bank transfer or in cash. @ContactText Quote @Model.InvoiceNumber, and we'll confirm by email once it's recorded.</p>
+    <p>Please pay by @Date(Model.DueOn). After that your access to the applications pauses, and the invoice can still be paid until @Date(Model.PayableUntil). If it isn't paid by then, the subscription ends; your data is kept.</p>
+  }
+  <p style="font-size:13px;color:#374151">@(Model.InvoiceNumber).pdf is attached to this email.</p>
+
+  <p style="margin:0;color:#374151">Thank you,<br>The @(string.IsNullOrWhiteSpace(Model.Company.Name) ? "Billing" : Model.Company.Name) team</p>
+</EmailLayout>
+
+@code {
+    private string Period => Model.IntervalName.ToLowerInvariant() == "yearly" ? "year" : "month";
+
+    private string? Note
+    {
+        get
+        {
+            var note = string.Join(" ", new[] { Model.PriceNote, Model.ExtrasNote }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            return note.Length == 0 ? null : note;
+        }
+    }
+
+    private string ContactText
+    {
+        get
+        {
+            var ways = new[] { Model.Company.Email, Model.Company.PhoneNumber }.Where(value => !string.IsNullOrWhiteSpace(value)).ToList();
+            return ways.Count == 0 ? "" : $"Contact us at {string.Join(" or ", ways)} for payment details.";
+        }
+    }
+
+    private string? CompanyLine => string.Join(" · ", new[] { Model.Company.Name, Model.Company.Address }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+    private static string Date(DateOnly date) => date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+}

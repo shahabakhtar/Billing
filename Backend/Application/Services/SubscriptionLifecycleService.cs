@@ -68,11 +68,7 @@ public class SubscriptionLifecycleService
 
     private static void Cancel(TenantSubscription subscription, BillingInvoice invoice, DateTime now)
     {
-        subscription.Status = SubscriptionStatus.Cancelled;
-        subscription.CancellationReason = SubscriptionCancellationReason.NotPaid;
-        subscription.CancelledAt = now;
-        subscription.IsCurrent = false;
-        subscription.EndedAt = now;
+        subscription.Cancel(SubscriptionCancellationReason.NotPaid, now);
 
         foreach (var extra in subscription.FeatureAdjustments.Where(extra =>
                      extra.BillingInvoiceId == invoice.Id && extra.Status == FeatureAdjustmentStatus.PendingPayment))

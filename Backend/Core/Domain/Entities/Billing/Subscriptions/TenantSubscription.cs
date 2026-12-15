@@ -22,7 +22,10 @@ public enum SubscriptionCancellationReason
 {
     NotPaid = 0,
     PlanChanged = 1,
-    StoppedByAdmin = 2
+    StoppedByAdmin = 2,
+    PlanDoesNotFit = 3,
+    PlanUnavailable = 4,
+    GatewayNotAvailable = 5,
 }
 
 public class TenantSubscription : IEntity, ITenant, IFinancialRecord

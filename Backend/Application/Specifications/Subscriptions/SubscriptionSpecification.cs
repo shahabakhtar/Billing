@@ -24,6 +24,8 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
     public bool IncludeExtras { get; set; }
     // Has a First or Renewal invoice that should be Overdue or Expired by this date but is not yet.
     public DateOnly? InvoiceToMoveOn { get; set; }
+    // Paid (Active) and its period has ended by this date, so it is time to renew it.
+    public DateOnly? RenewOn { get; set; }
 
     public override void BindFilters(Dictionary<string, object>? filters)
     {
@@ -75,6 +77,8 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
                 && ((invoice.Status == InvoiceStatus.Open && invoice.DueOn < today)
                     || (invoice.Status == InvoiceStatus.Overdue && invoice.DueOn < expired))));
         }
+        if (RenewOn is { } renewOn)
+            query = query.Where(subscription => subscription.Status == SubscriptionStatus.Active && subscription.CurrentPeriodEnd <= renewOn);
         if (RegionIds != null)
             query = query.Where(subscription => subscription.PlanPrice != null
                 ? RegionIds.Contains(subscription.PlanPrice.BillingRegionId)

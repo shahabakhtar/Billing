@@ -95,7 +95,7 @@ public sealed class OrganizationReadService
         });
         var unpaid = await _invoices.GetListBySpec(
             new InvoiceSpecification { TenantId = id, IsUnpaid = true, IgnoreQueryFilters = true, OldestDueFirst = true },
-            invoice => new { invoice.Id, invoice.Number, invoice.Currency, invoice.Total, invoice.DueOn });
+            invoice => new { invoice.Id, invoice.Number, invoice.Kind, invoice.Currency, invoice.Total, invoice.DueOn });
         var invoiceCount = (await _invoices.GetListBySpec(
             new InvoiceSpecification { TenantId = id, IgnoreQueryFilters = true }, invoice => invoice.Id)).Count;
         var unpaidNumbers = unpaid.ToDictionary(invoice => invoice.Id, invoice => invoice.Number);
@@ -129,7 +129,7 @@ public sealed class OrganizationReadService
             Website = detail?.Website ?? "",
             CountryCode = detail?.CountryCode ?? "",
             CountryName = detail?.Country?.Name ?? "",
-            Address = detail?.Address == null ? null : AddressText(detail.Address, detail.Country?.Name),
+            Address = detail?.Address == null ? null : detail.Address.ToText(detail.Country?.Name),
             CompanySize = detail?.CompanySize,
             Industry = detail?.Industry,
             ReferralSource = detail?.ReferralSource,
@@ -152,6 +152,7 @@ public sealed class OrganizationReadService
             {
                 Id = invoice.Id,
                 Number = invoice.Number,
+                Kind = invoice.Kind,
                 Currency = invoice.Currency,
                 Total = invoice.Total,
                 DueOn = invoice.DueOn
@@ -507,12 +508,6 @@ public sealed class OrganizationReadService
     {
         if (!await _organizations.AnyBySpec(new OrganizationSpecification { Id = id, IgnoreQueryFilters = true }))
             throw new NotFoundException("Organization", id);
-    }
-
-    internal static string AddressText(Address address, string? countryName)
-    {
-        var cityLine = string.Join(" ", new[] { address.City, address.State, address.PostalCode }.Where(value => !string.IsNullOrWhiteSpace(value)));
-        return string.Join(", ", new[] { address.Line1, address.Line2, cityLine, countryName }.Where(value => !string.IsNullOrWhiteSpace(value)));
     }
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

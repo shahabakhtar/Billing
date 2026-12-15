@@ -14,6 +14,14 @@ public sealed class SubscriptionRepository : GenericRepository<TenantSubscriptio
         _context = context;
     }
 
+    public void TrackNew(TenantSubscription subscription, BillingInvoice invoice)
+    {
+        _context.TenantSubscriptions.Add(subscription);
+        _context.BillingInvoices.Add(invoice);
+    }
+
+    public void DiscardChanges() => _context.ChangeTracker.Clear();
+
     public async Task<bool> TrySaveChangesAsync(CancellationToken cancellationToken = default)
     {
         try
