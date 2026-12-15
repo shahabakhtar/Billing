@@ -23,15 +23,6 @@ public class BillingInvoiceExtensionsTests
     }
 
     [Fact]
-    public void Renewal_paid_after_the_due_date_starts_on_the_payment_date()
-    {
-        var (start, end) = Invoice(InvoiceKind.Renewal).PeriodWhenPaidOn(new DateOnly(2027, 1, 22));
-
-        Assert.Equal(new DateOnly(2027, 1, 22), start);
-        Assert.Equal(new DateOnly(2027, 2, 22), end);
-    }
-
-    [Fact]
     public void First_invoice_starts_on_the_payment_date_even_when_paid_early()
     {
         var (start, end) = Invoice(InvoiceKind.First).PeriodWhenPaidOn(new DateOnly(2027, 1, 15));

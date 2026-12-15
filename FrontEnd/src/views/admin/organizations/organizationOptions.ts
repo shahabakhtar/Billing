@@ -41,17 +41,17 @@ export const labelOf = <T extends string>(options: { value: T, label: string }[]
 
 const subscriptionStatuses: Record<SubscriptionStatus, { label: string, tone: StatusTone }> = {
   Trialing: { label: 'Trialing', tone: 'info' },
+  Pending: { label: 'Pending', tone: 'warning' },
   Active: { label: 'Active', tone: 'success' },
   Grace: { label: 'Grace', tone: 'warning' },
-  Pending: { label: 'Pending', tone: 'warning' },
+  Unpaid: { label: 'Unpaid', tone: 'danger' },
   Cancelled: { label: 'Cancelled', tone: 'neutral' },
-  Renewed: { label: 'Renewed', tone: 'neutral' },
 }
 
 export const subscriptionStatus = (status: SubscriptionStatus) => subscriptionStatuses[status]
 
 /** The statuses a current subscription can have, for the list filter. */
-export const subscriptionStatusOptions: FilterOption<SubscriptionStatus>[] = (['Trialing', 'Active', 'Pending', 'Grace'] as const)
+export const subscriptionStatusOptions: FilterOption<SubscriptionStatus>[] = (['Trialing', 'Pending', 'Active', 'Grace', 'Unpaid'] as const)
   .map(value => ({ value, label: subscriptionStatuses[value].label, tone: subscriptionStatuses[value].tone }))
 
 const invoiceStatuses: Record<InvoiceStatus, { label: string, tone: StatusTone }> = {

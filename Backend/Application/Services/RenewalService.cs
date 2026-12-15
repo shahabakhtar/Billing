@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging;
 namespace Billing.Application.Services;
 
 /// <summary>
-/// Renews paid subscriptions whose cycle has ended: the next subscription with a fresh copy of the plan and its
-/// renewal invoice, or a cancellation when the plan can no longer be renewed (see "Renewal and non-payment").
+/// Renews paid subscriptions whose cycle has ended, in place: the copy of the plan is refreshed and the renewal invoice is
+/// issued, or the subscription is cancelled when the plan can no longer be renewed (see "Renewal and non-payment").
 /// </summary>
 public class RenewalService
 {
@@ -72,7 +72,7 @@ public class RenewalService
 
     private async Task<bool> RenewOne(Guid subscriptionId, Guid organizationId, Guid planId, CancellationToken cancellationToken)
     {
-        var previous = await _subscriptions.GetBySpec(new SubscriptionSpecification
+        var subscription = await _subscriptions.GetBySpec(new SubscriptionSpecification
         {
             Id = subscriptionId,
             IgnoreQueryFilters = true,
@@ -80,12 +80,12 @@ public class RenewalService
             AsNoTracking = false
         });
         var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = organizationId, IgnoreQueryFilters = true, IncludeDetails = true });
-        if (previous == null || organization?.Detail == null)
+        if (subscription == null || organization?.Detail == null)
             return false;
 
         var now = _clock.GetUtcNow().UtcDateTime;
-        if (previous.RenewalStoppedAt != null || !organization.IsActive)
-            return await Cancel(previous, SubscriptionCancellationReason.StoppedByAdmin, now, cancellationToken);
+        if (!organization.IsActive)
+            return await Cancel(subscription, SubscriptionCancellationReason.StoppedByAdmin, now, cancellationToken);
 
         var region = await _regions.GetRegionForCountryAsync(organization.Detail.CountryCode, cancellationToken);
         var plan = region == null ? null : await _plans.GetBySpec(new PlanSpecification
@@ -95,10 +95,14 @@ public class RenewalService
             IncludeApplications = true,
             IncludePrices = true
         });
+        // A plan switched off lets paid subscriptions run to their cycle end; it is not renewed.
+        if (plan == null && await _plans.GetBySpec(new PlanSpecification { Id = planId, IsActive = false }) != null)
+            return await Cancel(subscription, SubscriptionCancellationReason.StoppedByAdmin, now, cancellationToken);
+
         var version = plan?.Versions.SingleOrDefault(item => item.IsCurrent);
         var price = version == null ? null : BillingPricing.CashPrice(version, region!.Id);
         if (plan == null || version == null || price == null)
-            return await Cancel(previous, SubscriptionCancellationReason.PlanUnavailable, now, cancellationToken);
+            return await Cancel(subscription, SubscriptionCancellationReason.PlanUnavailable, now, cancellationToken);
 
         var applications = await _applications.GetListBySpec(new ApplicationSpecification
         {
@@ -110,25 +114,18 @@ public class RenewalService
         var parties = InvoiceParties.For(company, organization, organization.Detail.Country?.Name, owner?.Email ?? string.Empty);
 
         // Usage is not counted yet (it comes with the entitlement service), so a plan never fails to fit for now.
-        var built = RenewalSubscription.Build(
-            previous, organization.Detail.CountryCode, plan, version, price, applications, new Dictionary<Guid, int>(), parties, now);
-        if (!built.Fits)
-            return await Cancel(previous, SubscriptionCancellationReason.PlanDoesNotFit, now, cancellationToken);
+        var built = RenewalSubscription.Renew(
+            subscription, organization.Detail.CountryCode, plan, version, price, applications, new Dictionary<Guid, int>(), parties, now);
+        if (built == null)
+            return await Cancel(subscription, SubscriptionCancellationReason.PlanDoesNotFit, now, cancellationToken);
 
         using var transaction = _invoices.BeginTransaction();
-        // Two saves: the old subscription stops being current before the new one is stored, because only one may be.
-        previous.Status = SubscriptionStatus.Renewed;
-        previous.IsCurrent = false;
-        previous.EndedAt = now;
-        previous.UpdatedAt = now;
-        if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
-            return false;
-
         built.Invoice.Number = InvoiceNumber.Format(now.Year, await _invoices.NextNumberAsync(now.Year, cancellationToken));
-        _subscriptions.TrackNew(built.Subscription, built.Invoice);
+        _subscriptions.TrackNew(built.Added);
+        _subscriptions.Remove(built.Removed);
         if (owner != null)
             await _emails.QueueAsync(owner.Email, $"{owner.FirstName} {owner.LastName}".Trim(),
-                RenewalInvoiceEmail.From(owner.FirstName, organization.Name, plan, previous, built, CompanyDetails(company)), built.Invoice.Id);
+                RenewalInvoiceEmail.From(owner.FirstName, organization.Name, plan, built, CompanyDetails(company)), built.Invoice.Id);
         if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
             return false;
         await transaction.CommitAsync(cancellationToken);

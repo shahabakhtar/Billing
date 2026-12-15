@@ -6,7 +6,9 @@ public enum FeatureAdjustmentStatus
 {
     PendingPayment = 0,
     Active = 1,
-    Cancelled = 2
+    Cancelled = 2,
+    /// <summary>Bought for an earlier cycle; the renewal carries it into the new cycle as a new row.</summary>
+    Ended = 3
 }
 
 public class TenantFeatureAdjustment : IEntity, ITenant, IFinancialRecord

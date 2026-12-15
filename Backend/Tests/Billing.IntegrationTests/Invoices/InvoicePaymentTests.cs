@@ -103,6 +103,9 @@ public class InvoicePaymentTests
                 BillingPlanPrice = new BillingPlanPrice { BillingGatewayId = invoice.BillingGatewayId!.Value } },
             InvoiceKind.Renewal);
         replacement.ReplacesInvoiceId = invoice.Id;
+        using (var scope = _factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingInvoices.IgnoreQueryFilters()
+                .Where(item => item.Id == invoice.Id).ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Status, InvoiceStatus.Cancelled));
         await SaveAsync(replacement);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(Extension(replacement, 2)));

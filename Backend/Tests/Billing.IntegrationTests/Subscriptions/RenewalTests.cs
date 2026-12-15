@@ -24,35 +24,37 @@ public class RenewalTests
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
     [Fact]
-    public async Task ACycleThatHasEnded_IsRenewed_WithItsHeldExtras_AnEmailedInvoice_AndGrace()
+    public async Task ACycleThatHasEnded_RenewsTheSameSubscription_WithItsHeldExtras_AnEmailedInvoice_AndGrace()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var org = await PaidOrganizationAsync(admin, extras: 5);
+        var before = await ReadAsync(org);
         await EndCycleAsync(org, daysAgo: 0);
 
         Assert.Equal(1, await RenewAsync());
 
-        var (previous, current) = await ReadAsync(org);
-        Assert.Equal(SubscriptionStatus.Renewed, previous.Status);
-        Assert.False(previous.IsCurrent);
-        Assert.NotNull(previous.EndedAt);
-        Assert.Equal((SubscriptionStatus.Grace, true, previous.Id), (current.Status, current.IsCurrent, current.ReplacedSubscriptionId));
-        Assert.Equal((Today, BillingPeriod.NextStart(Today, BillingInterval.Monthly)), (current.CurrentPeriodStart, current.CurrentPeriodEnd));
+        var current = await ReadAsync(org);
+        Assert.Equal((before.Id, SubscriptionStatus.Grace, true), (current.Id, current.Status, current.IsCurrent));
+        Assert.Null(current.EndedAt);
         Assert.Null(current.TrialEndsAt);
+        // The dates move only when the renewal is paid.
+        Assert.Equal(Today.AddDays(-31), current.CurrentPeriodStart);
+        Assert.Equal(Today, current.CurrentPeriodEnd);
 
-        var invoice = Assert.Single(current.Invoices);
+        var invoice = RenewalInvoice(current);
         Assert.Equal((InvoiceKind.Renewal, InvoiceStatus.Open), (invoice.Kind, invoice.Status));
         Assert.Equal(Today.AddDays(RenewalTerms.GraceDays), invoice.DueOn);
-        Assert.Equal((current.CurrentPeriodStart, current.CurrentPeriodEnd), (invoice.PeriodStart, invoice.PeriodEnd));
+        Assert.Equal((Today, BillingPeriod.NextStart(Today, BillingInterval.Monthly)), (invoice.PeriodStart, invoice.PeriodEnd));
         Assert.StartsWith($"INV-{DateTime.UtcNow.Year}-", invoice.Number);
         Assert.Equal([InvoiceLineType.Plan, InvoiceLineType.ExtraUnits], invoice.Lines.OrderBy(line => line.SortOrder).Select(line => line.LineType));
         var extraLine = invoice.Lines.Single(line => line.LineType == InvoiceLineType.ExtraUnits);
         Assert.Equal(5, extraLine.Quantity);
         Assert.Equal(invoice.Total, invoice.Lines.Sum(line => line.LineTotal));
 
-        // Extras the customer holds keep working from the first day, even though the invoice is unpaid.
-        var extra = Assert.Single(current.FeatureAdjustments);
-        Assert.Equal((FeatureAdjustmentStatus.Active, 5, invoice.Id), (extra.Status, extra.Quantity, extra.BillingInvoiceId));
+        // Last cycle's extras end, and the renewal's work from the first day even though the invoice is unpaid.
+        Assert.Equal(1, current.FeatureAdjustments.Count(extra => extra.Status == FeatureAdjustmentStatus.Ended));
+        var extra = Assert.Single(current.FeatureAdjustments, item => item.Status == FeatureAdjustmentStatus.Active);
+        Assert.Equal((5, invoice.Id), (extra.Quantity, extra.BillingInvoiceId));
 
         using var scope = _factory.Services.CreateScope();
         var email = await scope.ServiceProvider.GetRequiredService<AppDbContext>().EmailOutboxMessages.AsNoTracking()
@@ -70,11 +72,51 @@ public class RenewalTests
         var org = await PaidOrganizationAsync(admin);
         await EndCycleAsync(org, daysAgo: -1);
 
+        Assert.Equal(0, await RenewAsync());
+
+        var current = await ReadAsync(org);
+        Assert.Equal(SubscriptionStatus.Active, current.Status);
+        Assert.Single(current.Invoices);
+    }
+
+    [Fact]
+    public async Task APriceChange_IsPickedUpAtRenewal()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var org = await PaidOrganizationAsync(admin);
+        var first = (await ReadAsync(org)).Invoices.Single();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().BillingPlanPrices
+                .Where(price => price.Version.BillingPlanId == org.PlanId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(price => price.Amount, price => price.Amount + 10m));
+        }
+        await EndCycleAsync(org, daysAgo: 0);
+
         await RenewAsync();
 
-        var (previous, current) = await ReadAsync(org);
-        Assert.Equal(previous.Id, current.Id);
-        Assert.Equal(SubscriptionStatus.Active, current.Status);
+        var invoice = RenewalInvoice(await ReadAsync(org));
+        Assert.Equal(first.Total + 10m, invoice.Total);
+    }
+
+    [Fact]
+    public async Task RenewingTwiceInARow_StaysOnTheSameSubscription_AndEndsEachCyclesExtras()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var org = await PaidOrganizationAsync(admin, extras: 5);
+        var id = (await ReadAsync(org)).Id;
+        await EndCycleAsync(org, daysAgo: 40);
+        await RenewAsync();
+        (await PayAsync(admin, RenewalInvoice(await ReadAsync(org)).Id, Today)).EnsureSuccessStatusCode();
+        await EndCycleAsync(org, daysAgo: 0);
+
+        Assert.Equal(1, await RenewAsync());
+
+        var current = await ReadAsync(org);
+        Assert.Equal((id, SubscriptionStatus.Grace), (current.Id, current.Status));
+        Assert.Equal(2, current.Invoices.Count(invoice => invoice.Kind == InvoiceKind.Renewal));
+        Assert.Equal(2, current.FeatureAdjustments.Count(extra => extra.Status == FeatureAdjustmentStatus.Ended));
+        Assert.Single(current.FeatureAdjustments, extra => extra.Status == FeatureAdjustmentStatus.Active);
     }
 
     [Fact]
@@ -92,16 +134,16 @@ public class RenewalTests
 
         await RenewAsync();
 
-        var (_, current) = await ReadAsync(org);
-        var line = Assert.Single(current.Invoices.Single().Lines, line => line.LineType == InvoiceLineType.ExtraUnits);
+        var current = await ReadAsync(org);
+        var line = Assert.Single(RenewalInvoice(current).Lines, line => line.LineType == InvoiceLineType.ExtraUnits);
         Assert.Equal(3, line.Quantity);
         Assert.Contains("you held 5", line.Description);
         Assert.Equal(SubscriptionStatus.Grace, current.Status);
     }
 
     [Theory]
-    [InlineData("plan-off", SubscriptionCancellationReason.PlanUnavailable)]
-    [InlineData("renewal-stopped", SubscriptionCancellationReason.StoppedByAdmin)]
+    [InlineData("no-cash-price", SubscriptionCancellationReason.PlanUnavailable)]
+    [InlineData("plan-off", SubscriptionCancellationReason.StoppedByAdmin)]
     [InlineData("organization-off", SubscriptionCancellationReason.StoppedByAdmin)]
     public async Task APlanThatCannotBeRenewed_CancelsAtTheCycleEnd_WithItsReason(string why, SubscriptionCancellationReason reason)
     {
@@ -110,11 +152,10 @@ public class RenewalTests
         using (var scope = _factory.Services.CreateScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            if (why == "plan-off")
+            if (why == "no-cash-price")
+                await context.BillingPlanPrices.Where(price => price.Version.BillingPlanId == org.PlanId).ExecuteUpdateAsync(setters => setters.SetProperty(price => price.IsActive, false));
+            else if (why == "plan-off")
                 await context.BillingPlans.Where(plan => plan.Id == org.PlanId).ExecuteUpdateAsync(setters => setters.SetProperty(plan => plan.IsActive, false));
-            else if (why == "renewal-stopped")
-                await context.TenantSubscriptions.IgnoreQueryFilters().Where(item => item.TenantId == org.OrganizationId)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.RenewalStoppedAt, DateTime.UtcNow));
             else
                 await context.Organizations.Where(item => item.Id == org.OrganizationId).ExecuteUpdateAsync(setters => setters.SetProperty(item => item.IsActive, false));
         }
@@ -122,9 +163,7 @@ public class RenewalTests
 
         await RenewAsync();
 
-        using var check = _factory.Services.CreateScope();
-        var subscription = await check.ServiceProvider.GetRequiredService<AppDbContext>().TenantSubscriptions.IgnoreQueryFilters().AsNoTracking()
-            .SingleAsync(item => item.TenantId == org.OrganizationId);
+        var subscription = await ReadAsync(org);
         Assert.Equal((SubscriptionStatus.Cancelled, reason, false), (subscription.Status, subscription.CancellationReason, subscription.IsCurrent));
     }
 
@@ -143,57 +182,67 @@ public class RenewalTests
 
         await RenewAsync();
 
-        var (_, current) = await ReadAsync(org);
+        var current = await ReadAsync(org);
+        var invoice = RenewalInvoice(current);
         Assert.Equal(SubscriptionStatus.Active, current.Status);
-        Assert.Equal((InvoiceStatus.Paid, 0m), (current.Invoices.Single().Status, current.Invoices.Single().Total));
+        Assert.Equal((InvoiceStatus.Paid, 0m), (invoice.Status, invoice.Total));
+        Assert.Equal((invoice.PeriodStart, invoice.PeriodEnd), (current.CurrentPeriodStart, current.CurrentPeriodEnd));
     }
 
     [Fact]
-    public async Task PayingARenewalByItsDueDate_KeepsTheDates_ButPayingLaterRestartsTheCycle()
+    public async Task PayingARenewalByItsDueDate_MovesTheSubscriptionToTheInvoicesCycle()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var onTime = await PaidOrganizationAsync(admin, extras: 5);
-        var late = await PaidOrganizationAsync(admin, extras: 5);
-        foreach (var org in new[] { onTime, late })
-            await EndCycleAsync(org, daysAgo: 10);
+        var org = await PaidOrganizationAsync(admin, extras: 5);
+        await EndCycleAsync(org, daysAgo: 3);
         await RenewAsync();
-        var (_, lateCurrent) = await ReadAsync(late);
-        await MoveDueDateAsync(lateCurrent.Invoices.Single().Id, daysAgo: 1);
+        var invoice = RenewalInvoice(await ReadAsync(org));
 
-        var (_, onTimeCurrent) = await ReadAsync(onTime);
-        (await PayAsync(admin, onTimeCurrent.Invoices.Single().Id, Today)).EnsureSuccessStatusCode();
-        (await PayAsync(admin, lateCurrent.Invoices.Single().Id, Today)).EnsureSuccessStatusCode();
+        (await PayAsync(admin, invoice.Id, Today)).EnsureSuccessStatusCode();
 
-        var (_, paidOnTime) = await ReadAsync(onTime);
-        var (_, paidLate) = await ReadAsync(late);
-        Assert.Equal((SubscriptionStatus.Active, Today.AddDays(-10)), (paidOnTime.Status, paidOnTime.CurrentPeriodStart));
-        Assert.Equal((InvoiceStatus.Paid, Today.AddDays(-10)), (paidOnTime.Invoices.Single().Status, paidOnTime.Invoices.Single().PeriodStart));
-        Assert.Equal((SubscriptionStatus.Active, Today), (paidLate.Status, paidLate.CurrentPeriodStart));
-        Assert.Equal(BillingPeriod.NextStart(Today, BillingInterval.Monthly), paidLate.CurrentPeriodEnd);
-        Assert.Equal(Today, DateOnly.FromDateTime(paidLate.FeatureAdjustments.Single().EffectiveFrom));
+        var paid = await ReadAsync(org);
+        Assert.Equal(SubscriptionStatus.Active, paid.Status);
+        Assert.Equal((Today.AddDays(-3), BillingPeriod.NextStart(Today.AddDays(-3), BillingInterval.Monthly)), (paid.CurrentPeriodStart, paid.CurrentPeriodEnd));
+        Assert.Equal(InvoiceStatus.Paid, RenewalInvoice(paid).Status);
+        Assert.Equal(Today.AddDays(-3), RenewalInvoice(paid).PeriodStart);
     }
 
     [Fact]
-    public async Task AnUnpaidRenewal_GoesPendingThenExpires_LikeAnyUnpaidInvoice()
+    public async Task PayingARenewalAfterItsDueDate_IsRejected()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var org = await PaidOrganizationAsync(admin);
         await EndCycleAsync(org, daysAgo: 0);
         await RenewAsync();
-        var (_, renewed) = await ReadAsync(org);
-        var invoiceId = renewed.Invoices.Single().Id;
+        var invoice = RenewalInvoice(await ReadAsync(org));
+        await MoveDueDateAsync(invoice.Id, daysAgo: 1);
+
+        using var response = await PayAsync(admin, invoice.Id, Today);
+
+        Assert.False(response.IsSuccessStatusCode);
+        Assert.Equal(InvoiceStatus.Open, RenewalInvoice(await ReadAsync(org)).Status);
+    }
+
+    [Fact]
+    public async Task AnUnpaidRenewal_ExpiresTheDayAfterItsDueDate_AndCancelsTheSubscription()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var org = await PaidOrganizationAsync(admin);
+        await EndCycleAsync(org, daysAgo: 0);
+        await RenewAsync();
+        var invoiceId = RenewalInvoice(await ReadAsync(org)).Id;
+
+        await MoveDueDateAsync(invoiceId, daysAgo: 0);
+        await MoveUnpaidAsync();
+        Assert.Equal(SubscriptionStatus.Grace, (await ReadAsync(org)).Status);
 
         await MoveDueDateAsync(invoiceId, daysAgo: 1);
         await MoveUnpaidAsync();
-        var (_, pending) = await ReadAsync(org);
-        Assert.Equal(SubscriptionStatus.Pending, pending.Status);
-        Assert.Equal(InvoiceStatus.Overdue, pending.Invoices.Single().Status);
 
-        await MoveDueDateAsync(invoiceId, daysAgo: 34);
-        await MoveUnpaidAsync();
-        var (_, cancelled) = await ReadAsync(org);
+        var cancelled = await ReadAsync(org);
         Assert.Equal((SubscriptionStatus.Cancelled, SubscriptionCancellationReason.NotPaid, false), (cancelled.Status, cancelled.CancellationReason, cancelled.IsCurrent));
-        Assert.Equal(InvoiceStatus.Expired, cancelled.Invoices.Single().Status);
+        Assert.Equal(InvoiceStatus.Expired, RenewalInvoice(cancelled).Status);
+        Assert.All(cancelled.FeatureAdjustments, extra => Assert.NotEqual(FeatureAdjustmentStatus.Active, extra.Status));
     }
 
     [Fact]
@@ -265,16 +314,15 @@ public class RenewalTests
         await scope.ServiceProvider.GetRequiredService<SubscriptionLifecycleService>().MoveUnpaidInvoices();
     }
 
-    // The organization's earliest subscription and its newest one (the same when it was never renewed).
-    private async Task<(TenantSubscription Previous, TenantSubscription Current)> ReadAsync(Org org)
+    private static BillingInvoice RenewalInvoice(TenantSubscription subscription) =>
+        subscription.Invoices.Where(invoice => invoice.Kind == InvoiceKind.Renewal).OrderByDescending(invoice => invoice.IssuedAt).First();
+
+    private async Task<TenantSubscription> ReadAsync(Org org)
     {
         using var scope = _factory.Services.CreateScope();
-        var all = await scope.ServiceProvider.GetRequiredService<AppDbContext>().TenantSubscriptions.IgnoreQueryFilters().AsNoTracking()
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().TenantSubscriptions.IgnoreQueryFilters().AsNoTracking()
             .Include(item => item.Invoices).ThenInclude(invoice => invoice.Lines)
             .Include(item => item.FeatureAdjustments)
-            .Where(item => item.TenantId == org.OrganizationId)
-            .OrderBy(item => item.StartedAt)
-            .ToListAsync();
-        return (all.First(), all.Last());
+            .SingleAsync(item => item.TenantId == org.OrganizationId);
     }
 }

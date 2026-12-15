@@ -75,11 +75,11 @@
     <p><b>How to pay.</b> Pay by bank transfer or in cash. @ContactText Quote @Model.InvoiceNumber, and we'll confirm by email once it's recorded.</p>
     @if (Model.TrialEndsOn != null)
     {
-      <p>Paying ends your trial that day and starts your first @Period, so pay when you're ready, by @Date(Model.DueOn) at the latest. It can still be paid until @Date(Model.PayableUntil); after that the subscription ends. Your data is kept.</p>
+      <p>Paying ends your trial that day and starts your first @Period, so pay when you're ready, by @Date(Model.DueOn) at the latest. If it isn't paid by then, the subscription ends; your data is kept.</p>
     }
     else
     {
-      <p>Your @Period starts on the day you pay. If it isn't paid by @Date(Model.PayableUntil), the subscription ends; your data is kept.</p>
+      <p>Your @Period starts on the day you pay. If it isn't paid by @Date(Model.DueOn), the subscription ends; your data is kept.</p>
     }
   }
 

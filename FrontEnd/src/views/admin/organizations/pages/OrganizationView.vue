@@ -139,8 +139,9 @@ const statusCard = computed<StatusCard | null>(() => {
   const state = status.value!.label
   const text: Record<string, string> = {
     Active: 'The subscription is paid and running.',
-    Pending: 'Waiting for payment. There is no access until the invoice is paid.',
-    Grace: 'A renewal invoice is due; the organization keeps access in the meantime.',
+    Pending: 'Waiting for the first payment. There is no access until the invoice is paid.',
+    Grace: 'A renewal invoice is due. The organization keeps access until the due date; if it is not paid by then, the subscription is cancelled.',
+    Unpaid: 'A renewal was not paid. There is no access until it is paid.',
   }
   return { title: `${state} subscription`, remaining: `${days(left)} left in this period`, text: text[state] ?? '', start, end, percent }
 })

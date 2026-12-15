@@ -41,10 +41,11 @@ public class SubscriptionLifecycleTests
     [Theory]
     [InlineData(14)]
     [InlineData(0)]
-    public async Task AfterTheDueDate_TheInvoiceIsOverdue_AndTheSubscriptionPending_Once(int trialDays)
+    public async Task TheDayAfterTheDueDate_TheInvoiceExpires_AndTheSubscriptionIsCancelledWithItsWaitingExtras(int trialDays)
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
-        var created = await CreateAsync(admin, trialDays);
+        var created = await CreateAsync(admin, trialDays,
+            extras: [new { applicationFeatureId = ApplicationFeatures.TimeLinksUsersId, quantity = 5 }]);
         await DueDaysAgoAsync(created, 1);
 
         await RunJobAsync();
@@ -52,42 +53,15 @@ public class SubscriptionLifecycleTests
         await RunJobAsync();
         var (again, stillThe) = await ReadAsync(created);
 
-        Assert.Equal((InvoiceStatus.Overdue, SubscriptionStatus.Pending, true), (invoice.Status, subscription.Status, subscription.IsCurrent));
-        Assert.Equal((invoice.Version, subscription.Version), (again.Version, stillThe.Version));
-    }
-
-    [Fact]
-    public async Task ThroughTheRecordingBuffer_TheInvoiceStaysOverdue()
-    {
-        var admin = await _factory.CreateSystemAdminClientAsync();
-        var created = await CreateAsync(admin);
-        await DueDaysAgoAsync(created, 33);
-
-        await RunJobAsync();
-
-        var (invoice, subscription) = await ReadAsync(created);
-        Assert.Equal((InvoiceStatus.Overdue, SubscriptionStatus.Pending), (invoice.Status, subscription.Status));
-    }
-
-    [Fact]
-    public async Task AfterIt_TheInvoiceExpires_AndTheSubscriptionIsCancelledWithItsWaitingExtras()
-    {
-        var admin = await _factory.CreateSystemAdminClientAsync();
-        var created = await CreateAsync(admin, trialDays: 14,
-            extras: [new { applicationFeatureId = ApplicationFeatures.TimeLinksUsersId, quantity = 5 }]);
-        await DueDaysAgoAsync(created, 34);
-
-        // Straight from Open, as after the job has not run for a while.
-        await RunJobAsync();
-
-        var (invoice, subscription) = await ReadAsync(created);
         Assert.Equal(InvoiceStatus.Expired, invoice.Status);
+        Assert.Equal("Not paid on time", invoice.StatusReason);
         Assert.Equal(SubscriptionStatus.Cancelled, subscription.Status);
         Assert.Equal(SubscriptionCancellationReason.NotPaid, subscription.CancellationReason);
         Assert.False(subscription.IsCurrent);
         Assert.NotNull(subscription.CancelledAt);
         Assert.NotNull(subscription.EndedAt);
         Assert.Equal(FeatureAdjustmentStatus.Cancelled, Assert.Single(subscription.FeatureAdjustments).Status);
+        Assert.Equal((invoice.Version, subscription.Version), (again.Version, stillThe.Version));
 
         var details = await DataAsync(await admin.GetAsync($"/api/admin/organizations/{created.OrganizationId}"));
         Assert.Equal("Cancelled", details.GetProperty("subscription").GetProperty("status").GetString());
@@ -96,16 +70,14 @@ public class SubscriptionLifecycleTests
     }
 
     [Fact]
-    public async Task APaymentMadeInTime_CanBeRecordedInTheBuffer_AndTheJobThenLeavesIt()
+    public async Task APaymentOnTheDueDate_IsAccepted_AndTheJobThenLeavesIt()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var created = await CreateAsync(admin);
-        await DueDaysAgoAsync(created, 31);
-        await RunJobAsync();
+        await DueDaysAgoAsync(created, 0);
 
-        using var form = new MultipartFormDataContent { { new StringContent(Today.AddDays(-1).ToString("yyyy-MM-dd")), "PaymentDate" } };
-        (await admin.PostAsync($"/api/admin/invoices/{created.InvoiceId}/payments", form)).EnsureSuccessStatusCode();
-        await DueDaysAgoAsync(created, 40);
+        (await PayAsync(admin, created, Today)).EnsureSuccessStatusCode();
+        await DueDaysAgoAsync(created, 5);
         await RunJobAsync();
 
         var (invoice, subscription) = await ReadAsync(created);
@@ -113,17 +85,36 @@ public class SubscriptionLifecycleTests
     }
 
     [Fact]
+    public async Task APaymentAfterTheDueDate_IsRejected()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var created = await CreateAsync(admin);
+        await DueDaysAgoAsync(created, 1);
+
+        using var response = await PayAsync(admin, created, Today);
+
+        Assert.False(response.IsSuccessStatusCode);
+        var (invoice, subscription) = await ReadAsync(created);
+        Assert.Equal((InvoiceStatus.Open, SubscriptionStatus.Pending), (invoice.Status, subscription.Status));
+    }
+
+    [Fact]
     public async Task APaymentMadeDuringTheTrial_ButRecordedAfterIt_StillEndsTheTrial()
     {
         var admin = await _factory.CreateSystemAdminClientAsync();
         var created = await CreateAsync(admin, trialDays: 14);
-        await DueDaysAgoAsync(created, 1);
-        await RunJobAsync();
+        await DueDaysAgoAsync(created, 0);
 
         var options = await DataAsync(await admin.GetAsync(
             $"/api/admin/invoices/{created.InvoiceId}/payment-options?paymentDate={Today.AddDays(-2):yyyy-MM-dd}"));
 
         Assert.True(options.GetProperty("endsTrial").GetBoolean());
+    }
+
+    private async Task<HttpResponseMessage> PayAsync(HttpClient admin, Created created, DateOnly paymentDate)
+    {
+        using var form = new MultipartFormDataContent { { new StringContent(paymentDate.ToString("yyyy-MM-dd")), "PaymentDate" } };
+        return await admin.PostAsync($"/api/admin/invoices/{created.InvoiceId}/payments", form);
     }
 
     private sealed record Created(Guid OrganizationId, Guid InvoiceId);

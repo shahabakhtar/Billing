@@ -296,7 +296,7 @@ export function switchPriceOn(id: string, priceId: string, rowVersion?: number) 
   return api.post(`${plan(id)}/prices/${encodeURIComponent(priceId)}/switch-on`, undefined, { params: { rowVersion } })
 }
 
-export type SubscriptionStatus = 'Trialing' | 'Active' | 'Pending' | 'Grace' | 'Renewed' | 'Cancelled'
+export type SubscriptionStatus = 'Trialing' | 'Pending' | 'Active' | 'Grace' | 'Unpaid' | 'Cancelled'
 
 /** An organization whose current subscription is on the plan (`PlanOrganizationDto`). */
 export interface PlanOrganization {

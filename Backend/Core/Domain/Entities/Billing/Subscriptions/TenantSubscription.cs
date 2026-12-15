@@ -6,16 +6,16 @@ public enum SubscriptionStatus
 {
     /// <summary>In its trial. The First invoice is due on the trial end date; paying ends the trial that day and starts the cycle.</summary>
     Trialing = 0,
+    /// <summary>Waiting for the first payment, with no access: a new plan or a restart.</summary>
+    Pending = 1,
     /// <summary>Paid for the current cycle.</summary>
-    Active = 1,
-    /// <summary>Over for good, for the reason in <see cref="SubscriptionCancellationReason"/>. Never current again; data is kept.</summary>
-    Cancelled = 3,
-    /// <summary>Waiting for payment, with no access: a new plan, or an invoice whose due date has passed.</summary>
-    Pending = 5,
+    Active = 2,
     /// <summary>A renewal invoice is issued and not yet due. Unpaid, but access continues.</summary>
-    Grace = 6,
-    /// <summary>The interval completed and the next subscription continues it (linked through ReplacedSubscriptionId). Never current again.</summary>
-    Renewed = 7
+    Grace = 3,
+    /// <summary>A renewal not paid after its grace period, with no access. Kept for later and not used yet.</summary>
+    Unpaid = 4,
+    /// <summary>Over for good, for the reason in <see cref="SubscriptionCancellationReason"/>. Never current again; data is kept.</summary>
+    Cancelled = 5
 }
 
 public enum SubscriptionCancellationReason
@@ -56,13 +56,6 @@ public class TenantSubscription : IEntity, ITenant, IFinancialRecord
     /// <summary>Set exactly when the status is Cancelled.</summary>
     public SubscriptionCancellationReason? CancellationReason { get; set; }
     public string? StatusReason { get; set; }
-    /// <summary>Set when the plan is switched off while this subscription is paid: it runs to its cycle end and is not renewed.</summary>
-    public DateTime? RenewalStoppedAt { get; set; }
-    public string? RenewalStoppedReason { get; set; }
-
-    public Guid? ReplacedSubscriptionId { get; set; }
-    public TenantSubscription? ReplacedSubscription { get; set; }
-
     public string? ExternalCustomerId { get; set; }
     public string? ExternalSubscriptionId { get; set; }
 

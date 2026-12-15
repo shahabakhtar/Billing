@@ -68,8 +68,6 @@ public class PlanSwitchOffTests
         Assert.False(subscriptions[unpaid.Id].IsCurrent);
         Assert.Equal(SubscriptionStatus.Active, subscriptions[active.Id].Status);
         Assert.True(subscriptions[active.Id].IsCurrent);
-        Assert.NotNull(subscriptions[active.Id].RenewalStoppedAt);
-        Assert.Equal(reason, subscriptions[active.Id].RenewalStoppedReason);
 
         var invoices = await context.BillingInvoices.IgnoreQueryFilters().AsNoTracking()
             .Where(invoice => subscriptions.Keys.Contains(invoice.TenantSubscriptionId)).ToDictionaryAsync(invoice => invoice.Id);

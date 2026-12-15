@@ -6,7 +6,7 @@ import type { BillingInterval, SeatBillingModel } from './plans'
 import { api } from '@/api/http'
 import { toPaginationRequest } from '@/api/pagination'
 
-export type SubscriptionStatus = 'Trialing' | 'Active' | 'Pending' | 'Grace' | 'Renewed' | 'Cancelled'
+export type SubscriptionStatus = 'Trialing' | 'Pending' | 'Active' | 'Grace' | 'Unpaid' | 'Cancelled'
 export type SubscriptionCancellationReason = 'NotPaid' | 'PlanChanged' | 'StoppedByAdmin' | 'PlanDoesNotFit' | 'PlanUnavailable'
 export type InvoiceStatus = 'Open' | 'Overdue' | 'PartiallyPaid' | 'Paid' | 'Expired' | 'Cancelled'
 export type InvoiceKind = 'First' | 'Renewal' | 'Extras' | 'PlanChange' | 'Manual'

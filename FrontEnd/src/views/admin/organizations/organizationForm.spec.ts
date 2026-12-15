@@ -21,15 +21,14 @@ function plan(overrides: Partial<PlanOption> = {}): PlanOption {
 const today = new Date(Date.UTC(2026, 11, 13, 15))
 
 describe('estimateFirstInvoice', () => {
-  it('bills the plan and the extras, due today when there is no trial', () => {
+  it('bills the plan and the extras, due in 7 days when there is no trial', () => {
     const invoice = estimateFirstInvoice(plan(), { users: '5' }, today)
 
     expect(invoice.lines.map(line => line.total)).toEqual([9500, 4000])
     expect(invoice.total).toBe(13500)
     expect(invoice.status).toBe('Pending')
-    expect(invoice.dueOn).toBe('2026-12-13')
-    // December has 31 days, so the payable window ends 30 days later.
-    expect(invoice.payableUntil).toBe('2027-01-12')
+    expect(invoice.dueOn).toBe('2026-12-20')
+    expect(invoice.payableUntil).toBe('2026-12-20')
     expect(invoice.trialLastDay).toBeNull()
   })
 

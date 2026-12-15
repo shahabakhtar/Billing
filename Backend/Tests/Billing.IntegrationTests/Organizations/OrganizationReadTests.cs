@@ -39,7 +39,7 @@ public class OrganizationReadTests
         var subscription = item.GetProperty("subscription");
         Assert.Equal(planId, subscription.GetProperty("planId").GetGuid());
         Assert.Equal("Pending", subscription.GetProperty("status").GetString());
-        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow), DateOnly.Parse(subscription.GetProperty("nextDate").GetString()!));
+        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7), DateOnly.Parse(subscription.GetProperty("nextDate").GetString()!));
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class OrganizationReadTests
         Assert.Equal("Cash", invoice.GetProperty("gatewayName").GetString());
         var lines = invoice.GetProperty("lines").EnumerateArray().ToList();
         Assert.Equal(["Plan", "ExtraUnits"], lines.Select(line => line.GetProperty("lineType").GetString()));
-        Assert.True(DateOnly.Parse(invoice.GetProperty("payableUntil").GetString()!) > DateOnly.Parse(invoice.GetProperty("dueOn").GetString()!));
+        Assert.Equal(DateOnly.Parse(invoice.GetProperty("dueOn").GetString()!), DateOnly.Parse(invoice.GetProperty("payableUntil").GetString()!));
     }
 
     [Fact]

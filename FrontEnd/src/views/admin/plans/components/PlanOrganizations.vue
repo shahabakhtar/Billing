@@ -63,11 +63,11 @@ watch([query, page, size, () => props.planId], load, { immediate: true })
 
 const statusText: Record<SubscriptionStatus, [string, StatusTone]> = {
   Trialing: ['Trial', 'info'],
+  Pending: ['Pending payment', 'danger'],
   Active: ['Active', 'success'],
   Grace: ['In grace period', 'warning'],
-  Pending: ['Pending payment', 'danger'],
+  Unpaid: ['Unpaid', 'danger'],
   Cancelled: ['Cancelled', 'neutral'],
-  Renewed: ['Renewed', 'neutral'],
 }
 
 const rows = computed(() => items.value.map(row => ({

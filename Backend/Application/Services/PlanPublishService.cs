@@ -201,9 +201,7 @@ public sealed class PlanPublishService
                     End(subscription);
                     break;
                 case SwitchOffOutcome.NotRenewing:
-                    subscription.RenewalStoppedAt ??= now;
-                    subscription.RenewalStoppedReason ??= reason;
-                    subscription.UpdatedAt = now;
+                    // Nothing to mark: the renewal job cancels it at its cycle end because the plan is inactive.
                     break;
             }
         }

@@ -220,14 +220,14 @@ export function estimateFirstInvoice(plan: PlanOption, extras: Record<string, st
   const total = lines.reduce((sum, line) => sum + line.total, 0)
   const today = toDay(now)
   const trial = total > 0 && plan.trialDays > 0
-  const due = trial ? addDays(today, plan.trialDays) : today
+  const due = addDays(today, trial ? plan.trialDays : total === 0 ? 0 : 7)
   return {
     lines,
     total,
     status: total === 0 ? 'Active' : trial ? 'Trialing' : 'Pending',
     trialLastDay: trial ? toDateOnly(addDays(due, -1)) : null,
     dueOn: toDateOnly(due),
-    payableUntil: toDateOnly(addDays(due, 30)),
+    payableUntil: toDateOnly(due),
     paidOnCreate: total === 0,
   }
 }

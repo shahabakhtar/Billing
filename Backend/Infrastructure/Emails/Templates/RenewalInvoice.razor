@@ -44,7 +44,7 @@
   @if (!Model.IsPaid)
   {
     <p><b>How to pay.</b> Pay by bank transfer or in cash. @ContactText Quote @Model.InvoiceNumber, and we'll confirm by email once it's recorded.</p>
-    <p>Please pay by @Date(Model.DueOn). After that your access to the applications pauses, and the invoice can still be paid until @Date(Model.PayableUntil). If it isn't paid by then, the subscription ends; your data is kept.</p>
+    <p>Please pay by @Date(Model.DueOn). If it isn't paid by then, your subscription ends and your access to the applications stops; your data is kept.</p>
   }
   <p style="font-size:13px;color:#374151">@(Model.InvoiceNumber).pdf is attached to this email.</p>
 
