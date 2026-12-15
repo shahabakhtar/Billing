@@ -46,6 +46,6 @@ public class RenewalExtrasTests
         Assert.Equal(new DateOnly(2027, 1, 14), terms.PeriodStart);
         Assert.Equal(new DateOnly(2027, 2, 14), terms.PeriodEnd);
         Assert.Equal(new DateOnly(2027, 1, 21), terms.DueOn);
-        Assert.Equal(new DateOnly(2027, 2, 20), terms.PayableUntil);
+        Assert.Equal(new DateOnly(2027, 1, 21), terms.PayableUntil);
     }
 }

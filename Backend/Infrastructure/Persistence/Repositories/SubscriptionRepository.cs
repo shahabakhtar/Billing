@@ -14,11 +14,9 @@ public sealed class SubscriptionRepository : GenericRepository<TenantSubscriptio
         _context = context;
     }
 
-    public void TrackNew(TenantSubscription subscription, BillingInvoice invoice)
-    {
-        _context.TenantSubscriptions.Add(subscription);
-        _context.BillingInvoices.Add(invoice);
-    }
+    public void TrackNew(IEnumerable<object> entities) => _context.AddRange(entities);
+
+    public void Remove(IEnumerable<object> entities) => _context.RemoveRange(entities);
 
     public void DiscardChanges() => _context.ChangeTracker.Clear();
 

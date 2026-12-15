@@ -18,21 +18,21 @@ public class FirstInvoiceTermsTests
         Assert.Equal(new DateOnly(2026, 12, 27), terms.DueOn);
         Assert.Equal(new DateOnly(2026, 12, 27), terms.PeriodStart);
         Assert.Equal(new DateOnly(2027, 1, 27), terms.PeriodEnd);
-        Assert.Equal(new DateOnly(2027, 1, 26), terms.PayableUntil);
+        Assert.Equal(new DateOnly(2026, 12, 27), terms.PayableUntil);
     }
 
     [Fact]
-    public void WithoutATrial_IsPending_AndDueToday()
+    public void WithoutATrial_IsPending_AndDueSevenDaysAfterIssue()
     {
         var terms = FirstInvoiceTerms.For(Today, BillingInterval.Monthly, 0, 9_500);
 
         Assert.Equal(SubscriptionStatus.Pending, terms.SubscriptionStatus);
         Assert.Equal(InvoiceStatus.Open, terms.InvoiceStatus);
         Assert.Null(terms.TrialEndsOn);
-        Assert.Equal(Today, terms.DueOn);
+        Assert.Equal(new DateOnly(2026, 12, 20), terms.DueOn);
         Assert.Equal(Today, terms.PeriodStart);
         Assert.Equal(new DateOnly(2027, 1, 13), terms.PeriodEnd);
-        Assert.Equal(new DateOnly(2027, 1, 12), terms.PayableUntil);
+        Assert.Equal(new DateOnly(2026, 12, 20), terms.PayableUntil);
     }
 
     [Theory]

@@ -24,7 +24,7 @@ public class SubscriptionTests
     [InlineData(SubscriptionStatus.Grace, true)]
     [InlineData(SubscriptionStatus.Active, true)]
     [InlineData(SubscriptionStatus.Cancelled, false)]
-    [InlineData(SubscriptionStatus.Renewed, false)]
+    [InlineData(SubscriptionStatus.Unpaid, true)]
     public async Task OnlyLiveStatuses_CanBeCurrent(SubscriptionStatus status, bool allowed)
     {
         var subscription = await SeedSubscriptionAsync(_factory);

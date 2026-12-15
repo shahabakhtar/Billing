@@ -30,6 +30,6 @@ public class PaymentDatesTests
     }
 
     [Fact]
-    public void PayableUntil_IsThirtyDaysAfterTheDueDate()
-        => Assert.Equal(new DateOnly(2027, 1, 14), BillingPeriod.PayableUntil(new DateOnly(2026, 12, 15)));
+    public void PayableUntil_IsTheDueDate()
+        => Assert.Equal(new DateOnly(2026, 12, 15), BillingPeriod.PayableUntil(new DateOnly(2026, 12, 15)));
 }

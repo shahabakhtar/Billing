@@ -1,21 +1,30 @@
 using Billing.Core.Domain.Billing;
+using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
 using ProductApplication = Billing.Core.Domain.Entities.Application;
 
 namespace Billing.Application.Helpers;
 
 /// <summary>
-/// Builds the subscription that continues a paid one, with its own copy of the plan as it is now, and its renewal
-/// invoice. Nothing here reads or writes the database.
+/// Renews a subscription in place: its copy of the plan is brought up to date, last cycle's extras end, and the renewal
+/// invoice is built with the extras for the new cycle. Nothing here reads or writes the database.
 /// </summary>
 public static class RenewalSubscription
 {
-    /// <param name="Fits">False when usage needs more extras than the plan sells; nothing is renewed then.</param>
-    public sealed record Result(TenantSubscription Subscription, BillingInvoice Invoice, RenewalTerms Terms, bool Fits);
+    /// <param name="Added">New rows to save as inserts: copy rows, extras and the invoice with its lines.</param>
+    /// <param name="Removed">Copy rows to delete.</param>
+    public sealed record Result(
+        BillingInvoice Invoice, RenewalTerms Terms,
+        decimal PreviousPlanAmount, Currency PreviousCurrency, decimal PlanAmount,
+        List<object> Added, List<object> Removed);
 
+    private sealed record ExtraCharge(ProductApplication Application, ApplicationFeature Feature, decimal UnitAmount, int Held, int Quantity);
+
+    /// <param name="subscription">Loaded with its plan copy and extras, and tracked.</param>
     /// <param name="usageExtras">Extras each feature's usage needs, by application feature. Empty until usage is counted.</param>
-    public static Result Build(
-        TenantSubscription previous,
+    /// <returns>Null when the customer's usage needs more extras than the plan sells; the subscription is then left untouched.</returns>
+    public static Result? Renew(
+        TenantSubscription subscription,
         string countryCode,
         BillingPlan plan,
         BillingPlanVersion version,
@@ -25,157 +34,184 @@ public static class RenewalSubscription
         InvoiceParties parties,
         DateTime now)
     {
-        var organizationId = previous.TenantId;
-        var terms = RenewalTerms.For(previous.CurrentPeriodEnd, DateOnly.FromDateTime(now), plan.Interval);
-        var subscriptionId = Guid.NewGuid();
-        var subscription = new TenantSubscription
-        {
-            Id = subscriptionId,
-            TenantId = organizationId,
-            BillingPlanVersionId = version.Id,
-            BillingPlanPriceId = price.Id,
-            CountryCode = countryCode,
-            IsCurrent = true,
-            StartedAt = now,
-            CreatedAt = now,
-            ReplacedSubscriptionId = previous.Id,
-            CurrentPeriodStart = terms.PeriodStart,
-            CurrentPeriodEnd = terms.PeriodEnd
-        };
-        var features = SubscriptionPlanCopy.CopyApplications(subscription, version, applications);
-        SubscriptionPlanCopy.CopyPrice(subscription, price, plan.Interval, version, features);
+        var previousExtras = subscription.FeatureAdjustments.Where(adjustment => adjustment.Status == FeatureAdjustmentStatus.Active).ToList();
+        var charges = ChargeExtras(version, price, applications, previousExtras, usageExtras);
+        if (charges == null)
+            return null;
+
+        var terms = RenewalTerms.For(subscription.CurrentPeriodEnd, DateOnly.FromDateTime(now), plan.Interval);
+        var previousAmount = subscription.PlanPrice!.Amount;
+        var previousCurrency = subscription.PlanPrice.Currency;
+        var refreshed = SubscriptionPlanCopy.Refresh(subscription, version, price, plan.Interval, applications);
 
         var invoiceId = Guid.NewGuid();
-        var lines = new List<BillingInvoiceLine>
-        {
-            new()
-            {
-                Id = Guid.NewGuid(),
-                TenantId = organizationId,
-                BillingInvoiceId = invoiceId,
-                LineType = InvoiceLineType.Plan,
-                Description = $"{plan.Name} plan, {(plan.Interval == BillingInterval.Yearly ? "1 year" : "1 month")}",
-                Quantity = 1,
-                UnitAmount = price.Amount,
-                LineTotal = BillingPricing.LineAmount(1, price.Amount, price.Currency),
-                SortOrder = 0
-            }
-        };
-
-        var held = previous.FeatureAdjustments
-            .Where(adjustment => adjustment.Status == FeatureAdjustmentStatus.Active)
-            .GroupBy(adjustment => adjustment.ApplicationFeatureId)
-            .ToDictionary(group => group.Key, group => group.Sum(adjustment => adjustment.Quantity));
-        var fits = true;
+        var lines = new List<BillingInvoiceLine> { PlanLine(subscription, invoiceId, plan, price, terms) };
         var adjustments = new List<TenantFeatureAdjustment>();
-        foreach (var feature in features)
+        foreach (var charge in charges)
         {
-            var unit = subscription.PlanPrice!.FeatureExtras.FirstOrDefault(extra => extra.SubscriptionPlanFeatureId == feature.Id);
-            if (unit == null || !feature.IsEnabled || feature.IsUnlimited)
-                continue;
-
-            var heldNow = held.GetValueOrDefault(feature.ApplicationFeatureId); // what we have now 
-            var extra = RenewalExtras.For(heldNow, feature.AdditionalQuantityStep, feature.MaxAdditionalQuantity,
-                usageExtras.TryGetValue(feature.ApplicationFeatureId, out var needed) ? needed : null);
-
-            fits &= extra.Fits;
-            if (extra.Quantity == 0)
-                continue;
-
-            var adjustmentId = Guid.NewGuid();
-            var amount = BillingPricing.LineAmount(extra.Quantity, unit.ExtraUnitAmount, price.Currency);
-            adjustments.Add(new TenantFeatureAdjustment
-            {
-                Id = adjustmentId,
-                TenantId = organizationId,
-                TenantSubscriptionId = subscriptionId,
-                ApplicationFeatureId = feature.ApplicationFeatureId,
-                Quantity = extra.Quantity,
-                UnitPriceSnapshot = unit.ExtraUnitAmount,
-                FullPeriodAmount = amount,
-                ChargedAmount = amount,
-                BillingInvoiceId = invoiceId,
-                BillingPlanPriceId = price.Id,
-                CreatedAt = now
-            });
-            var label = SubscriptionPlanCopy.ExtraLabel(feature.ApplicationFeature);
-            lines.Add(new BillingInvoiceLine
-            {
-                Id = Guid.NewGuid(),
-                TenantId = organizationId,
-                BillingInvoiceId = invoiceId,
-                LineType = InvoiceLineType.ExtraUnits,
-                ApplicationId = feature.ApplicationId,
-                ApplicationFeatureId = feature.ApplicationFeatureId,
-                // Says what the charge was worked out from when it differs from what the customer held.
-                Description = $"{feature.PlanApplication.Application.Name}, extra {label}"
-                    + (extra.Quantity == heldNow ? "" : $" (you held {heldNow}; this plan now allows {extra.Quantity})"),
-                Quantity = extra.Quantity,
-                UnitAmount = unit.ExtraUnitAmount,
-                LineTotal = amount,
-                SortOrder = lines.Count,
-                TenantFeatureAdjustmentId = adjustmentId
-            });
+            var adjustment = ExtraAdjustment(subscription, invoiceId, price, charge, terms, now);
+            adjustments.Add(adjustment);
+            lines.Add(ExtraLine(subscription, invoiceId, charge, adjustment, terms, lines.Count));
         }
-
         var total = lines.Sum(line => line.LineTotal);
         var paid = total == 0;
-        subscription.Status = paid ? SubscriptionStatus.Active : SubscriptionStatus.Grace;
-        foreach (var line in lines)
-        {
-            line.PeriodStart = terms.PeriodStart;
-            line.PeriodEnd = terms.PeriodEnd;
-        }
-        foreach (var adjustment in adjustments)
-        {
-            // The customer already uses these, so they work from the first day of the cycle, paid or not.
-            adjustment.Status = FeatureAdjustmentStatus.Active;
-            adjustment.EffectiveFrom = terms.PeriodStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            adjustment.EffectiveTo = terms.PeriodEnd.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            adjustment.PeriodDays = BillingPeriod.DaysInPeriod(terms.PeriodStart, terms.PeriodEnd);
-            adjustment.RemainingDays = adjustment.PeriodDays;
-            adjustment.ProrationFactor = 1;
-        }
-        subscription.FeatureAdjustments = adjustments;
 
-        // The catalog rows were only needed for names; left attached, saving the new rows would insert them again.
-        foreach (var planApplication in subscription.PlanApplications)
-        {
-            planApplication.Application = null!;
-            foreach (var feature in planApplication.Features)
-                feature.ApplicationFeature = null!;
-        }
+        foreach (var previous in previousExtras)
+            previous.Status = FeatureAdjustmentStatus.Ended;
+        subscription.FeatureAdjustments.AddRange(adjustments);
+        Update(subscription, countryCode, version, price, terms, paid, now);
 
-        var invoice = new BillingInvoice
-        {
-            Id = invoiceId,
-            TenantId = organizationId,
-            TenantSubscriptionId = subscriptionId,
-            BillingPlanVersionId = version.Id,
-            BillingPlanPriceId = price.Id,
-            BillingGatewayId = price.BillingGatewayId,
-            Kind = InvoiceKind.Renewal,
-            Status = paid ? InvoiceStatus.Paid : InvoiceStatus.Open,
-            Currency = price.Currency,
-            Total = total,
-            PlanNameSnapshot = plan.Name,
-            VersionNumberSnapshot = version.VersionNumber,
-            RegionCodeSnapshot = price.Region.Code,
-            IntervalSnapshot = plan.Interval,
-            SellerName = parties.SellerName,
-            SellerAddress = parties.SellerAddress,
-            SellerEmail = parties.SellerEmail,
-            PayerName = parties.PayerName,
-            PayerAddress = parties.PayerAddress,
-            PayerEmail = parties.PayerEmail,
-            PeriodStart = terms.PeriodStart,
-            PeriodEnd = terms.PeriodEnd,
-            IssuedAt = now,
-            DueOn = terms.DueOn,
-            OriginalDueOn = terms.DueOn,
-            PaidAt = paid ? now : null,
-            Lines = lines
-        };
-        return new Result(subscription, invoice, terms, fits);
+        var invoice = BuildInvoice(subscription, invoiceId, plan, version, price, parties, terms, lines, total, paid, now);
+        var added = new List<object>(refreshed.Added) { invoice };
+        added.AddRange(adjustments);
+        return new Result(invoice, terms, previousAmount, previousCurrency, price.Amount, added, refreshed.Removed);
     }
+
+    // The extras to charge for each feature that sells them. Null when usage needs more than a feature allows.
+    private static List<ExtraCharge>? ChargeExtras(
+        BillingPlanVersion version, BillingPlanPrice price, IReadOnlyCollection<ProductApplication> applications,
+        List<TenantFeatureAdjustment> previousExtras, IReadOnlyDictionary<Guid, int> usageExtras)
+    {
+        var held = previousExtras
+            .GroupBy(adjustment => adjustment.ApplicationFeatureId)
+            .ToDictionary(group => group.Key, group => group.Sum(adjustment => adjustment.Quantity));
+
+        var charges = new List<ExtraCharge>();
+        foreach (var planApplication in version.Applications.OrderBy(item => item.SortOrder))
+        {
+            var application = applications.First(item => item.Id == planApplication.ApplicationId);
+            foreach (var catalogFeature in application.Features.OrderBy(feature => feature.SortOrder))
+            {
+                var planFeature = planApplication.Features.FirstOrDefault(feature => feature.ApplicationFeatureId == catalogFeature.Id);
+                if (planFeature is not { IsEnabled: true, IsUnlimited: false } || planFeature.MaxAdditionalQuantity <= 0)
+                    continue;
+                var unit = price.FeatureExtras.FirstOrDefault(extra => extra.BillingPlanFeatureId == planFeature.Id);
+                if (unit == null)
+                    continue;
+
+                var heldNow = held.GetValueOrDefault(catalogFeature.Id);
+                var extra = RenewalExtras.For(heldNow, planFeature.AdditionalQuantityStep, planFeature.MaxAdditionalQuantity,
+                    usageExtras.TryGetValue(catalogFeature.Id, out var needed) ? needed : null);
+                if (!extra.Fits)
+                    return null;
+                if (extra.Quantity > 0)
+                    charges.Add(new ExtraCharge(application, catalogFeature, unit.ExtraUnitAmount, heldNow, extra.Quantity));
+            }
+        }
+        return charges;
+    }
+
+    private static BillingInvoiceLine PlanLine(TenantSubscription subscription, Guid invoiceId, BillingPlan plan, BillingPlanPrice price, RenewalTerms terms) => new()
+    {
+        Id = Guid.NewGuid(),
+        TenantId = subscription.TenantId,
+        BillingInvoiceId = invoiceId,
+        LineType = InvoiceLineType.Plan,
+        Description = $"{plan.Name} plan, {(plan.Interval == BillingInterval.Yearly ? "1 year" : "1 month")}",
+        Quantity = 1,
+        UnitAmount = price.Amount,
+        LineTotal = BillingPricing.LineAmount(1, price.Amount, price.Currency),
+        SortOrder = 0,
+        PeriodStart = terms.PeriodStart,
+        PeriodEnd = terms.PeriodEnd
+    };
+
+    // The customer already uses these extras, so they work from the first day of the cycle, paid or not.
+    private static TenantFeatureAdjustment ExtraAdjustment(
+        TenantSubscription subscription, Guid invoiceId, BillingPlanPrice price, ExtraCharge charge, RenewalTerms terms, DateTime now)
+    {
+        var amount = BillingPricing.LineAmount(charge.Quantity, charge.UnitAmount, price.Currency);
+        var days = BillingPeriod.DaysInPeriod(terms.PeriodStart, terms.PeriodEnd);
+        return new TenantFeatureAdjustment
+        {
+            Id = Guid.NewGuid(),
+            TenantId = subscription.TenantId,
+            TenantSubscriptionId = subscription.Id,
+            ApplicationFeatureId = charge.Feature.Id,
+            Quantity = charge.Quantity,
+            UnitPriceSnapshot = charge.UnitAmount,
+            FullPeriodAmount = amount,
+            ChargedAmount = amount,
+            BillingInvoiceId = invoiceId,
+            BillingPlanPriceId = price.Id,
+            Status = FeatureAdjustmentStatus.Active,
+            EffectiveFrom = terms.PeriodStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+            EffectiveTo = terms.PeriodEnd.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+            PeriodDays = days,
+            RemainingDays = days,
+            ProrationFactor = 1,
+            CreatedAt = now
+        };
+    }
+
+    private static BillingInvoiceLine ExtraLine(
+        TenantSubscription subscription, Guid invoiceId, ExtraCharge charge, TenantFeatureAdjustment adjustment, RenewalTerms terms, int sortOrder) => new()
+    {
+        Id = Guid.NewGuid(),
+        TenantId = subscription.TenantId,
+        BillingInvoiceId = invoiceId,
+        LineType = InvoiceLineType.ExtraUnits,
+        ApplicationId = charge.Application.Id,
+        ApplicationFeatureId = charge.Feature.Id,
+        // Says what the charge was worked out from when it differs from what the customer held.
+        Description = $"{charge.Application.Name}, extra {SubscriptionPlanCopy.ExtraLabel(charge.Feature)}"
+            + (charge.Quantity == charge.Held ? "" : $" (you held {charge.Held}; this plan now allows {charge.Quantity})"),
+        Quantity = charge.Quantity,
+        UnitAmount = charge.UnitAmount,
+        LineTotal = adjustment.ChargedAmount,
+        SortOrder = sortOrder,
+        PeriodStart = terms.PeriodStart,
+        PeriodEnd = terms.PeriodEnd,
+        TenantFeatureAdjustmentId = adjustment.Id
+    };
+
+    private static void Update(
+        TenantSubscription subscription, string countryCode, BillingPlanVersion version, BillingPlanPrice price,
+        RenewalTerms terms, bool paid, DateTime now)
+    {
+        subscription.BillingPlanVersionId = version.Id;
+        subscription.BillingPlanPriceId = price.Id;
+        subscription.CountryCode = countryCode;
+        subscription.Status = paid ? SubscriptionStatus.Active : SubscriptionStatus.Grace;
+        // The dates move when the renewal is paid; a free renewal is paid at once.
+        if (paid)
+        {
+            subscription.CurrentPeriodStart = terms.PeriodStart;
+            subscription.CurrentPeriodEnd = terms.PeriodEnd;
+        }
+        subscription.UpdatedAt = now;
+    }
+
+    private static BillingInvoice BuildInvoice(
+        TenantSubscription subscription, Guid invoiceId, BillingPlan plan, BillingPlanVersion version, BillingPlanPrice price,
+        InvoiceParties parties, RenewalTerms terms, List<BillingInvoiceLine> lines, decimal total, bool paid, DateTime now) => new()
+    {
+        Id = invoiceId,
+        TenantId = subscription.TenantId,
+        TenantSubscriptionId = subscription.Id,
+        BillingPlanVersionId = version.Id,
+        BillingPlanPriceId = price.Id,
+        BillingGatewayId = price.BillingGatewayId,
+        Kind = InvoiceKind.Renewal,
+        Status = paid ? InvoiceStatus.Paid : InvoiceStatus.Open,
+        Currency = price.Currency,
+        Total = total,
+        PlanNameSnapshot = plan.Name,
+        VersionNumberSnapshot = version.VersionNumber,
+        RegionCodeSnapshot = price.Region.Code,
+        IntervalSnapshot = plan.Interval,
+        SellerName = parties.SellerName,
+        SellerAddress = parties.SellerAddress,
+        SellerEmail = parties.SellerEmail,
+        PayerName = parties.PayerName,
+        PayerAddress = parties.PayerAddress,
+        PayerEmail = parties.PayerEmail,
+        PeriodStart = terms.PeriodStart,
+        PeriodEnd = terms.PeriodEnd,
+        IssuedAt = now,
+        DueOn = terms.DueOn,
+        OriginalDueOn = terms.DueOn,
+        PaidAt = paid ? now : null,
+        Lines = lines
+    };
 }

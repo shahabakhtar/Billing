@@ -536,10 +536,10 @@ public class AppDbContext : DbContext
             .ToTable(table =>
             {
                 table.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
-                // Cancelled and Renewed subscriptions are history and can never be current.
+                // A cancelled subscription is history and can never be current.
                 table.HasCheckConstraint(
                     "CK_TenantSubscriptions_Current",
-                    $"NOT \"IsCurrent\" OR \"Status\" NOT IN ({(int)SubscriptionStatus.Cancelled}, {(int)SubscriptionStatus.Renewed})");
+                    $"NOT \"IsCurrent\" OR \"Status\" <> {(int)SubscriptionStatus.Cancelled}");
                 table.HasCheckConstraint(
                     "CK_TenantSubscriptions_CancellationReason",
                     $"(\"Status\" = {(int)SubscriptionStatus.Cancelled}) = (\"CancellationReason\" IS NOT NULL)");
@@ -560,11 +560,6 @@ public class AppDbContext : DbContext
             .HasForeignKey(subscription => subscription.CountryCode)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TenantSubscription>().Property(subscription => subscription.CountryCode).HasMaxLength(2);
-        modelBuilder.Entity<TenantSubscription>()
-            .HasOne(subscription => subscription.ReplacedSubscription)
-            .WithMany()
-            .HasForeignKey(subscription => subscription.ReplacedSubscriptionId)
-            .OnDelete(DeleteBehavior.Restrict);
         ConfigureSubscriptionSnapshot(modelBuilder);
         modelBuilder.Entity<TenantFeatureAdjustment>()
             .HasIndex(adjustment => new { adjustment.TenantSubscriptionId, adjustment.ApplicationFeatureId, adjustment.Status });
@@ -679,6 +674,11 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<BillingInvoice>()
             .HasIndex(invoice => invoice.Number)
             .IsUnique();
+        // One renewal invoice per cycle; a replaced (Cancelled) one does not count.
+        modelBuilder.Entity<BillingInvoice>()
+            .HasIndex(invoice => new { invoice.TenantSubscriptionId, invoice.PeriodStart })
+            .IsUnique()
+            .HasFilter($"\"Kind\" = {(int)InvoiceKind.Renewal} AND \"Status\" <> {(int)InvoiceStatus.Cancelled}");
         modelBuilder.Entity<BillingInvoice>()
             .Property(invoice => invoice.Version)
             .IsRowVersion();

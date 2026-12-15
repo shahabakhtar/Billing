@@ -119,10 +119,12 @@ public class InvoiceStructureTests
 
         var replacement = NewInvoice(subscription, InvoiceKind.Renewal);
         replacement.ReplacesInvoiceId = original.Id;
+        replacement.PeriodStart = replacement.PeriodStart.AddDays(1);
         await SaveAsync(replacement);
 
         var second = NewInvoice(subscription, InvoiceKind.Renewal);
         second.ReplacesInvoiceId = original.Id;
+        second.PeriodStart = second.PeriodStart.AddDays(2);
         await Assert.ThrowsAsync<DbUpdateException>(() => SaveAsync(second));
     }
 

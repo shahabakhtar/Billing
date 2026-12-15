@@ -27,10 +27,11 @@ public static class BillingPeriod
 
     public static DateOnly LastDay(DateOnly end) => end.AddDays(-1);
 
-    public const int PayableDaysAfterDue = 30;
+    /// <summary>Days from issue to the due date of a renewal, and of a first invoice with no trial.</summary>
+    public const int DaysToPay = 7;
 
-    /// <summary>The last day an unpaid invoice can still be paid.</summary>
-    public static DateOnly PayableUntil(DateOnly dueOn) => dueOn.AddDays(PayableDaysAfterDue);
+    /// <summary>The last day an unpaid invoice can still be paid: its due date. Late payment is not supported yet.</summary>
+    public static DateOnly PayableUntil(DateOnly dueOn) => dueOn;
 
     public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 

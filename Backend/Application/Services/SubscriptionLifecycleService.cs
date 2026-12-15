@@ -8,6 +8,8 @@ namespace Billing.Application.Services;
 /// <summary>Moves unpaid invoices and their subscriptions on as their dates pass (see "Renewal and non-payment").</summary>
 public class SubscriptionLifecycleService
 {
+    private const string NotPaidOnTime = "Not paid on time";
+
     private readonly ISubscriptionRepository _subscriptions;
     private readonly TimeProvider _clock;
 
@@ -58,11 +60,8 @@ public class SubscriptionLifecycleService
                 continue;
 
             invoice.Status = status;
-            subscription.UpdatedAt = now;
-            if (status == InvoiceStatus.Expired)
-                Cancel(subscription, invoice, now);
-            else if (subscription.Status is SubscriptionStatus.Trialing or SubscriptionStatus.Grace)
-                subscription.Status = SubscriptionStatus.Pending;
+            invoice.StatusReason = NotPaidOnTime;
+            Cancel(subscription, invoice, now);
         }
     }
 
@@ -71,7 +70,7 @@ public class SubscriptionLifecycleService
         subscription.Cancel(SubscriptionCancellationReason.NotPaid, now);
 
         foreach (var extra in subscription.FeatureAdjustments.Where(extra =>
-                     extra.BillingInvoiceId == invoice.Id && extra.Status == FeatureAdjustmentStatus.PendingPayment))
+                     extra.BillingInvoiceId == invoice.Id && extra.Status != FeatureAdjustmentStatus.Cancelled))
         {
             extra.Status = FeatureAdjustmentStatus.Cancelled;
             extra.CancelledAt = now;

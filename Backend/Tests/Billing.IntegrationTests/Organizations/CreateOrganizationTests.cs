@@ -88,7 +88,7 @@ public class CreateOrganizationTests
         var invoice = await context.BillingInvoices.IgnoreQueryFilters().AsNoTracking().Include(item => item.Lines)
             .SingleAsync(item => item.TenantSubscriptionId == subscription.Id);
         Assert.Equal(InvoiceKind.First, invoice.Kind);
-        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow), invoice.DueOn);
+        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7), invoice.DueOn);
         Assert.Equal(ownerEmail, invoice.PayerEmail);
         Assert.Equal(2, invoice.Lines.Count);
         Assert.Equal(1500m, invoice.Lines.Single(line => line.LineType == InvoiceLineType.ExtraUnits).LineTotal);

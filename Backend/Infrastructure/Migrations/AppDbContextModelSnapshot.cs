@@ -391,7 +391,9 @@ namespace Billing.Infrastructure.Migrations
                     b.HasIndex("ReplacesInvoiceId")
                         .IsUnique();
 
-                    b.HasIndex("TenantSubscriptionId");
+                    b.HasIndex("TenantSubscriptionId", "PeriodStart")
+                        .IsUnique()
+                        .HasFilter("\"Kind\" = 1 AND \"Status\" <> 6");
 
                     b.ToTable("BillingInvoices", t =>
                         {
@@ -1708,15 +1710,6 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTime?>("RenewalStoppedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("RenewalStoppedReason")
-                        .HasColumnType("text");
-
-                    b.Property<Guid?>("ReplacedSubscriptionId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1749,8 +1742,6 @@ namespace Billing.Infrastructure.Migrations
 
                     b.HasIndex("CountryCode");
 
-                    b.HasIndex("ReplacedSubscriptionId");
-
                     b.HasIndex("TenantId")
                         .IsUnique()
                         .HasFilter("\"IsCurrent\" = TRUE");
@@ -1759,9 +1750,9 @@ namespace Billing.Infrastructure.Migrations
 
                     b.ToTable("TenantSubscriptions", t =>
                         {
-                            t.HasCheckConstraint("CK_TenantSubscriptions_CancellationReason", "(\"Status\" = 3) = (\"CancellationReason\" IS NOT NULL)");
+                            t.HasCheckConstraint("CK_TenantSubscriptions_CancellationReason", "(\"Status\" = 5) = (\"CancellationReason\" IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_TenantSubscriptions_Current", "NOT \"IsCurrent\" OR \"Status\" NOT IN (3, 7)");
+                            t.HasCheckConstraint("CK_TenantSubscriptions_Current", "NOT \"IsCurrent\" OR \"Status\" <> 5");
 
                             t.HasCheckConstraint("CK_TenantSubscriptions_Period", "\"CurrentPeriodEnd\" > \"CurrentPeriodStart\"");
                         });
@@ -2985,18 +2976,11 @@ namespace Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.TenantSubscription", "ReplacedSubscription")
-                        .WithMany()
-                        .HasForeignKey("ReplacedSubscriptionId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.Navigation("BillingPlanPrice");
 
                     b.Navigation("BillingPlanVersion");
 
                     b.Navigation("Country");
-
-                    b.Navigation("ReplacedSubscription");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.TenantSubscriptionChange", b =>

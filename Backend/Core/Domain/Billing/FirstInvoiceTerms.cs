@@ -24,7 +24,7 @@ public sealed record FirstInvoiceTerms(
             return Starting(trialEnd, interval, SubscriptionStatus.Trialing, InvoiceStatus.Open, trialEnd, trialEnd);
         }
 
-        return Starting(today, interval, SubscriptionStatus.Pending, InvoiceStatus.Open, today, null);
+        return Starting(today, interval, SubscriptionStatus.Pending, InvoiceStatus.Open, today.AddDays(BillingPeriod.DaysToPay), null);
     }
 
     private static FirstInvoiceTerms Starting(

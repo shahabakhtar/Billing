@@ -22,7 +22,7 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
     // Loads only the unpaid invoices: Open, Overdue and PartiallyPaid.
     public bool IncludeUnpaidInvoices { get; set; }
     public bool IncludeExtras { get; set; }
-    // Has a First or Renewal invoice that should be Overdue or Expired by this date but is not yet.
+    // Has a First or Renewal invoice that is past its due date by this date and is not expired yet.
     public DateOnly? InvoiceToMoveOn { get; set; }
     // Paid (Active) and its period has ended by this date, so it is time to renew it.
     public DateOnly? RenewOn { get; set; }
@@ -49,6 +49,7 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
                 .Include(subscription => subscription.BillingPlanVersion).ThenInclude(version => version.Plan)
                 .Include(subscription => subscription.PlanPrice).ThenInclude(price => price!.Region)
                 .Include(subscription => subscription.PlanPrice).ThenInclude(price => price!.Gateway)
+                .Include(subscription => subscription.PlanPrice).ThenInclude(price => price!.FeatureExtras)
                 .Include(subscription => subscription.PlanApplications).ThenInclude(application => application.Application)
                 .Include(subscription => subscription.PlanApplications).ThenInclude(application => application.Features).ThenInclude(feature => feature.ApplicationFeature)
                 .Include(subscription => subscription.FeatureAdjustments);
@@ -71,11 +72,10 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
             query = query.Where(subscription => Statuses.Contains(subscription.Status));
         if (InvoiceToMoveOn is { } today)
         {
-            var expired = UnpaidInvoiceStage.ExpiredIfDueBefore(today);
             query = query.Where(subscription => subscription.Invoices.Any(invoice =>
                 (invoice.Kind == InvoiceKind.First || invoice.Kind == InvoiceKind.Renewal)
-                && ((invoice.Status == InvoiceStatus.Open && invoice.DueOn < today)
-                    || (invoice.Status == InvoiceStatus.Overdue && invoice.DueOn < expired))));
+                && (invoice.Status == InvoiceStatus.Open || invoice.Status == InvoiceStatus.Overdue)
+                && invoice.DueOn < today));
         }
         if (RenewOn is { } renewOn)
             query = query.Where(subscription => subscription.Status == SubscriptionStatus.Active && subscription.CurrentPeriodEnd <= renewOn);

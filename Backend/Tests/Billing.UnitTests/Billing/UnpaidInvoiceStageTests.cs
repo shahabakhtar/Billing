@@ -8,13 +8,16 @@ public class UnpaidInvoiceStageTests
     private static readonly DateOnly Due = new(2026, 12, 29);
 
     [Theory]
+    [InlineData("2026-12-20", InvoiceStatus.Open)]
     [InlineData("2026-12-29", InvoiceStatus.Open)]
-    [InlineData("2026-12-30", InvoiceStatus.Overdue)]
-    // Payable until 28 January, then three days to record a payment made by then.
-    [InlineData("2027-01-31", InvoiceStatus.Overdue)]
+    [InlineData("2026-12-30", InvoiceStatus.Expired)]
     [InlineData("2027-02-01", InvoiceStatus.Expired)]
-    public void AnOpenInvoice_MovesOnAsItsDatesPass(string today, InvoiceStatus expected)
+    public void AnOpenInvoice_ExpiresTheDayAfterItsDueDate(string today, InvoiceStatus expected)
         => Assert.Equal(expected, UnpaidInvoiceStage.On(InvoiceStatus.Open, Due, DateOnly.Parse(today)));
+
+    [Fact]
+    public void AnOverdueInvoiceFromBefore_ExpiresOnceItsDueDateHasPassed()
+        => Assert.Equal(InvoiceStatus.Expired, UnpaidInvoiceStage.On(InvoiceStatus.Overdue, Due, Due.AddDays(1)));
 
     [Theory]
     [InlineData(InvoiceStatus.Paid)]
@@ -24,6 +27,6 @@ public class UnpaidInvoiceStageTests
         => Assert.Equal(status, UnpaidInvoiceStage.On(status, Due, Due.AddYears(1)));
 
     [Fact]
-    public void PayableUntil_IsThirtyDaysAfterTheDueDate()
-        => Assert.Equal(new DateOnly(2027, 1, 28), BillingPeriod.PayableUntil(Due));
+    public void PayableUntil_IsTheDueDate()
+        => Assert.Equal(Due, BillingPeriod.PayableUntil(Due));
 }

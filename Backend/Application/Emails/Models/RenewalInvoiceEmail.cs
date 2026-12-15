@@ -25,14 +25,12 @@ public sealed record RenewalInvoiceEmail(
     WelcomeEmailCompany Company) : IEmailModel
 {
     public static RenewalInvoiceEmail From(
-        string firstName, string organizationName, BillingPlan plan, TenantSubscription previous,
-        RenewalSubscription.Result built, WelcomeEmailCompany company)
+        string firstName, string organizationName, BillingPlan plan, RenewalSubscription.Result built, WelcomeEmailCompany company)
     {
         var invoice = built.Invoice;
-        var before = previous.PlanPrice;
         var extras = invoice.Lines.Where(line => line.LineType == InvoiceLineType.ExtraUnits).ToList();
-        var priceNote = before != null && (before.Amount != built.Subscription.PlanPrice!.Amount || before.Currency != invoice.Currency)
-            ? $"The plan price changed from {CurrencyRules.Format(before.Amount, before.Currency)} to {CurrencyRules.Format(built.Subscription.PlanPrice.Amount, invoice.Currency)}."
+        var priceNote = built.PreviousPlanAmount != built.PlanAmount || built.PreviousCurrency != invoice.Currency
+            ? $"The plan price changed from {CurrencyRules.Format(built.PreviousPlanAmount, built.PreviousCurrency)} to {CurrencyRules.Format(built.PlanAmount, invoice.Currency)}."
             : null;
         return new RenewalInvoiceEmail(
             firstName,
