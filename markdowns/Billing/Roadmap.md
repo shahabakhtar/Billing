@@ -238,7 +238,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - Data is kept after cancellation; the subscription is Cancelled but nothing is deleted.
 - The day counts are settings (global for now).
 - **The subscription status is what products act on.** The entitlement endpoint returns it and each product decides what each status allows.
-- An admin can set the access state by hand (with a reason recorded), and can cancel an invoice and issue a new one. The old invoice keeps its number and becomes Cancelled.
+- An admin can cancel an invoice and issue a new one, and can extend a due date. The old invoice keeps its number and becomes Cancelled. An admin cannot set a subscription's status by hand (decided 2026-12-15): access follows payments, and an organization comes back only through a payment, an extended due date or a restart (T46c).
 - A daily job moves subscriptions and invoices through the stages.
 - No new renewal invoice is issued while a subscription has an unpaid one, so an absent customer never owes months they did not use.
 - **Grace belongs to the billing period, not the invoice.** A period's due date is fixed when its first invoice is issued. A replacement invoice keeps that due date, so reissuing an invoice never restarts the grace period.
@@ -373,7 +373,7 @@ Proposed design:
 ### Safeguards (decided 2026-12-07)
 
 - A cash payment's **reference number is optional** (decided 2026-12-14); one that is already on another payment is refused.
-- Separate admin permissions for recording payments, changing a subscription's access state, cancelling or voiding invoices, and extending due dates.
+- Separate admin permissions for recording payments, cancelling invoices, and extending due dates (for now every admin may use T45's actions).
 - **One trial per organization**, set by its first subscription (changed 2026-12-13).
 
 ### Disabling a feature (decided 2026-12-07)
@@ -521,7 +521,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T43b | **Built 2026-12-15.** One subscription for all cycles, and the cut-off at the due date (decided 2026-12-15). Renewal refreshes the subscription's copy in place and issues the renewal invoice; no new subscription, no `Renewed`, no `ReplacedSubscriptionId`, `RenewalStoppedAt` or `RenewalStoppedReason`; extras get an **Ended** status; one renewal invoice per cycle (database rule). The last day to pay is the due date: the next day's run Expires the invoice (reason: not paid on time) and Cancels the subscription (not paid); no buffer. A First invoice without a trial is due 7 days after issue. Statuses renumbered Trialing 0, Pending 1, Active 2, Grace 3, Unpaid 4, Cancelled 5 (one-time conversion inside the migration, approved); Unpaid and Overdue are kept but unused. A switched-off plan cancels at renewal. Frontend: status labels, filters and messages. Reworks the T43 code and tests |
 | T44 | Mid-period purchase of extra seats and features: extras invoice prorated from its issue date, granted only when Paid, expires 1 day after issue if unpaid. the T42 job skips Extras invoices, so T44 adds the 1-day rule to it |
 | T44b | Reduce extras: the customer or an admin lowers the extras they hold, applying at the next renewal and never below usage (planned right after T44, decided 2026-12-15) |
-| T45 | Admin actions: set a subscription's access state by hand (with reason); cancel an invoice and issue a replacement that keeps the due date; extend a due date (with reason). Extending a due date is the only way to give a customer more time (late payment is a future feature). Planned right after T43b |
+| T45 | Admin actions: cancel an invoice and issue a replacement that keeps the due date; extend a due date (with reason). Extending a due date is the only way to give a customer more time (late payment is a future feature), and only an Open or Overdue invoice can be extended, never an Expired one. An admin cannot set a subscription's status by hand (decided 2026-12-15). Every admin may use these for now. Planned right after T43b |
 | T46 | Plan change check: block plans whose limits are below current usage and list the mismatches |
 | T46b | Change plan: the waiting subscription and its invoice, switching on payment, credit for unused days, expiry after 7 days, cancelling the request. |
 | T46c | Restart a cancelled organization (decided 2026-12-15): an admin starts a new subscription for an organization with no current one (plan and extras chosen, First invoice with no trial, due 7 days, Pending until paid, cycle starts on the payment date). One admin screen, designed on the canvas and approved before the Vue code. Planned right after T43b |
