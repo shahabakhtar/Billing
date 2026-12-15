@@ -14,12 +14,14 @@ public class AdminInvoicesController : BaseController
 {
     private readonly InvoiceReadService _invoices;
     private readonly PaymentService _payments;
+    private readonly InvoiceActionService _actions;
 
-    public AdminInvoicesController(InvoiceReadService invoices, PaymentService payments, ControllerInjector controllerInjector)
+    public AdminInvoicesController(InvoiceReadService invoices, PaymentService payments, InvoiceActionService actions, ControllerInjector controllerInjector)
         : base(controllerInjector)
     {
         _invoices = invoices;
         _payments = payments;
+        _actions = actions;
     }
 
     [HttpPost("list")]
@@ -52,6 +54,16 @@ public class AdminInvoicesController : BaseController
     [RequiredPermissions(Permissions.PaymentsRecord)]
     public Task<RecordPaymentOptionsDto> PaymentOptions(Guid id, [FromQuery] DateOnly? paymentDate, CancellationToken cancellationToken)
         => _payments.GetOptions(id, paymentDate, cancellationToken);
+
+    [HttpPost("{id:guid}/extend-due-date")]
+    [RequiredPermissions(Permissions.InvoicesExtendDueDate)]
+    public Task ExtendDueDate(Guid id, [FromBody] ExtendDueDateRequest request, CancellationToken cancellationToken)
+        => _actions.ExtendDueDate(id, request, cancellationToken);
+
+    [HttpPost("{id:guid}/cancel")]
+    [RequiredPermissions(Permissions.InvoicesCreate)]
+    public Task<CancelInvoiceResultDto> Cancel(Guid id, [FromBody] CancelInvoiceRequest request, CancellationToken cancellationToken)
+        => _actions.Cancel(id, request, cancellationToken);
 
     [HttpPost("{id:guid}/payments")]
     [RequiredPermissions(Permissions.PaymentsRecord)]
