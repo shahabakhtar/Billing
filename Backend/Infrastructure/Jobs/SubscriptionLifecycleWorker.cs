@@ -36,6 +36,11 @@ public sealed class SubscriptionLifecycleWorker : BackgroundService
             {
                 using var scope = _scopes.CreateScope();
                 var changed = await scope.ServiceProvider.GetRequiredService<SubscriptionLifecycleService>().MoveUnpaidInvoices(stoppingToken);
+                // A separate scope: the first run's tracked entities must not leak into the renewals.
+                using var renewalScope = _scopes.CreateScope();
+                var renewed = await renewalScope.ServiceProvider.GetRequiredService<RenewalService>().RenewDueSubscriptions(stoppingToken);
+                if (renewed > 0)
+                    _logger.LogInformation("Renewed or ended {Count} subscription(s) at the end of their cycle.", renewed);
                 if (changed > 0)
                     _logger.LogInformation("Moved {Count} subscription(s) with unpaid invoices on.", changed);
             }

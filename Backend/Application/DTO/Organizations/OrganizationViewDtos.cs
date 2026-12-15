@@ -125,6 +125,7 @@ public sealed class OrganizationNextInvoiceDto
 {
     public Guid Id { get; set; }
     public string Number { get; set; } = string.Empty;
+    public InvoiceKind Kind { get; set; }
     public Currency Currency { get; set; }
     public decimal Total { get; set; }
     public DateOnly DueOn { get; set; }

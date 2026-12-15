@@ -7,7 +7,7 @@ import { api } from '@/api/http'
 import { toPaginationRequest } from '@/api/pagination'
 
 export type SubscriptionStatus = 'Trialing' | 'Active' | 'Pending' | 'Grace' | 'Renewed' | 'Cancelled'
-export type SubscriptionCancellationReason = 'NotPaid' | 'PlanChanged' | 'StoppedByAdmin'
+export type SubscriptionCancellationReason = 'NotPaid' | 'PlanChanged' | 'StoppedByAdmin' | 'PlanDoesNotFit' | 'PlanUnavailable'
 export type InvoiceStatus = 'Open' | 'Overdue' | 'PartiallyPaid' | 'Paid' | 'Expired' | 'Cancelled'
 export type InvoiceKind = 'First' | 'Renewal' | 'Extras' | 'PlanChange' | 'Manual'
 export type InvoiceLineType = 'Plan' | 'ExtraUnits' | 'Manual' | 'Credit'
@@ -115,7 +115,7 @@ export interface OrganizationDetails {
   dateFormat: string
   users: OrganizationUser[]
   subscription?: OrganizationSubscription | null
-  nextInvoice?: { id: string, number: string, currency: CurrencyCode, total: number, dueOn: string } | null
+  nextInvoice?: { id: string, number: string, kind: InvoiceKind, currency: CurrencyCode, total: number, dueOn: string } | null
   invoiceCount: number
   applications: { applicationId: string, name: string, inPlan: boolean, externalOrganizationId?: string | null }[]
 }

@@ -49,4 +49,7 @@ public static class BillingPricing
 
     public static CreditUse UseCredit(decimal credit, decimal newInvoiceTotal) =>
         credit < newInvoiceTotal ? new CreditUse(-credit, 0m) : new CreditUse(0m, credit);
+
+    public static BillingPlanPrice? CashPrice(BillingPlanVersion version, Guid regionId) =>
+        version.Prices.FirstOrDefault(price => price.IsActive && price.BillingRegionId == regionId && price.Gateway.IsCash && price.Gateway.IsActive);
 }

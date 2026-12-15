@@ -27,7 +27,7 @@ const organization: OrganizationDetails = {
       features: [{ applicationFeatureId: 'users', name: 'Users', kind: 'Quota', unitLabel: 'users', isEnabled: true, isUnlimited: false, quantity: 10, pendingExtra: 5, activeExtra: 0, maxAdditionalQuantity: 20, additionalQuantityStep: 5, pendingInvoiceNumber: 'INV-0001' }],
     }],
   },
-  nextInvoice: { id: 'inv-1', number: 'INV-0001', currency: 'PKR', total: 13500, dueOn: '2026-12-27' },
+  nextInvoice: { id: 'inv-1', number: 'INV-0001', kind: 'First', currency: 'PKR', total: 13500, dueOn: '2026-12-27' },
   invoiceCount: 1,
   applications: [{ applicationId: 'suites', name: 'Suites', inPlan: true }],
 }
@@ -184,6 +184,27 @@ describe('OrganizationView', () => {
 
     expect(view.find('[data-test="no-plan-banner"]').text()).toContain('no plan yet')
     expect(view.find('[data-test="status-card"]').text()).toContain('No plan yet')
+  })
+
+  it('says why a subscription ended, and shows the plan as ended', async () => {
+    getOrganization.mockResolvedValue({
+      ...organization,
+      subscription: { ...organization.subscription!, status: 'Cancelled', cancellationReason: 'NotPaid' },
+      nextInvoice: null,
+    })
+    const view = await mountView()
+
+    expect(view.find('[data-test="no-plan-banner"]').text()).toContain('This subscription has ended')
+    expect(view.find('[data-test="no-plan-banner"]').text()).toContain('Cancelled because the invoice was not paid.')
+    expect(view.find('[data-test="status-card"]').text()).toContain('Subscription ended')
+  })
+
+  it('names the invoice that is owed by its kind', async () => {
+    getOrganization.mockResolvedValue({ ...organization, nextInvoice: { ...organization.nextInvoice!, kind: 'Renewal' } })
+    const view = await mountView()
+
+    expect(view.find('[data-test="status-body"]').text()).toContain('Renewal invoice')
+    expect(view.find('[data-test="status-body"]').text()).not.toContain('First invoice')
   })
 
   it('lists invoices in a table and loads again from page 1 when the search changes', async () => {

@@ -27,6 +27,7 @@ import {
   daysUntil,
   formatDay,
   industryOptions,
+  invoiceKindLabels,
   labelOf,
   monogram,
   referralOptions,
@@ -102,11 +103,12 @@ const subscription = computed(() => organization.value?.subscription ?? null)
 const status = computed(() => subscription.value ? subscriptionStatus(subscription.value.status) : null)
 const owner = computed(() => organization.value?.users.find(user => user.isOwner) ?? null)
 const ended = computed(() => !subscription.value || subscription.value.status === 'Cancelled')
-const endedBecause = { NotPaid: 'the invoice was not paid', PlanChanged: 'the plan was changed', StoppedByAdmin: 'it was stopped by an admin' }
+const endedBecause = { NotPaid: 'the invoice was not paid', PlanChanged: 'the plan was changed', StoppedByAdmin: 'it was stopped by an admin', PlanDoesNotFit: 'the plan no longer fits their usage', PlanUnavailable: 'the plan is no longer available to them' }
 const endedText = computed(() => {
   const reason = subscription.value?.cancellationReason
   return reason ? `Cancelled because ${endedBecause[reason]}.` : ''
 })
+const invoiceName = computed(() => `${invoiceKindLabels[organization.value?.nextInvoice?.kind ?? 'First']} invoice`)
 const planApplications = computed(() => organization.value?.applications.filter(item => item.inPlan) ?? [])
 const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`
 const dayOnly = (value: string) => new Date(`${value.slice(0, 10)}T00:00:00`).getTime()
@@ -285,7 +287,7 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
             <span class="text-base font-semibold">{{ statusCard?.title ?? (subscription ? 'Subscription ended' : 'No plan yet') }}</span>
             <span v-if="statusCard" class="text-sm text-muted-foreground">{{ statusCard.remaining }}</span>
             <span v-if="!statusOpen && organization.nextInvoice" class="text-[13px] text-muted-foreground" data-test="status-summary">
-              First invoice {{ formatMoney(organization.nextInvoice.total, organization.nextInvoice.currency) }}, due {{ formatDay(organization.nextInvoice.dueOn) }}
+              {{ invoiceName }} {{ formatMoney(organization.nextInvoice.total, organization.nextInvoice.currency) }}, due {{ formatDay(organization.nextInvoice.dueOn) }}
             </span>
           </span>
           <ChevronDown :class="['size-4 shrink-0 text-muted-foreground transition-transform', statusOpen && 'rotate-180']" aria-hidden="true" />
@@ -306,7 +308,7 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
           </div>
           <dl class="m-0 grid grid-cols-2 gap-4 lg:border-l lg:pl-5">
             <div class="flex flex-col gap-0.5">
-              <dt class="text-xs text-muted-foreground">First invoice</dt>
+              <dt class="text-xs text-muted-foreground">{{ invoiceName }}</dt>
               <dd v-if="organization.nextInvoice" class="m-0 flex flex-col">
                 <span class="text-base font-semibold tabular-nums">{{ formatMoney(organization.nextInvoice.total, organization.nextInvoice.currency) }}</span>
                 <span class="text-xs text-muted-foreground">Due {{ formatDay(organization.nextInvoice.dueOn) }} · {{ organization.nextInvoice.number }}</span>

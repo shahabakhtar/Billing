@@ -7,11 +7,6 @@ using ProductApplication = Billing.Core.Domain.Entities.Application;
 
 namespace Billing.Application.Helpers;
 
-/// <summary>Seller and payer as they are copied onto an invoice at issue.</summary>
-public sealed record InvoiceParties(
-    string SellerName, string SellerAddress, string SellerEmail,
-    string PayerName, string PayerAddress, string PayerEmail);
-
 /// <summary>
 /// Builds an organization's first subscription, with its own copy of the plan, and the first invoice for it
 /// (see "Subscription snapshot" and "Trial" in the roadmap). Nothing here reads or writes the database.
@@ -46,8 +41,8 @@ public static class FirstSubscription
             StartedAt = now,
             CreatedAt = now
         };
-        var features = CopyApplications(subscription, version, applications);
-        CopyPrice(subscription, price, plan.Interval, version, features);
+        var features = SubscriptionPlanCopy.CopyApplications(subscription, version, applications);
+        SubscriptionPlanCopy.CopyPrice(subscription, price, plan.Interval, version, features);
 
         var invoiceId = Guid.NewGuid();
         var lines = new List<BillingInvoiceLine>
@@ -93,7 +88,7 @@ public static class FirstSubscription
                 LineType = InvoiceLineType.ExtraUnits,
                 ApplicationId = feature.ApplicationId,
                 ApplicationFeatureId = feature.ApplicationFeatureId,
-                Description = $"{feature.PlanApplication.Application.Name}, extra {ExtraLabel(feature.ApplicationFeature)}",
+                Description = $"{feature.PlanApplication.Application.Name}, extra {SubscriptionPlanCopy.ExtraLabel(feature.ApplicationFeature)}",
                 Quantity = extra.Quantity,
                 UnitAmount = unitAmount,
                 LineTotal = amount,
@@ -168,91 +163,6 @@ public static class FirstSubscription
         return new Result(subscription, invoice, terms);
     }
 
-    public static string ExtraLabel(ApplicationFeature feature)
-        => string.IsNullOrWhiteSpace(feature.UnitLabel) ? feature.Name.ToLowerInvariant() : feature.UnitLabel;
-
-    // One row per feature of every application in the plan; features the plan leaves out are copied switched off.
-    private static List<SubscriptionPlanFeature> CopyApplications(
-        TenantSubscription subscription, BillingPlanVersion version, IReadOnlyCollection<ProductApplication> applications)
-    {
-        var features = new List<SubscriptionPlanFeature>();
-        foreach (var planApplication in version.Applications.OrderBy(item => item.SortOrder))
-        {
-            var application = applications.First(item => item.Id == planApplication.ApplicationId);
-            var copy = new SubscriptionPlanApplication
-            {
-                Id = Guid.NewGuid(),
-                TenantId = subscription.TenantId,
-                TenantSubscriptionId = subscription.Id,
-                ApplicationId = application.Id,
-                Application = application,
-                SortOrder = planApplication.SortOrder
-            };
-            foreach (var catalogFeature in application.Features.OrderBy(feature => feature.SortOrder))
-            {
-                var planFeature = planApplication.Features.FirstOrDefault(feature => feature.ApplicationFeatureId == catalogFeature.Id);
-                var included = planFeature is { IsEnabled: true };
-                copy.Features.Add(new SubscriptionPlanFeature
-                {
-                    Id = Guid.NewGuid(),
-                    TenantId = subscription.TenantId,
-                    TenantSubscriptionId = subscription.Id,
-                    SubscriptionPlanApplicationId = copy.Id,
-                    PlanApplication = copy,
-                    ApplicationId = application.Id,
-                    ApplicationFeatureId = catalogFeature.Id,
-                    ApplicationFeature = catalogFeature,
-                    IsEnabled = included,
-                    IsUnlimited = included && planFeature!.IsUnlimited,
-                    Quantity = included ? planFeature!.Quantity : null,
-                    MaxAdditionalQuantity = included ? planFeature!.MaxAdditionalQuantity : 0,
-                    AdditionalQuantityStep = included ? Math.Max(1, planFeature!.AdditionalQuantityStep) : 1,
-                    SeatBillingModel = catalogFeature.Code == ApplicationFeatures.UsersCode ? version.SeatBillingModel : null
-                });
-            }
-            features.AddRange(copy.Features);
-            subscription.PlanApplications.Add(copy);
-        }
-        return features;
-    }
-
-    private static void CopyPrice(
-        TenantSubscription subscription, BillingPlanPrice price, BillingInterval interval, BillingPlanVersion version, List<SubscriptionPlanFeature> features)
-    {
-        var copy = new SubscriptionPlanPrice
-        {
-            Id = Guid.NewGuid(),
-            TenantId = subscription.TenantId,
-            TenantSubscriptionId = subscription.Id,
-            BillingRegionId = price.BillingRegionId,
-            BillingGatewayId = price.BillingGatewayId,
-            Currency = price.Currency,
-            Amount = price.Amount,
-            Interval = interval
-        };
-        var planFeatures = version.Applications.SelectMany(application => application.Features).ToDictionary(feature => feature.Id);
-        foreach (var extra in price.FeatureExtras)
-        {
-            if (!planFeatures.TryGetValue(extra.BillingPlanFeatureId, out var planFeature))
-                continue;
-            var feature = features.FirstOrDefault(item => item.ApplicationFeatureId == planFeature.ApplicationFeatureId);
-            // An extra row exists only for a feature that sells extras.
-            if (feature == null || !feature.IsEnabled || feature.IsUnlimited || feature.MaxAdditionalQuantity <= 0)
-                continue;
-            copy.FeatureExtras.Add(new SubscriptionPlanPriceFeatureExtra
-            {
-                Id = Guid.NewGuid(),
-                TenantId = subscription.TenantId,
-                TenantSubscriptionId = subscription.Id,
-                SubscriptionPlanPriceId = copy.Id,
-                SubscriptionPlanFeatureId = feature.Id,
-                Feature = feature,
-                ExtraUnitAmount = extra.ExtraUnitAmount
-            });
-        }
-        subscription.PlanPrice = copy;
-    }
-
     private static (SubscriptionPlanFeature Feature, decimal UnitAmount) CheckExtra(
         OrganizationExtraRequest extra, List<SubscriptionPlanFeature> features, SubscriptionPlanPrice price)
     {
@@ -262,7 +172,7 @@ public static class FirstSubscription
         if (feature == null || unit == null)
             throw new UserVisibleException("This plan doesn't sell extras for one of the chosen features.", key: key);
 
-        var label = $"{feature.PlanApplication.Application.Name} {ExtraLabel(feature.ApplicationFeature)}";
+        var label = $"{feature.PlanApplication.Application.Name} {SubscriptionPlanCopy.ExtraLabel(feature.ApplicationFeature)}";
         if (extra.Quantity <= 0)
             throw new UserVisibleException($"Enter how many extra {label} to add.", key: key);
         if (extra.Quantity % feature.AdditionalQuantityStep != 0)

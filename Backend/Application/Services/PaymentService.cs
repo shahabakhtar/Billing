@@ -13,8 +13,9 @@ using Billing.Core.Domain.Entities.Billing;
 namespace Billing.Application.Services;
 
 /// <summary>
-/// Records a cash or bank transfer payment of a first invoice, always in full. Paying starts the first period on the
-/// payment date, ends the trial that day and makes the invoice's extras usable. It cannot be undone.
+/// Records a cash or bank transfer payment of a first or renewal invoice, always in full. A first invoice starts its
+/// period on the payment date, ends the trial that day and makes its extras usable. A renewal paid by its due date keeps
+/// its dates; paid later, its cycle restarts on the payment date. It cannot be undone.
 /// </summary>
 public sealed class PaymentService
 {
@@ -65,6 +66,7 @@ public sealed class PaymentService
         if (today < latest)
             latest = today;
         var date = paymentDate is { } chosen && chosen >= earliest && chosen <= latest ? chosen : latest;
+        var period = invoice.PeriodWhenPaidOn(date);
 
         return new RecordPaymentOptionsDto
         {
@@ -77,8 +79,8 @@ public sealed class PaymentService
             EarliestDate = earliest,
             LatestDate = latest,
             PaymentDate = date,
-            PeriodStart = date,
-            PeriodLastDay = BillingPeriod.LastDay(BillingPeriod.NextStart(date, invoice.IntervalSnapshot)),
+            PeriodStart = period.Start,
+            PeriodLastDay = BillingPeriod.LastDay(period.End),
             EndsTrial = EndsTrial(subscription, date),
             Extras = ExtrasText(subscription, PendingExtras(subscription, invoice)),
             OwnerName = owner == null ? "" : $"{owner.FirstName} {owner.LastName}".Trim()
@@ -126,9 +128,11 @@ public sealed class PaymentService
         {
             payment.AttachmentFileId = file?.Id;
             var trialEnded = EndsTrial(subscription, paidOn);
-            var extras = PendingExtras(subscription, invoice);
-            var extrasText = ExtrasText(subscription, extras);
-            Apply(invoice, subscription, extras, paidOn);
+            var extrasText = ExtrasText(subscription, PendingExtras(subscription, invoice));
+            // A renewal's extras are already active; paid late, their dates move with the cycle.
+            var invoiceExtras = subscription.FeatureAdjustments
+                .Where(extra => extra.BillingInvoiceId == invoice.Id && extra.Status != FeatureAdjustmentStatus.Cancelled).ToList();
+            Apply(invoice, subscription, invoiceExtras, paidOn);
             await QueueEmail(organization, company, invoice, payment, trialEnded, extrasText);
 
             var result = await _payments.SaveRecordedAsync(payment, cancellationToken);
@@ -155,9 +159,9 @@ public sealed class PaymentService
             throw new UserVisibleException(AlreadyPaidMessage, showToast: true);
         if (invoice.Status is not (InvoiceStatus.Open or InvoiceStatus.Overdue))
             throw new UserVisibleException(NotPayableMessage, showToast: true);
-        // Renewal and plan change invoices move their periods differently; they are added with those features.
-        if (invoice.Kind != InvoiceKind.First)
-            throw new UserVisibleException("Payments can only be recorded on first invoices for now.", showToast: true);
+        // Plan change invoices move their periods differently; they are added with that feature.
+        if (invoice.Kind is not (InvoiceKind.First or InvoiceKind.Renewal))
+            throw new UserVisibleException("Payments can only be recorded on first and renewal invoices for now.", showToast: true);
 
         var gateway = invoice.BillingGatewayId is { } gatewayId
             ? await _gateways.GetBySpec(new GatewaySpecification { Id = gatewayId })
@@ -197,21 +201,21 @@ public sealed class PaymentService
 
     private void Apply(BillingInvoice invoice, TenantSubscription subscription, IReadOnlyList<TenantFeatureAdjustment> extras, DateOnly paidOn)
     {
-        var periodEnd = BillingPeriod.NextStart(paidOn, invoice.IntervalSnapshot);
+        var (periodStart, periodEnd) = invoice.PeriodWhenPaidOn(paidOn);
         var paidAt = paidOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
         invoice.Status = InvoiceStatus.Paid;
         invoice.PaidAt = paidAt;
-        invoice.PeriodStart = paidOn;
+        invoice.PeriodStart = periodStart;
         invoice.PeriodEnd = periodEnd;
         foreach (var line in invoice.Lines.Where(line => line.PeriodStart != null))
         {
-            line.PeriodStart = paidOn;
+            line.PeriodStart = periodStart;
             line.PeriodEnd = periodEnd;
         }
 
         subscription.Status = SubscriptionStatus.Active;
-        subscription.CurrentPeriodStart = paidOn;
+        subscription.CurrentPeriodStart = periodStart;
         subscription.CurrentPeriodEnd = periodEnd;
         if (subscription.TrialEndsAt > paidAt)
             subscription.TrialEndsAt = paidAt;
@@ -220,9 +224,9 @@ public sealed class PaymentService
         foreach (var extra in extras)
         {
             extra.Status = FeatureAdjustmentStatus.Active;
-            extra.EffectiveFrom = paidAt;
+            extra.EffectiveFrom = periodStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
             extra.EffectiveTo = periodEnd.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            extra.PeriodDays = BillingPeriod.DaysInPeriod(paidOn, periodEnd);
+            extra.PeriodDays = BillingPeriod.DaysInPeriod(periodStart, periodEnd);
             extra.RemainingDays = extra.PeriodDays;
         }
     }
@@ -235,7 +239,7 @@ public sealed class PaymentService
         if (owner == null)
             return;
 
-        var companyAddress = company?.Address == null ? "" : OrganizationReadService.AddressText(company.Address, company.Address.Country?.Name);
+        var companyAddress = company?.Address == null ? "" : company.Address.ToText(company.Address.Country?.Name);
         var email = new PaymentReceivedEmail(
             owner.FirstName,
             organization.Name,
@@ -271,7 +275,7 @@ public sealed class PaymentService
             var (application, feature) = subscription.PlanApplications
                 .SelectMany(application => application.Features.Select(feature => (application, feature)))
                 .First(pair => pair.feature.ApplicationFeatureId == extra.ApplicationFeatureId);
-            return $"{extra.Quantity} extra {application.Application.Name} {FirstSubscription.ExtraLabel(feature.ApplicationFeature)}";
+            return $"{extra.Quantity} extra {application.Application.Name} {SubscriptionPlanCopy.ExtraLabel(feature.ApplicationFeature)}";
         }));
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
