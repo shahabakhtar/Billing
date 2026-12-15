@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IGatewayRepository, GatewayRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+        services.AddScoped<IInvoiceExtensionRepository, InvoiceExtensionRepository>();
         services.AddScoped<ICompanyProfileRepository, CompanyProfileRepository>();
         services.AddScoped<IInvoicePdfRenderer, InvoicePdfRenderer>();
         services.AddScoped<IAppFileRepository, AppFileRepository>();

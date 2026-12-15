@@ -22,12 +22,43 @@ export interface InvoicePayment {
   receipt?: { fileName: string, contentType: string, sizeBytes: number } | null
 }
 
+/** The dates the extend and cancel dialogs offer, and what the invoice already went through (`InvoiceDueDateDto`). */
+export interface InvoiceDueDate {
+  originalDueOn: string
+  /** 7 days after the first invoice's original due date; no new due date can pass it. */
+  latestDueOn: string
+  /** First or renewal, unpaid, and on or before its due date. */
+  canChange: boolean
+  canReissue: boolean
+  isExtended: boolean
+  extendedDays: number
+  extensionReason?: string | null
+  replacesNumber?: string | null
+  replacedByNumber?: string | null
+  cancelReason?: string | null
+}
+
+export type InvoiceCancelChoice = 'IssueNewInvoice' | 'CancelSubscription'
+
+export interface CancelInvoiceRequest {
+  reason: string
+  choice: InvoiceCancelChoice
+  /** The new invoice's due date; only for IssueNewInvoice. */
+  dueOn?: string
+}
+
+export interface CancelInvoiceResult {
+  newInvoiceId?: string | null
+  newInvoiceNumber?: string | null
+}
+
 export interface InvoiceDetails {
   organizationId: string
   organizationName: string
   subscriptionStatus: SubscriptionStatus
   invoice: OrganizationInvoiceDetails
   payment?: InvoicePayment | null
+  dueDate: InvoiceDueDate
 }
 
 /** What the Record payment dialog shows: the dates it accepts and what paying on the chosen one does. */
@@ -116,4 +147,14 @@ export function recordPayment(id: string, request: RecordPaymentRequest) {
   if (request.receipt) form.append('receipt', request.receipt)
   // Without this the client's JSON default would turn the form into JSON and drop the file.
   return api.post<void>(`${invoice(id)}/payments`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+}
+
+/** POST /api/admin/invoices/{id}/extend-due-date: moves the due date by 1 to 7 days, once per billing period, only until the due date. Needs `extend_invoice_due_date`. */
+export function extendDueDate(id: string, request: { days: number, reason: string }) {
+  return api.post<void>(`${invoice(id)}/extend-due-date`, request)
+}
+
+/** POST /api/admin/invoices/{id}/cancel: cancels the invoice and either issues a replacement or ends the subscription. Needs `create_invoices`. */
+export function cancelInvoice(id: string, request: CancelInvoiceRequest) {
+  return api.post<CancelInvoiceResult>(`${invoice(id)}/cancel`, request)
 }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { InvoiceDetails } from '@/services/invoices'
+import type { CancelInvoiceResult, InvoiceDetails } from '@/services/invoices'
 import { ChevronLeft, Download } from '@lucide/vue'
 import { computed, ref, shallowRef, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import StatusBadge from '@/components/display/StatusBadge.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
@@ -19,12 +19,15 @@ import { Permissions } from '@/lib/permissions'
 import { downloadInvoicePdf, downloadPaymentReceipt, getInvoice } from '@/services/invoices'
 import { useAuthStore } from '@/stores/auth'
 import { formatDay, invoiceStatus, subscriptionStatus } from '@/views/admin/organizations/organizationOptions'
+import CancelInvoiceDialog from '../components/dialogs/CancelInvoiceDialog.vue'
+import ExtendDueDateDialog from '../components/dialogs/ExtendDueDateDialog.vue'
 import RecordPaymentDialog from '../components/dialogs/RecordPaymentDialog.vue'
 import InvoiceSheet from '../components/InvoiceSheet.vue'
 
 /** One invoice of any organization: the document, what is owed and how it was paid. */
 const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
+const router = useRouter()
 
 const details = ref<InvoiceDetails | null>(null)
 const loading = ref(true)
@@ -33,6 +36,8 @@ const downloadError = ref<string | null>(null)
 const paying = ref<string | null>(null)
 const receiptFile = shallowRef<Blob | null>(null)
 const viewingReceipt = ref(false)
+const extending = ref(false)
+const cancelling = ref(false)
 
 async function load() {
   loading.value = true
@@ -59,6 +64,17 @@ const invoice = computed(() => details.value?.invoice ?? null)
 const payment = computed(() => details.value?.payment ?? null)
 const owed = computed(() => invoice.value?.status === 'Open' || invoice.value?.status === 'Overdue')
 const canRecord = computed(() => owed.value && auth.can(Permissions.PaymentsRecord))
+const dueDate = computed(() => details.value?.dueDate ?? null)
+const canExtend = computed(() => !!dueDate.value?.canChange && auth.can(Permissions.InvoicesExtendDueDate))
+const canCancel = computed(() => !!dueDate.value?.canChange && auth.can(Permissions.InvoicesCreate))
+// The trial of a first invoice ends on its due date, so changing one moves the other.
+const movesTrial = computed(() => invoice.value?.kind === 'First' && !!invoice.value.trialEndsAt && details.value?.subscriptionStatus === 'Trialing')
+const extrasText = computed(() => invoice.value?.lines.filter(line => line.lineType === 'ExtraUnits').map(line => line.description).join(' and ') ?? '')
+
+async function invoiceCancelled(result: CancelInvoiceResult) {
+  if (result.newInvoiceId) await router.push({ name: 'invoice', params: { id: result.newInvoiceId } })
+  else await load()
+}
 
 const downloadFailed = (failure: unknown) => pageError(failure, 'Couldn\'t download the file. Please try again.') ?? 'Couldn\'t download the file. Please try again.'
 
@@ -126,10 +142,27 @@ async function viewReceipt() {
             <Button variant="outline" data-test="download-pdf" @click="downloadPdf">
               <Download aria-hidden="true" />Download PDF
             </Button>
+            <Button v-if="canExtend" variant="outline" :disabled="dueDate!.isExtended" :title="dueDate!.isExtended ? 'This due date was already extended' : undefined" data-test="extend-due-date" @click="extending = true">
+              Extend due date
+            </Button>
+            <Button v-if="canCancel" variant="outline" data-test="cancel-invoice" @click="cancelling = true">Cancel invoice</Button>
             <Button v-if="canRecord" data-test="record-payment" @click="paying = id">Record payment</Button>
           </div>
         </div>
       </div>
+
+      <AppAlert v-if="dueDate?.replacesNumber" variant="info" data-test="replaces-notice">
+        This invoice replaces {{ dueDate.replacesNumber }}, which was cancelled.
+      </AppAlert>
+      <AppAlert v-if="dueDate?.replacedByNumber" variant="info" data-test="replaced-notice">
+        This invoice was cancelled and replaced by {{ dueDate.replacedByNumber }}.<template v-if="dueDate.cancelReason"> Reason: {{ dueDate.cancelReason }}</template>
+      </AppAlert>
+      <AppAlert v-else-if="invoice.status === 'Cancelled' && dueDate?.cancelReason" variant="info" data-test="cancel-notice">
+        Cancelled. Reason: {{ dueDate.cancelReason }}
+      </AppAlert>
+      <AppAlert v-if="dueDate?.isExtended" variant="info" data-test="extended-notice">
+        The due date was extended by {{ dueDate.extendedDays }} {{ dueDate.extendedDays === 1 ? 'day' : 'days' }}, from {{ formatDay(dueDate.originalDueOn) }}. Reason: {{ dueDate.extensionReason }}
+      </AppAlert>
 
       <AppAlert v-if="downloadError" variant="danger" :title="downloadError" />
 
@@ -177,5 +210,16 @@ async function viewReceipt() {
     </template>
 
     <RecordPaymentDialog :invoice-id="paying" @close="paying = null" @recorded="load" />
+    <template v-if="invoice && dueDate">
+      <ExtendDueDateDialog
+        :open="extending" :invoice-id="id" :number="invoice.number" :due-on="invoice.dueOn" :latest-due-on="dueDate.latestDueOn"
+        :moves-trial="movesTrial" @close="extending = false" @extended="load"
+      />
+      <CancelInvoiceDialog
+        :open="cancelling" :invoice-id="id" :number="invoice.number" :organization-name="details!.organizationName" :due-on="invoice.dueOn"
+        :latest-due-on="dueDate.latestDueOn" :can-reissue="dueDate.canReissue" :moves-trial="movesTrial" :extras-text="extrasText"
+        @close="cancelling = false" @cancelled="invoiceCancelled"
+      />
+    </template>
   </div>
 </template>

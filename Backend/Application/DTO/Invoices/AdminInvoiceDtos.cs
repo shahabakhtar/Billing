@@ -16,6 +16,24 @@ public sealed class AdminInvoiceDetailsDto
     /// <summary>The invoice as it was issued; the same words as the PDF.</summary>
     public OrganizationInvoiceDetailsDto Invoice { get; set; } = null!;
     public InvoicePaymentDto? Payment { get; set; }
+    public InvoiceDueDateDto DueDate { get; set; } = null!;
+}
+
+/// <summary>What the extend and cancel dialogs need: the dates they offer and what the invoice already went through.</summary>
+public sealed class InvoiceDueDateDto
+{
+    public DateOnly OriginalDueOn { get; set; }
+    /// <summary>The latest due date allowed, 7 days after the first invoice's original due date.</summary>
+    public DateOnly LatestDueOn { get; set; }
+    /// <summary>First or renewal, unpaid, and still on or before its due date.</summary>
+    public bool CanChange { get; set; }
+    public bool CanReissue { get; set; }
+    public bool IsExtended { get; set; }
+    public int ExtendedDays { get; set; }
+    public string? ExtensionReason { get; set; }
+    public string? ReplacesNumber { get; set; }
+    public string? ReplacedByNumber { get; set; }
+    public string? CancelReason { get; set; }
 }
 
 public sealed class InvoicePaymentDto
@@ -64,4 +82,30 @@ public sealed class RecordPaymentRequest
     public DateOnly? PaymentDate { get; set; }
     public string? Reference { get; set; }
     public string? Notes { get; set; }
+}
+
+public sealed class ExtendDueDateRequest
+{
+    public int Days { get; set; }
+    public string? Reason { get; set; }
+}
+
+public enum InvoiceCancelChoice
+{
+    IssueNewInvoice = 0,
+    CancelSubscription = 1
+}
+
+public sealed class CancelInvoiceRequest
+{
+    public string? Reason { get; set; }
+    public InvoiceCancelChoice Choice { get; set; }
+    /// <summary>The replacement's due date; required when a new invoice is issued.</summary>
+    public DateOnly? DueOn { get; set; }
+}
+
+public sealed class CancelInvoiceResultDto
+{
+    public Guid? NewInvoiceId { get; set; }
+    public string? NewInvoiceNumber { get; set; }
 }

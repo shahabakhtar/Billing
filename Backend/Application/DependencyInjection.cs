@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<FileService>();
         services.AddScoped<InvoiceReadService>();
         services.AddScoped<PaymentService>();
+        services.AddScoped<InvoiceActionService>();
         services.AddSingleton(TimeProvider.System);
         return services;
     }

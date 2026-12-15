@@ -60,7 +60,7 @@ public sealed class PaymentService
         var organization = await GetOrganization(invoice.TenantId);
         var owner = organization.Detail?.OwnerUser;
 
-        var earliest = DateOnly.FromDateTime(invoice.IssuedAt);
+        var earliest = await FirstIssuedOn(invoice);
         var latest = BillingPeriod.PayableUntil(invoice.DueOn);
         var today = BillingPeriod.Today(_clock);
         if (today < latest)
@@ -92,7 +92,7 @@ public sealed class PaymentService
         var (invoice, subscription) = await GetPayableInvoice(invoiceId);
         var reference = NullIfEmpty(request.Reference);
         var notes = NullIfEmpty(request.Notes);
-        var paidOn = CheckRequest(request.PaymentDate, reference, notes, invoice);
+        var paidOn = CheckRequest(request.PaymentDate, reference, notes, invoice, await FirstIssuedOn(invoice));
         if (reference != null && await _payments.AnyBySpec(new PaymentSpecification
             {
                 BillingGatewayId = invoice.BillingGatewayId!.Value,
@@ -181,11 +181,11 @@ public sealed class PaymentService
         return (invoice, subscription);
     }
 
-    private DateOnly CheckRequest(DateOnly? paymentDate, string? reference, string? notes, BillingInvoice invoice)
+    private DateOnly CheckRequest(DateOnly? paymentDate, string? reference, string? notes, BillingInvoice invoice, DateOnly earliest)
     {
         var errors = new List<(string Key, string Message)>();
         var dateError = paymentDate is { } date
-            ? PaymentDates.Check(date, DateOnly.FromDateTime(invoice.IssuedAt),
+            ? PaymentDates.Check(date, earliest,
                 BillingPeriod.PayableUntil(invoice.DueOn), BillingPeriod.Today(_clock))
             : PaymentDates.RequiredMessage;
         if (dateError != null)
@@ -254,6 +254,25 @@ public sealed class PaymentService
             extras.Length == 0 ? null : $"The {extras} can now be used.",
             new WelcomeEmailCompany(company?.Name ?? "", company?.Email ?? "", company?.PhoneNumber ?? "", companyAddress));
         await _emails.QueueAsync(owner.Email, $"{owner.FirstName} {owner.LastName}".Trim(), email, invoice.Id);
+    }
+
+    // A replacement invoice is issued later than the bill the customer was first given, and a payment made before the
+    // replacement was issued is still a payment of it.
+    private async Task<DateOnly> FirstIssuedOn(BillingInvoice invoice)
+    {
+        var issuedAt = invoice.IssuedAt;
+        var replacesId = invoice.ReplacesInvoiceId;
+        while (replacesId is { } id)
+        {
+            var previous = await _invoices.GetBySpec(
+                new InvoiceSpecification { Id = id, IgnoreQueryFilters = true },
+                item => new { item.IssuedAt, item.ReplacesInvoiceId });
+            if (previous == null)
+                break;
+            issuedAt = previous.IssuedAt;
+            replacesId = previous.ReplacesInvoiceId;
+        }
+        return DateOnly.FromDateTime(issuedAt);
     }
 
     private async Task<Organization> GetOrganization(Guid id)

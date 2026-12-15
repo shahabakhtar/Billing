@@ -16,18 +16,25 @@ public sealed class InvoiceReadService
     private readonly IOrganizationRepository _organizations;
     private readonly ISubscriptionRepository _subscriptions;
     private readonly IPaymentRepository _payments;
+    private readonly IInvoiceExtensionRepository _extensions;
+    private readonly IGatewayRepository _gateways;
+    private readonly TimeProvider _clock;
     private readonly IUserRepository _users;
     private readonly OrganizationReadService _organizationReads;
     private readonly FileService _files;
 
     public InvoiceReadService(
         IInvoiceRepository invoices, IOrganizationRepository organizations, ISubscriptionRepository subscriptions,
-        IPaymentRepository payments, IUserRepository users, OrganizationReadService organizationReads, FileService files)
+        IPaymentRepository payments, IInvoiceExtensionRepository extensions, IGatewayRepository gateways, IUserRepository users,
+        OrganizationReadService organizationReads, FileService files, TimeProvider clock)
     {
         _invoices = invoices;
         _organizations = organizations;
         _subscriptions = subscriptions;
         _payments = payments;
+        _extensions = extensions;
+        _gateways = gateways;
+        _clock = clock;
         _users = users;
         _organizationReads = organizationReads;
         _files = files;
@@ -93,7 +100,48 @@ public sealed class InvoiceReadService
             OrganizationName = organizationName ?? "",
             SubscriptionStatus = status,
             Invoice = await _organizationReads.GetInvoice(found.OrganizationId, id, cancellationToken),
-            Payment = await GetPayment(id)
+            Payment = await GetPayment(id),
+            DueDate = await GetDueDate(id)
+        };
+    }
+
+    private async Task<InvoiceDueDateDto> GetDueDate(Guid id)
+    {
+        var invoice = await _invoices.GetBySpec(
+            new InvoiceSpecification { Id = id, IgnoreQueryFilters = true },
+            item => new
+            {
+                item.TenantSubscriptionId, item.PeriodStart, item.Kind, item.Status, item.DueOn, item.OriginalDueOn, item.BillingGatewayId,
+                item.ReplacesInvoiceId, item.StatusReason
+            })
+            ?? throw new NotFoundException("Invoice", id);
+        var extension = await _extensions.GetBySpec(new InvoiceExtensionSpecification
+        {
+            TenantSubscriptionId = invoice.TenantSubscriptionId,
+            PeriodStart = invoice.PeriodStart,
+            IgnoreQueryFilters = true
+        });
+        var replacesNumber = invoice.ReplacesInvoiceId is { } replacesId
+            ? await _invoices.GetBySpec(new InvoiceSpecification { Id = replacesId, IgnoreQueryFilters = true }, item => item.Number)
+            : null;
+        var replacedByNumber = await _invoices.GetBySpec(
+            new InvoiceSpecification { ReplacesInvoiceId = id, IgnoreQueryFilters = true }, item => item.Number);
+        var gateway = invoice.BillingGatewayId is { } gatewayId ? await _gateways.GetBySpec(new GatewaySpecification { Id = gatewayId }) : null;
+        var canChange = invoice.Status is InvoiceStatus.Open or InvoiceStatus.Overdue
+            && invoice.Kind is InvoiceKind.First or InvoiceKind.Renewal
+            && BillingPeriod.Today(_clock) <= invoice.DueOn;
+        return new InvoiceDueDateDto
+        {
+            OriginalDueOn = invoice.OriginalDueOn,
+            LatestDueOn = InvoiceDueDates.Latest(invoice.OriginalDueOn),
+            CanChange = canChange,
+            CanReissue = canChange && gateway is { IsCash: true },
+            IsExtended = extension != null,
+            ExtendedDays = extension == null ? 0 : extension.NewDueOn.DayNumber - extension.OldDueOn.DayNumber,
+            ExtensionReason = extension?.Reason,
+            ReplacesNumber = replacesNumber,
+            ReplacedByNumber = replacedByNumber,
+            CancelReason = invoice.Status == InvoiceStatus.Cancelled ? invoice.StatusReason : null
         };
     }
 

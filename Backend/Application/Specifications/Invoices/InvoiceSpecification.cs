@@ -7,6 +7,7 @@ public sealed class InvoiceSpecification : BaseSpecification<BillingInvoice>
 {
     public Guid? Id { get; set; }
     public Guid? TenantId { get; set; }
+    public Guid? ReplacesInvoiceId { get; set; }
     public bool? IsUnpaid { get; set; }
     public bool IncludeLines { get; set; }
     public bool NewestFirst { get; set; }
@@ -50,6 +51,8 @@ public sealed class InvoiceSpecification : BaseSpecification<BillingInvoice>
             query = query.Where(invoice => invoice.Id == Id);
         if (TenantId != null)
             query = query.Where(invoice => invoice.TenantId == TenantId);
+        if (ReplacesInvoiceId != null)
+            query = query.Where(invoice => invoice.ReplacesInvoiceId == ReplacesInvoiceId);
         if (IsUnpaid == true)
             query = query.Where(invoice =>
                 invoice.Status == InvoiceStatus.Open || invoice.Status == InvoiceStatus.Overdue || invoice.Status == InvoiceStatus.PartiallyPaid);
