@@ -189,9 +189,9 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - Adding or removing units during a period is allowed while it fits the subscription's current plan; changes apply at the next renewal.
 - **At renewal every quantity feature is checked**, not only users: e.g. the number of projects in use must fit the current plan's projects limit (`Quantity` + `MaxAdditionalQuantity`).
 - Users in use = **active** users only; deleted or deactivated users never count, at renewal or in the entitlement check.
-- **At renewal** the renewal invoice is calculated from usage at that moment against the current plan. Example: plan now 15 users + up to 10 extra, customer has 20 → charge the plan (15) plus 5 extra seats.
-- If usage is above the current plan's limit at renewal (plan now 10 + 5 extra, customer has 20), the subscription cannot renew on that plan. The customer is told to upgrade (shown in the portal; email once notifications exist).
-- In that case no renewal invoice is issued. The customer is told the plan no longer fits their usage and must change plan; the subscription goes through the non-payment stages until they do.
+- **At renewal (decided 2026-12-15)** the extras charged are what the customer **holds**, lowered automatically to what the plan now allows (the maximum, in whole packs of the step), or what their usage needs rounded up to whole packs if that is higher. Example: plan now 15 users + up to 10 extra, customer holds 5 extras and has 20 users → the plan plus 5 extra seats. A customer is never charged more only because the plan changed; only their own usage can raise it.
+- If **usage** is above the current plan's limit at renewal (plan now 10 + 5 extra, customer has 20), the subscription cannot renew on that plan. Extras held above a lowered maximum never cause this: they are lowered, and the customer renews. The warning shown to the customer's admins before renewal ("this plan will no longer fit at your next renewal") is a separate feature, built with the notifications.
+- In that case no renewal invoice is issued and the subscription is **Cancelled at the cycle end** with the reason **plan does not fit** (decided 2026-12-15; was "goes through the non-payment stages", which cannot work without an invoice). A plan with no price for the organization is Cancelled the same way with the reason **plan unavailable**.
 - Any increase of a countable feature during the period (a user activated or reactivated, a project or board created or restored) is checked first. If it goes past the current limit, the customer can buy extras within `MaxAdditionalQuantity` for this period (paid before granted); beyond that, they must change plan (flow to be decided).
 - **Plan edit warning (decided 2026-12-07):** before saving, the draft is checked against current subscriptions on the plan (`POST /api/admin/plans/{id}/impact`, nothing saved). The confirmation shows how many subscriptions get the change at renewal, which ones won't fit the new limits (with counts), price changes, and **on/off features being switched off** that those organizations have today. The admin confirms or cancels. Needs usage counts (T35).
 
@@ -222,7 +222,10 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 - **Grace means unpaid with access; Pending means unpaid without access** (decided 2026-12-14).
 - **Renewal** = the same plan repeating for another billing cycle after a cycle that was already used. Anything else (first plan, plan change, return after cancellation) is not a renewal.
-- When a cycle ends, the system creates the **next subscription** (a fresh copy of the plan, see "Subscription snapshot") and issues its **renewal invoice**. It is **due 7 days after issue**; these 7 days are the **grace period**. During grace the subscription status is **Grace** (active, with the renewal unpaid); paying returns it to Active.
+- When a cycle ends, the system creates the **next subscription** (a fresh copy of the plan, see "Subscription snapshot") and issues its **renewal invoice** **on the day the cycle ends** (decided 2026-12-15; the T43 row used to say "ahead of the renewal date"). It is **due 7 days after issue**; these 7 days are the **grace period**. During grace the subscription status is **Grace** (active, with the renewal unpaid); paying returns it to Active.
+- **Renewal invoice details (decided 2026-12-15):** it is issued at the **Cash** price until online payment exists (an online price could not be paid yet). The extras on it work from the first day of the new cycle, even during grace, because the customer is already using them. Each extra line records the counts it was calculated from (for example "25 users in use, 20 included"). Until real usage counts exist (T35), the count used is "included plus the extras held". The owner is **emailed the renewal invoice with the invoice attached in the same task** (an exception to "notifications come last", like the welcome email), and the email says when the amount differs from the last invoice.
+- **Extras that are not used (decided 2026-12-15):** extras the customer holds are charged again at every renewal until the customer reduces them. A "reduce extras" action (applies at the next renewal, never below what the customer uses) is a separate task, planned right after mid-period purchases (T44).
+- **Plan edits (decided 2026-12-15):** saving a plan edit offers to **email the organizations on the plan** (their owner, not every user); the toggle starts off.
 - **Paid on or before the due date:** the cycle is unchanged (it started when the previous one ended).
 - **Due date passes unpaid:** the invoice is Overdue and the subscription **Pending**: no access. The invoice can still be paid.
 - **Paid while Pending:** the subscription becomes Active and the **cycle starts on the payment date**, running one full interval from that day.
@@ -316,7 +319,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 
 ### Statuses and invoice lines
 
-- **Subscription status:** Pending, Trialing, Active, Grace, Cancelled, Renewed. Cancelled has a reason: **not paid**, **plan changed**, or **stopped by admin** (for example the plan was switched off); the reason and time are recorded. Trialing, Pending, Active and Grace can be current. (Decided 2026-12-14; PastDue, Superseded and Suspended are removed. Built by T41b.)
+- **Subscription status:** Pending, Trialing, Active, Grace, Cancelled, Renewed. Cancelled has a reason: **not paid**, **plan changed**, **stopped by admin**, **plan does not fit** or **plan unavailable** (the last two added 2026-12-15, built with T43) (for example the plan was switched off); the reason and time are recorded. Trialing, Pending, Active and Grace can be current. (Decided 2026-12-14; PastDue, Superseded and Suspended are removed. Built by T41b.)
 - **Invoice status:** Open, Overdue, PartiallyPaid, Paid, Expired, Cancelled. (Voided is merged into Cancelled, decided 2026-12-14; built by T41b.) Both invoices and subscriptions use the spelling "Cancelled".
 - **Invoice line:** `LineType` (Plan, ExtraSeats, ExtraFeature, UpgradeCharge, UpgradeCredit, Manual), `ApplicationId?`, `ApplicationFeatureId?`, Description (copied at issue), Quantity, UnitAmount, LineTotal, PeriodStart, PeriodEnd, `TenantFeatureAdjustmentId?`, SortOrder.
 
@@ -496,7 +499,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | # | Task |
 |---|---|
 | T33 | Create a subscription with its snapshot |
-| T34 | Renewal creates the next subscription with a fresh snapshot, or cancels when the plan can no longer be renewed |
+| T34 | Renewal creates the next subscription with a fresh snapshot, or cancels it when the plan can no longer be renewed (plan does not fit, or no price). **Built together with T43** (decided 2026-12-15) |
 | T35 | Entitlement service (limits from the snapshot plus active extras); feature usage counts per organization |
 | T36 | Limit check before any increase: creating or reactivating a user, and products asking before adding a countable item; offers extras within the limit |
 | T37 | Service-to-service authentication for applications |
@@ -511,8 +514,9 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T41 | **Built 2026-12-14.** Record a cash or bank transfer payment (full amount only, `record_payments`), with the invoice list and invoice screens (`read_invoices`). **Moved up (2026-12-13)**. Fields: payment date (not in the future, not before the invoice was issued, not after its payable-until day), reference number (optional, unique), notes and a receipt file (both optional, admins only; PDF, JPG or PNG up to 5 MB). **Effects:** invoice Paid; subscription Active; the first period starts on the payment date on the invoice, its lines and the subscription; paying during the trial ends it that day; the invoice's extras become usable; the owner gets a **Payment received** email with the paid invoice attached (moved here from T47). Recording can't be undone and the receipt can't be replaced or removed. **Only First invoices** can be paid for now: renewal and plan-change invoices are added with the tasks that issue them (T43, T46). **Screens:** Invoices (all organizations; search by number or organization; status, kind, issued and due filters), the invoice with its payment, and the Record payment dialog, also opened from the organization page. |
 | T41b | **Built 2026-12-15.** Status cleanup (decided 2026-12-14): remove PastDue, Superseded and Suspended; Cancelled with a reason (not paid, plan changed, stopped by admin); merge the invoice status Voided into Cancelled; spell it "Cancelled" everywhere; convert stored data; update plan switch off, the screens, filters and tests |
 | T42 | **Built 2026-12-15** (runs hourly). Lifecycle job: on a passed due date the invoice is Overdue and the subscription Pending; when the payable time ends, invoice Expired and subscription Cancelled (not paid); safe to run twice. Includes the 30-day payable limit for First and Renewal invoices, which also changes the latest payment date in Record payment (built in T41 as one interval) |
-| T43 | Renewal invoice, issued ahead of the renewal date |
+| T43 | Renewal invoice, issued **on the day the cycle ends** with the rules in "Renewal and non-payment": Cash price, extras held and lowered to the plan's maximum or raised by usage, recorded counts, Grace, the invoice emailed to the owner, recording a payment on a renewal (paid by the due date keeps the dates; paid later starts the cycle on the payment date), and the two new cancellation reasons |
 | T44 | Mid-period purchase of extra seats and features: extras invoice prorated from its issue date, granted only when Paid, expires 1 day after issue if unpaid. `BillingPeriod.PayableUntil` gives every invoice 30 days and the T42 job skips Extras invoices, so T44 adds the 1-day rule to both |
+| T44b | Reduce extras: the customer or an admin lowers the extras they hold, applying at the next renewal and never below usage (planned right after T44, decided 2026-12-15) |
 | T45 | Admin actions: set a subscription's access state by hand (with reason); cancel an invoice and issue a replacement that keeps the due date; extend a due date (with reason) |
 | T46 | Plan change check: block plans whose limits are below current usage and list the mismatches |
 | T46b | Change plan: the waiting subscription and its invoice, switching on payment, credit for unused days, expiry after 7 days, cancelling the request. Includes giving a **cancelled** organization a new subscription, which is not possible until then |
@@ -524,7 +528,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|
 | T47 | Invoice notifications: invoice issued (the payment received email moved to T41, 2026-12-14) |
 | T48 | Payment reminders before and after the due date; grace-ending and subscription-cancelled notices |
-| T49 | Plan-change notices |
+| T49 | Plan-change notices; the "email the organizations on this plan" option when saving a plan edit (owner only); the warning that a plan will no longer fit at the next renewal |
 
 ### Later (to be broken down when reached)
 
