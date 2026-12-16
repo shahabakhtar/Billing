@@ -19,11 +19,11 @@ The old `tasks/00`–`15` files describe Suite360 and are kept for reference onl
 - `UserApplicationAccount (UserId, ApplicationId, ExternalUserId, IsActive, CreatedAt)` records each application's user id. Unique `(ApplicationId, ExternalUserId)` and `(UserId, ApplicationId)`. No column per application.
 - ~~A person who uses several applications counts as one seat.~~ Superseded 2026-12-07: **users are separate per application for now.** Each application in a plan has its own `users` feature and limit; a person who uses Suites and TimeLinks takes a seat in each. Shared users (one pool for the plan) may be added later as a per-plan choice; the structure allows it (a shared feature under a Platform application).
 - **Plans are bundles** (decided 2026-12-07): a plan contains one, two or three applications. There is no à la carte.
-- **Every move between plans is a plan change**, with no upgrade/downgrade distinction. **The old plan keeps running until the new plan's invoice is paid** (changed 2026-12-14; was "applies immediately"). Unused days of the old plan are credited (see "Changing plan").
+- **Every move between plans is a plan change**, with no upgrade/downgrade distinction. **The old plan keeps running until the new plan's invoice is paid** (changed 2026-12-14; was "applies immediately"). Unused days of the old plan are saved as a credit entry in `CustomerBalanceEntry` (see "Changing plan").
 - Data of an application dropped by a plan change is kept and hidden, and returns if a later plan includes that application. The subscription stays active, but the organization's users **cannot sign in to an application that is not in their subscription**.
 - Not paying: data is kept; once the due date passes unpaid the subscription is Cancelled (reason: not paid) and there is no access (decided 2026-12-15; replaces Pending for 30 days).
 - Closing an organization on request: data is kept until a retention period (or kept indefinitely; to be decided). Separate feature, not designed yet.
-- Possible later: a separate credit (e.g. a credit note) for the unused days of the old plan. It is never prorated into the new plan's price.
+- **Credit for unused days (decided 2026-12-16):** calculated at payment time. Invoice is full price. Saved as `CustomerBalanceEntry` with a description. Applying to future invoices is a later task.
 - Switching between plans with different applications is a plan change: the new subscription's snapshot lists the new applications; access to an application the organization leaves is closed but its data is kept. The fit check covers only the applications in the new plan.
 - An admin user's email is unique **including soft-deleted users** (decided 2026-12-05). A deleted admin's email cannot be used to create another admin, which avoids two records for the same person. Bringing such a person back needs a "restore deleted admin" task (not planned yet).
 
@@ -253,7 +253,13 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - The request creates a **waiting subscription** on the new plan (status Pending, **not current**, no access) with its PlanChange invoice; the price and features are copied on the day of the request. Only the **current** subscription gives access, and there is only ever one.
 - **When it is paid** (admin recording cash, or a successful card payment), in one step: the old subscription is Cancelled (reason: plan changed), and the waiting one becomes current and Active with its **cycle starting on the payment date**.
 - **Not paid within 7 days:** the PlanChange invoice is Expired and the waiting subscription Cancelled (reason: not paid). The organization stays on the old plan.
-- Only **one waiting subscription** at a time. Choosing again cancels the earlier one and its invoice. The customer or an admin can also cancel the request.
+- Only **one waiting subscription** at a time for Trialing, Active and Grace. Choosing again cancels the earlier one and its invoice. The customer or an admin can also cancel the request.
+- **Two Pending subscriptions (decided 2026-12-16):** if the current subscription is Pending (never paid its first invoice), choosing a new plan creates a second Pending subscription alongside it. Both follow their own lifecycle. When one is paid it becomes current and Active; the other is cancelled immediately (reason: plan changed). If neither is paid, both expire naturally.
+- **Plans offered on the Choose plan screen (decided 2026-12-16):** all active plans with a Cash price in the organization's region. A switched-off plan is never shown.
+- **Fit check on choose (decided 2026-12-16):** a fit-check endpoint is called when the admin picks a plan and extras. It returns OK now; T35 adds real usage checks. Errors shown at the bottom block the submit.
+- **Extras on choose (decided 2026-12-16):** the admin may add extras on the Choose plan screen, same as when creating an organization.
+- **Permission:** `create_organizations`. No separate permission for plan change or restart.
+- **Email:** the owner is not emailed at restart or plan change until T47.
 - **A plan change never removes the renewal until the new plan is paid** (decided 2026-12-14). Both invoices can be open and the customer pays only one:
   - paying the **PlanChange** invoice switches to the new plan from the payment date and cancels the renewal invoice;
   - paying the **renewal** invoice renews the old plan and cancels the waiting request;
@@ -261,9 +267,9 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **The old cycle ends while a change is waiting:** the renewal invoice is issued as usual, and the PlanChange invoice is reissued **without the credit** (those days are now used) with its **original due date**, so reissuing gives no extra time.
 - **Change requested during Grace:** the same rule; the renewal invoice is kept. There is no credit, because the renewal is unpaid.
 - **In trial:** the same rule; the trial continues until they pay or it ends.
-- **Already Pending** (no access): the change applies straight away, because there is nothing to protect.
-- The organization page shows the waiting change (for example "Change to Pro waiting for payment") with a way to cancel it.
-- Full price of the new plan; unused days of the old plan are **credited**, calculated on the day the invoice is issued (see below).
+- **Already Pending** (no access): a second Pending subscription is created alongside the first. See two-Pending rule above.
+- The organization page shows the current subscription. When a waiting plan exists, a notice appears below it: plan name, invoice number, due date, and a cancel link. For two Pending subscriptions both are shown as separate cards.
+- Full price of the new plan. No credit deducted from the invoice.
 - T18c added **`Grace`**, `TrialUsedAt` on the organization and the `TrialDays` 0–365 check.
 - Subscription status flow: Trialing → Active (paid) or Cancelled (due date passed unpaid). Pending → Active (first payment) or Cancelled (due date passed unpaid). Active → Grace (renewal issued) → Active (paid by the due date) or Cancelled (due date passed unpaid). Cancelled (plan changed) when a plan change is paid. Unpaid is kept for later and not used now.
 - `DueOn` is set on every invoice (renewal: issue + 7 days; First with a trial: the trial end date; PlanChange: issue + 7 days; First without a trial: issue + 7 days (decided 2026-12-15; was the issue date); Extras: the issue date).
@@ -272,11 +278,8 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **Zero-price plans:** the invoice is issued for 0 and marked Paid automatically, so the subscription becomes Active at once. A payment of 0 is allowed.
 - **Price and region:** a plan change takes the price for the organization's current country. A country change does not affect the running subscription. A renewal keeps the same subscription and takes the plan's current price for the organization's current country.
 - **Audit:** every change records who made it (customer or admin) and when. A reason is required when an admin makes it.
-- **Credit for unused days (decided 2026-12-09):** only for invoices that were **paid**: the plan invoice and every paid extras invoice of that cycle, each prorated over its own days (extras from the day they were bought). If the credit is smaller than the new invoice, it appears as a negative **Credit** line; otherwise there is no credit line and the whole credit is recorded in **`CustomerBalanceEntry`** (what we owe, from which invoice and plan change). What happens to a balance is decided later. Unpaid invoices give no credit; they are Cancelled. The calculation is built with the invoicing service.
-- **Repeated plan changes (decided 2026-12-09):**
-  - Credit is calculated from each invoice's **paid total** (after its own credit line), never from the plan price, and only from the paid invoices of the **subscription being replaced**. Invoices of earlier subscriptions are never credited again.
-  - When an invoice carrying a **Credit** line is Cancelled or Expires unpaid (for example the customer changes plan again before paying), that credit is moved to `CustomerBalanceEntry` ("credit returned from cancelled invoice"), so it is neither lost nor counted twice.
-  - Check: across any chain of changes, total paid − value of days used = total credit given + balance.
+- **Credit for unused days (decided 2026-12-16; replaces 2026-12-09 rule):** calculated at the moment the new invoice is paid. Formula: credit = (old_price / cycle_days) x remaining_days. cycle_days = (renewal_due_date - 1) - cycle_start + 1. remaining_days = (renewal_due_date - 1) - payment_date + 1. The plan and each extras line get their own `CustomerBalanceEntry` entry with a description such as "Unused days on Basic Plan, 13 of 38 days remaining". No credit for Grace (renewal not yet paid), Pending or Cancelled (old plan never paid). Applying the balance to future invoices is a later task.
+- **Repeated plan changes:** credit is calculated from the paid invoices of the current subscription only, never earlier ones. When a waiting plan-change invoice expires unpaid, no credit was calculated so nothing is returned.
 - The expired renewal invoice stays as a record and is not collected.
 
 ### Trial (decided 2026-12-08)
@@ -523,8 +526,8 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T44b | Reduce extras: the customer or an admin lowers the extras they hold, applying at the next renewal and never below usage (planned right after T44, decided 2026-12-15) |
 | T45 | **Built 2026-12-15.** Admin invoice actions (decided 2026-12-15): **extend a due date** (1 to 7 days from a list that shows each date, with a reason; First and Renewal invoices, Open, on or before the due date; trial end moves too); **cancel an invoice**, choosing **cancel the subscription too** or **issue a new invoice** (Cash invoices; due date picked from the previous due date up to +7 days, within the 7-day chain ceiling; fresh seller and payer details; own issue date; extras move). Uses the existing permissions `extend_invoice_due_date` and `create_invoices`. No emails (T47, T48). Two dialogs on the invoice page, designed on the canvas and approved before the Vue code. Planned right after T43b |
 | T46 | Plan change check: block plans whose limits are below current usage and list the mismatches |
-| T46b | Change plan: the waiting subscription and its invoice, switching on payment, credit for unused days, expiry after 7 days, cancelling the request. |
-| T46c | Restart a cancelled organization (decided 2026-12-15): an admin starts a new subscription for an organization with no current one (plan and extras chosen, First invoice with no trial, due 7 days, Pending until paid, cycle starts on the payment date). One admin screen, designed on the canvas and approved before the Vue code. Planned right after T43b |
+| T46b | Change plan + restart (decided 2026-12-16, combined with T46c): one Choose plan flow for all states. Part 1: restart (Cancelled) and second Pending, no credit. Part 2: Trialing, Active and Grace, with credit saved as CustomerBalanceEntry. Fit-check endpoint (always OK now). Organization page waiting-plan notice. Permission: create_organizations. |
+| T46c | Combined into T46b (2026-12-16). |
 | T46a | Plan edit impact warning: affected subscriptions, those that won't fit, features switched off, price changes |
 
 ### Notifications (after T43 and the rest of billing are complete)
