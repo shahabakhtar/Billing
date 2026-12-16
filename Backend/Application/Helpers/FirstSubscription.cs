@@ -30,7 +30,8 @@ public static class FirstSubscription
         DateTime now,
         bool allowTrial = true,
         bool isCurrent = true,
-        InvoiceKind kind = InvoiceKind.First)
+        InvoiceKind kind = InvoiceKind.First,
+        (decimal Amount, string Description)? credit = null)
     {
         var subscriptionId = Guid.NewGuid();
         var subscription = new TenantSubscription
@@ -97,6 +98,23 @@ public static class FirstSubscription
                 LineTotal = amount,
                 SortOrder = lines.Count,
                 TenantFeatureAdjustmentId = adjustmentId
+            });
+        }
+
+        if (credit is { Amount: > 0 } unused)
+        {
+            var discount = Math.Min(unused.Amount, lines.Sum(line => line.LineTotal));
+            lines.Add(new BillingInvoiceLine
+            {
+                Id = Guid.NewGuid(),
+                TenantId = organizationId,
+                BillingInvoiceId = invoiceId,
+                LineType = InvoiceLineType.Credit,
+                Description = unused.Description,
+                Quantity = 1,
+                UnitAmount = -discount,
+                LineTotal = -discount,
+                SortOrder = lines.Count
             });
         }
 

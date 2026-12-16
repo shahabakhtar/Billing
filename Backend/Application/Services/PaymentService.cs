@@ -15,8 +15,9 @@ namespace Billing.Application.Services;
 /// <summary>
 /// Records a cash or bank transfer payment of a first, renewal or plan change invoice, always in full. A first invoice
 /// starts its period on the payment date, ends the trial that day and makes its extras usable. A renewal paid by its due
-/// date keeps its dates; paid later, its cycle restarts on the payment date. Paying a plan change invoice makes its
-/// subscription current and cancels the one it replaces. It cannot be undone.
+/// date keeps its dates; paid later, its cycle restarts on the payment date. A plan change invoice's subscription is
+/// already current when it is created, so paying it is no different from paying any other first invoice. It cannot be
+/// undone.
 /// </summary>
 public sealed class PaymentService
 {
@@ -133,12 +134,7 @@ public sealed class PaymentService
             // A renewal's extras are already active; paid late, their dates move with the cycle.
             var invoiceExtras = subscription.FeatureAdjustments
                 .Where(extra => extra.BillingInvoiceId == invoice.Id && extra.Status != FeatureAdjustmentStatus.Cancelled).ToList();
-            if (invoice.Kind == InvoiceKind.PlanChange
-                && !await CancelReplacedSubscription(invoice.TenantId, subscription.Id, cancellationToken))
-                throw new UserVisibleException(ChangedMessage, showToast: true);
             Apply(invoice, subscription, invoiceExtras, paidOn);
-            if (invoice.Kind == InvoiceKind.PlanChange)
-                subscription.IsCurrent = true;
             await QueueEmail(organization, company, invoice, payment, trialEnded, extrasText);
 
             var result = await _payments.SaveRecordedAsync(payment, cancellationToken);
@@ -181,8 +177,7 @@ public sealed class PaymentService
             IncludePlanCopy = true,
             AsNoTracking = false
         });
-        // A plan change invoice belongs to the waiting subscription, which is current only once it is paid.
-        if (subscription == null || (invoice.Kind != InvoiceKind.PlanChange && !subscription.IsCurrent))
+        if (subscription is not { IsCurrent: true })
             throw new UserVisibleException(NotPayableMessage, showToast: true);
         return (invoice, subscription);
     }
@@ -284,38 +279,6 @@ public sealed class PaymentService
     private async Task<Organization> GetOrganization(Guid id)
         => await _organizations.GetBySpec(new OrganizationSpecification { Id = id, IgnoreQueryFilters = true, IncludeDetails = true })
             ?? throw new NotFoundException("Organization", id);
-
-    // Paying a plan change invoice switches which subscription is current; the old one is cancelled first, and
-    // saved on its own, so the two never hold IsCurrent at once (the database allows only one).
-    private async Task<bool> CancelReplacedSubscription(Guid tenantId, Guid waitingSubscriptionId, CancellationToken cancellationToken)
-    {
-        var old = await _subscriptions.GetBySpec(new SubscriptionSpecification
-        {
-            TenantIds = [tenantId],
-            IsCurrent = true,
-            IgnoreQueryFilters = true,
-            IncludeUnpaidInvoices = true,
-            IncludeExtras = true,
-            AsNoTracking = false
-        });
-        if (old == null || old.Id == waitingSubscriptionId)
-            return true;
-
-        var now = _clock.GetUtcNow().UtcDateTime;
-        old.Cancel(SubscriptionCancellationReason.PlanChanged, now);
-        foreach (var invoice in old.Invoices.Where(invoice => invoice.Status is InvoiceStatus.Open or InvoiceStatus.Overdue))
-        {
-            invoice.Status = InvoiceStatus.Cancelled;
-            invoice.CancelledAt = now;
-            invoice.StatusReason = "Plan changed";
-        }
-        foreach (var extra in old.FeatureAdjustments.Where(extra => extra.Status != FeatureAdjustmentStatus.Cancelled))
-        {
-            extra.Status = FeatureAdjustmentStatus.Cancelled;
-            extra.CancelledAt = now;
-        }
-        return await _subscriptions.TrySaveChangesAsync(cancellationToken);
-    }
 
     // Judged by the date, not the status: a payment made during the trial may be recorded after the trial has ended.
     private static bool EndsTrial(TenantSubscription subscription, DateOnly paidOn)

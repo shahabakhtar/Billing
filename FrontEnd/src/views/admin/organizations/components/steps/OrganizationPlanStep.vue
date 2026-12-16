@@ -2,10 +2,12 @@
 import type { PlanOption, PlanOptionsPage } from '@/services/organizations'
 import type { BillingInterval, SeatBillingModel } from '@/services/plans'
 import type { FormErrors, OrganizationForm } from '../../organizationForm'
+import type { FilterOption } from '@/components/data/types'
 import { Check, Search } from '@lucide/vue'
 import { watchDebounced } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import DataPagination from '@/components/data/DataPagination.vue'
+import FilterSelect from '@/components/data/FilterSelect.vue'
 import LabelCapsule from '@/components/display/LabelCapsule.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
@@ -25,24 +27,21 @@ const emit = defineEmits<{ choose: [plan: PlanOption] }>()
 
 const pageSize = 10
 
-type Choice<T extends string> = { value: T, label: string }
-const billing = ref('all')
-const users = ref('all')
-const trial = ref('all')
+const billing = ref<BillingInterval>()
+const seatBilling = ref<SeatBillingModel>()
+const trial = ref<'yes' | 'no'>()
 const search = ref('')
 const page = ref(1)
 
-const filterRows = [
-  { label: 'Billing', model: billing, choices: [{ value: 'all', label: 'All' }, { value: 'Monthly', label: 'Monthly' }, { value: 'Yearly', label: 'Yearly' }] as Choice<string>[] },
-  { label: 'Users billed', model: users, choices: [{ value: 'all', label: 'All' }, { value: 'SeatBundle', label: 'As a bundle' }, { value: 'PerSeat', label: 'Per seat' }] as Choice<string>[] },
-  { label: 'Trial', model: trial, choices: [{ value: 'all', label: 'All' }, { value: 'yes', label: 'With trial' }, { value: 'no', label: 'No trial' }] as Choice<string>[] },
-]
+const billingOptions: FilterOption<BillingInterval>[] = [{ value: 'Monthly', label: 'Monthly' }, { value: 'Yearly', label: 'Yearly' }]
+const seatBillingOptions: FilterOption<SeatBillingModel>[] = [{ value: 'SeatBundle', label: 'As a bundle' }, { value: 'PerSeat', label: 'Per seat' }]
+const trialOptions: FilterOption<'yes' | 'no'>[] = [{ value: 'yes', label: 'With trial' }, { value: 'no', label: 'No trial' }]
 
 const result = ref<PlanOptionsPage | null>(null)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
 const plans = computed(() => result.value?.items ?? [])
-const filtered = computed(() => billing.value !== 'all' || users.value !== 'all' || trial.value !== 'all' || !!search.value.trim())
+const filtered = computed(() => billing.value !== undefined || seatBilling.value !== undefined || trial.value !== undefined || !!search.value.trim())
 let requestId = 0
 
 async function load() {
@@ -54,9 +53,9 @@ async function load() {
       page: page.value,
       size: pageSize,
       search: search.value,
-      interval: billing.value === 'all' ? null : billing.value as BillingInterval,
-      seatBillingModel: users.value === 'all' ? null : users.value as SeatBillingModel,
-      hasTrial: trial.value === 'all' ? null : trial.value === 'yes',
+      interval: billing.value ?? null,
+      seatBillingModel: seatBilling.value ?? null,
+      hasTrial: trial.value === undefined ? null : trial.value === 'yes',
     })
     if (current === requestId) result.value = answer
   }
@@ -70,7 +69,7 @@ async function load() {
 }
 
 // A filter change starts again at page 1; typing waits for a pause first.
-watch([billing, users, trial], () => {
+watch([billing, seatBilling, trial], () => {
   page.value === 1 ? void load() : page.value = 1
 })
 watchDebounced(search, () => {
@@ -80,10 +79,15 @@ watch(page, () => void load())
 void load()
 
 function clearFilters() {
-  billing.value = 'all'
-  users.value = 'all'
-  trial.value = 'all'
+  billing.value = undefined
+  seatBilling.value = undefined
+  trial.value = undefined
   search.value = ''
+}
+
+function select(plan: PlanOption) {
+  if (form.value.planId === plan.id) return
+  emit('choose', plan)
 }
 
 // The headline features of each application: users first, then a couple more.
@@ -106,22 +110,10 @@ function highlights(plan: PlanOption) {
         <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input v-model="search" class="pl-9" placeholder="Search plans or applications" aria-label="Search plans" data-test="plan-search" />
       </div>
-      <div v-for="row in filterRows" :key="row.label" class="flex items-center gap-2" role="radiogroup" :aria-label="row.label">
-        <span class="text-xs text-muted-foreground">{{ row.label }}</span>
-        <div class="inline-flex rounded-full border p-0.5">
-          <button
-            v-for="choice in row.choices"
-            :key="choice.value"
-            type="button"
-            role="radio"
-            :aria-checked="row.model.value === choice.value"
-            :class="['h-7 rounded-full px-3 text-xs whitespace-nowrap', row.model.value === choice.value ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground']"
-            :data-test="`filter-${row.label}-${choice.value}`"
-            @click="row.model.value = choice.value"
-          >
-            {{ choice.label }}
-          </button>
-        </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <FilterSelect v-model="billing" label="Billing" :options="billingOptions" data-test="filter-Billing" />
+        <FilterSelect v-model="seatBilling" label="Users billed" :options="seatBillingOptions" data-test="filter-Users billed" />
+        <FilterSelect v-model="trial" label="Trial" :options="trialOptions" data-test="filter-Trial" />
       </div>
     </div>
 
@@ -147,8 +139,16 @@ function highlights(plan: PlanOption) {
     <ul v-else id="org-plan" class="m-0 flex list-none flex-col gap-3 p-0" aria-label="Plans">
       <li v-for="plan in plans" :key="plan.id">
         <article
-          :class="['flex flex-col gap-4 rounded-xl border p-4 transition-colors md:flex-row md:items-center md:gap-6 md:p-5', form.planId === plan.id ? 'border-foreground ring-1 ring-foreground' : errors['org-plan'] ? 'border-2 border-danger' : 'hover:border-muted-foreground']"
+          role="button"
+          tabindex="0"
+          :aria-pressed="form.planId === plan.id"
+          :aria-invalid="errors['org-plan'] ? 'true' : undefined"
+          :aria-describedby="errors['org-plan'] ? 'org-plan-error' : undefined"
+          :class="['flex cursor-pointer flex-col gap-4 rounded-xl border p-4 transition-colors md:flex-row md:items-center md:gap-6 md:p-5', form.planId === plan.id ? 'border-foreground ring-1 ring-foreground' : errors['org-plan'] ? 'border-2 border-danger' : 'hover:border-muted-foreground']"
           :data-test="`plan-option-${plan.name}`"
+          @click="select(plan)"
+          @keydown.enter.prevent="select(plan)"
+          @keydown.space.prevent="select(plan)"
         >
           <div class="flex min-w-0 flex-1 flex-col gap-2.5">
             <div class="flex flex-wrap items-center gap-2">
@@ -174,16 +174,10 @@ function highlights(plan: PlanOption) {
               <span class="text-lg font-semibold tabular-nums">{{ plan.amount ? formatMoney(plan.amount, plan.currency) : 'Free' }}</span>
               <span class="text-xs text-muted-foreground">{{ plan.interval === 'Monthly' ? 'a month' : 'a year' }}</span>
             </span>
-            <Button
-              :variant="form.planId === plan.id ? 'default' : 'outline'"
-              :aria-invalid="errors['org-plan'] ? 'true' : undefined"
-              :aria-describedby="errors['org-plan'] ? 'org-plan-error' : undefined"
-              :data-test="`choose-${plan.name}`"
-              @click="emit('choose', plan)"
-            >
-              <Check v-if="form.planId === plan.id" aria-hidden="true" />
-              {{ form.planId === plan.id ? 'Chosen' : 'Choose' }}
-            </Button>
+            <span v-if="form.planId === plan.id" class="inline-flex items-center gap-1.5 text-sm font-medium" :data-test="`chosen-${plan.name}`">
+              <Check class="size-4" aria-hidden="true" />
+              Chosen
+            </span>
           </div>
         </article>
       </li>

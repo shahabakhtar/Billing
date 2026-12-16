@@ -52,7 +52,7 @@ public sealed class SubscriptionSpecification : BaseSpecification<TenantSubscrip
                 .Include(subscription => subscription.PlanPrice).ThenInclude(price => price!.FeatureExtras)
                 .Include(subscription => subscription.PlanApplications).ThenInclude(application => application.Application)
                 .Include(subscription => subscription.PlanApplications).ThenInclude(application => application.Features).ThenInclude(feature => feature.ApplicationFeature)
-                .Include(subscription => subscription.FeatureAdjustments);
+                .Include(subscription => subscription.FeatureAdjustments).ThenInclude(adjustment => adjustment.ApplicationFeature).ThenInclude(feature => feature.Application);
         return query;
     }
 

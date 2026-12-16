@@ -66,7 +66,7 @@ vi.mock('@/services/organizations', () => ({
 }))
 vi.mock('@/lib/download', () => ({ saveBlob: (...args: unknown[]) => saveBlob(...args) }))
 
-async function mountView(tab?: string, permissions = ['read_organizations', 'record_payments']) {
+async function mountView(tab?: string, permissions = ['read_organizations', 'record_payments', 'create_organizations']) {
   useAuthStore().user = {
     id: 'me', firstName: 'Maya', lastName: 'Torres', fullName: 'Maya Torres', email: 'maya@example.com', roleId: 'support', defaultLoginPage: '/admin',
     permissions,
@@ -170,12 +170,13 @@ describe('OrganizationView', () => {
     expect(view.find('[data-test="record-payment"]').attributes('disabled')).toBeDefined()
   })
 
-  it('draws the other header actions disabled, since nothing else can be changed from here yet', async () => {
+  it('draws Edit and More actions disabled, since they are not built yet', async () => {
     const view = await mountView()
 
     const buttons = view.findAll('[data-test="organization-actions"] button')
     expect(buttons.map(button => button.text()).filter(Boolean)).toEqual(['Edit', 'Record payment', 'Change plan'])
-    expect(buttons.filter(button => button.text() !== 'Record payment').every(button => button.attributes('disabled') !== undefined)).toBe(true)
+    expect(buttons.filter(button => !['Record payment', 'Change plan'].includes(button.text())).every(button => button.attributes('disabled') !== undefined)).toBe(true)
+    expect(view.find('[data-test="choose-plan"]').attributes('disabled')).toBeUndefined()
   })
 
   it('warns when the organization has no plan', async () => {
@@ -183,6 +184,7 @@ describe('OrganizationView', () => {
     const view = await mountView()
 
     expect(view.find('[data-test="no-plan-banner"]').text()).toContain('no plan yet')
+    expect(view.find('[data-test="choose-plan"]').exists()).toBe(false)
     expect(view.find('[data-test="status-card"]').text()).toContain('No plan yet')
   })
 
@@ -197,6 +199,7 @@ describe('OrganizationView', () => {
     expect(view.find('[data-test="no-plan-banner"]').text()).toContain('This subscription has ended')
     expect(view.find('[data-test="no-plan-banner"]').text()).toContain('Cancelled because the invoice was not paid.')
     expect(view.find('[data-test="status-card"]').text()).toContain('Subscription ended')
+    expect(view.find('[data-test="choose-plan"]').exists()).toBe(false)
   })
 
   it('names the invoice that is owed by its kind', async () => {

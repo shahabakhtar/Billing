@@ -78,6 +78,11 @@ public class AdminOrganizationsController : BaseController
     public Task<FitCheckResultDto> CheckPlanFit(Guid id, [FromBody] FitCheckRequest request, CancellationToken cancellationToken)
         => _choosePlan.CheckFit(id, request, cancellationToken);
 
+    [HttpGet("organizations/{id:guid}/choose-plan/unused-amount")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task<UnusedAmountPreviewDto> PreviewUnusedAmount(Guid id, CancellationToken cancellationToken)
+        => _choosePlan.PreviewUnusedAmount(id, cancellationToken);
+
     [HttpPost("organizations/{id:guid}/choose-plan")]
     [RequiredPermissions(Permissions.OrganizationsCreate)]
     public Task<ChoosePlanResultDto> ChoosePlan(Guid id, [FromBody] ChoosePlanRequest request, CancellationToken cancellationToken)

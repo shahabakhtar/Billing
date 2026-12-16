@@ -32,7 +32,7 @@ const showImage = computed(() => !!props.src?.trim() && !failed.value)
     :class="[
       'flex shrink-0 items-center justify-center overflow-hidden rounded-full border font-semibold',
       size === 'lg' ? 'size-16 text-xl' : size === 'md' ? 'size-[34px] text-xs' : 'size-7 text-[11px]',
-      strong ? 'border-primary bg-primary text-primary-foreground' : color ? 'border-transparent text-white' : 'bg-muted text-foreground',
+      strong || !color ? 'border-primary bg-primary text-primary-foreground' : 'border-transparent text-white',
     ]"
     :style="color && !strong ? { background: color } : {}"
     aria-hidden="true"
