@@ -74,6 +74,7 @@ const { TableColumn } = tableColumns<ReturnType<typeof toRow>>()
             :first-name="row.firstName"
             :last-name="row.lastName"
             :avatar="row.avatar"
+            :color="row.color"
             :you="row.isYou"
           />
         </RouterLink>
@@ -106,6 +107,7 @@ const { TableColumn } = tableColumns<ReturnType<typeof toRow>>()
           :first-name="row.firstName"
           :last-name="row.lastName"
           :avatar="row.avatar"
+          :color="row.color"
           :you="row.isYou"
         />
         <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 pl-[46px] text-[13px] text-muted-foreground">

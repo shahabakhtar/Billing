@@ -7,7 +7,8 @@ public class TenantSubscriptionChange : IEntity, ITenant, IFinancialRecord
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
-    public Guid FromSubscriptionId { get; set; }
+    /// <summary>Null for a restart: there is no subscription to change from.</summary>
+    public Guid? FromSubscriptionId { get; set; }
     public Guid ToSubscriptionId { get; set; }
     public Guid TargetPlanVersionId { get; set; }
     public Guid TargetPlanPriceId { get; set; }

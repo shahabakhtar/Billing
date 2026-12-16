@@ -103,6 +103,7 @@ const subscription = computed(() => organization.value?.subscription ?? null)
 const status = computed(() => subscription.value ? subscriptionStatus(subscription.value.status) : null)
 const owner = computed(() => organization.value?.users.find(user => user.isOwner) ?? null)
 const ended = computed(() => !subscription.value || subscription.value.status === 'Cancelled')
+const changingPlan = computed(() => subscription.value?.status === 'Active' || subscription.value?.status === 'Trialing' || subscription.value?.status === 'Grace')
 const endedBecause = { NotPaid: 'the invoice was not paid', PlanChanged: 'the plan was changed', StoppedByAdmin: 'it was stopped by an admin', PlanDoesNotFit: 'the plan no longer fits their usage', PlanUnavailable: 'the plan is no longer available to them' }
 const endedText = computed(() => {
   const reason = subscription.value?.cancellationReason
@@ -265,14 +266,21 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
             >
               Record payment
             </Button>
-            <Button disabled title="Comes with a later update">Change plan</Button>
+            <Button
+              v-if="changingPlan && auth.can(Permissions.OrganizationsCreate)"
+              variant="outline"
+              data-test="choose-plan"
+              @click="router.push({ name: 'organization-choose-plan', params: { id: organization.id } })"
+            >
+              Change plan
+            </Button>
             <Button variant="outline" size="icon" disabled aria-label="More actions" title="Comes with a later update"><Ellipsis /></Button>
           </div>
         </div>
       </div>
 
       <AppAlert v-if="ended" variant="attention" :title="subscription ? 'This subscription has ended.' : 'This organization has no plan yet.'" data-test="no-plan-banner">
-        <p class="m-0 text-[13px]">{{ subscription ? `${endedText} A new plan can be given once plan changes arrive.`.trim() : 'Assigning a plan comes with a later update.' }}</p>
+        <p v-if="endedText" class="m-0 text-[13px]">{{ endedText }}</p>
       </AppAlert>
 
       <Card class="gap-0 p-0" data-test="status-card">

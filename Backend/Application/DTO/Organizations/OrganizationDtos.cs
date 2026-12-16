@@ -104,3 +104,57 @@ public sealed class OrganizationPlanFeatureDto
     /// <summary>Price of one extra unit; null when the feature sells no extras.</summary>
     public decimal? ExtraUnitAmount { get; set; }
 }
+
+public sealed class ChoosePlanRequest
+{
+    public Guid PlanId { get; set; }
+    public List<OrganizationExtraRequest> Extras { get; set; } = [];
+    public string? Reason { get; set; }
+}
+
+public sealed class ChoosePlanResultDto
+{
+    public Guid SubscriptionId { get; set; }
+    public SubscriptionStatus SubscriptionStatus { get; set; }
+    public bool IsCurrent { get; set; }
+    public Guid InvoiceId { get; set; }
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public InvoiceKind InvoiceKind { get; set; }
+    public InvoiceStatus InvoiceStatus { get; set; }
+    public Currency Currency { get; set; }
+    public decimal InvoiceTotal { get; set; }
+    public DateOnly DueOn { get; set; }
+}
+
+public sealed class FitCheckRequest
+{
+    public Guid PlanId { get; set; }
+    public List<OrganizationExtraRequest> Extras { get; set; } = [];
+}
+
+/// <summary>Always empty for now; T35 adds real usage checks (see "Fit check" in the roadmap).</summary>
+public sealed class FitCheckResultDto
+{
+    public List<string> Errors { get; set; } = [];
+}
+
+/// <summary>What changing plan would credit from the current subscription, before anything is submitted.</summary>
+public sealed class UnusedAmountPreviewDto
+{
+    public Currency? Currency { get; set; }
+    public decimal Total { get; set; }
+    public List<UnusedAmountLineDto> Lines { get; set; } = [];
+}
+
+public sealed class UnusedAmountLineDto
+{
+    public string Description { get; set; } = string.Empty;
+    public string InvoiceNumber { get; set; } = string.Empty;
+    public InvoiceKind InvoiceKind { get; set; }
+    public DateOnly PeriodStart { get; set; }
+    public DateOnly PeriodLastDay { get; set; }
+    public decimal Amount { get; set; }
+    public int RemainingDays { get; set; }
+    public int PeriodDays { get; set; }
+    public decimal Credit { get; set; }
+}

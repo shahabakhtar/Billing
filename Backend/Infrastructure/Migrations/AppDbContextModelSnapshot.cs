@@ -1783,7 +1783,7 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<int>("Currency")
                         .HasColumnType("integer");
 
-                    b.Property<Guid>("FromSubscriptionId")
+                    b.Property<Guid?>("FromSubscriptionId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Reason")
@@ -2993,8 +2993,7 @@ namespace Billing.Infrastructure.Migrations
                     b.HasOne("Billing.Core.Domain.Entities.Billing.TenantSubscription", null)
                         .WithMany()
                         .HasForeignKey("FromSubscriptionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Billing.Core.Domain.Entities.Billing.BillingPlanPrice", null)
                         .WithMany()

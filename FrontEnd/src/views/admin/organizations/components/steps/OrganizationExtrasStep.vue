@@ -40,7 +40,7 @@ function change(id: string, by: number, step: number, max: number) {
           · {{ plan.trialDays ? `${plan.trialDays}-day trial` : 'No trial' }}
         </span>
       </span>
-      <Button variant="outline" size="sm" data-test="change-plan" @click="emit('changePlan')">Change plan</Button>
+      <Button type="button" variant="outline" size="sm" data-test="change-plan" @click="emit('changePlan')">Change plan</Button>
     </div>
 
     <p class="m-0 text-[13px] text-muted-foreground">
@@ -64,6 +64,7 @@ function change(id: string, by: number, step: number, max: number) {
           </span>
           <div class="flex items-center gap-2">
             <Button
+              type="button"
               variant="outline"
               size="icon-sm"
               :aria-label="`Fewer ${unitLabel(item.feature)}`"
@@ -86,6 +87,7 @@ function change(id: string, by: number, step: number, max: number) {
               @update:model-value="value => setText(item.feature.applicationFeatureId, String(value))"
             />
             <Button
+              type="button"
               variant="outline"
               size="icon-sm"
               :aria-label="`More ${unitLabel(item.feature)}`"

@@ -14,12 +14,15 @@ public class AdminOrganizationsController : BaseController
 {
     private readonly OrganizationService _organizations;
     private readonly OrganizationReadService _reads;
+    private readonly ChoosePlanService _choosePlan;
 
-    public AdminOrganizationsController(OrganizationService organizations, OrganizationReadService reads, ControllerInjector controllerInjector)
+    public AdminOrganizationsController(
+        OrganizationService organizations, OrganizationReadService reads, ChoosePlanService choosePlan, ControllerInjector controllerInjector)
         : base(controllerInjector)
     {
         _organizations = organizations;
         _reads = reads;
+        _choosePlan = choosePlan;
     }
 
     [HttpPost("organizations/list")]
@@ -69,4 +72,19 @@ public class AdminOrganizationsController : BaseController
     [RequiredPermissions(Permissions.OrganizationsCreate)]
     public Task<CreatedOrganizationDto> Create([FromBody] CreateOrganizationRequest request, CancellationToken cancellationToken)
         => _organizations.Create(request, cancellationToken);
+
+    [HttpPost("organizations/{id:guid}/choose-plan/fit-check")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task<FitCheckResultDto> CheckPlanFit(Guid id, [FromBody] FitCheckRequest request, CancellationToken cancellationToken)
+        => _choosePlan.CheckFit(id, request, cancellationToken);
+
+    [HttpGet("organizations/{id:guid}/choose-plan/unused-amount")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task<UnusedAmountPreviewDto> PreviewUnusedAmount(Guid id, CancellationToken cancellationToken)
+        => _choosePlan.PreviewUnusedAmount(id, cancellationToken);
+
+    [HttpPost("organizations/{id:guid}/choose-plan")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task<ChoosePlanResultDto> ChoosePlan(Guid id, [FromBody] ChoosePlanRequest request, CancellationToken cancellationToken)
+        => _choosePlan.Choose(id, request, cancellationToken);
 }

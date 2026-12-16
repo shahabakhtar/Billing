@@ -55,7 +55,7 @@ const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
   <DataTable v-else label="Admins with this role" :rows="rows" :loading="loading" :loaded="loaded" :skeleton-rows="3">
     <TableColumn field="name" label="Name">
       <template #default="{ row }">
-        <UserIdentity :name="row.name" :email="row.email" :first-name="row.firstName" :last-name="row.lastName" :avatar="row.avatar" :you="row.isYou" />
+        <UserIdentity :name="row.name" :email="row.email" :first-name="row.firstName" :last-name="row.lastName" :avatar="row.avatar" :color="row.color" :you="row.isYou" />
       </template>
     </TableColumn>
     <TableColumn field="status" label="Status">
@@ -69,7 +69,7 @@ const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
     <TableColumn field="lastSignIn" label="Last sign-in" class="text-muted-foreground" />
     <template #mobile="{ row }">
       <div class="flex flex-col gap-2">
-        <UserIdentity :name="row.name" :email="row.email" :first-name="row.firstName" :last-name="row.lastName" :avatar="row.avatar" :you="row.isYou" />
+        <UserIdentity :name="row.name" :email="row.email" :first-name="row.firstName" :last-name="row.lastName" :avatar="row.avatar" :color="row.color" :you="row.isYou" />
         <div class="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 pl-[46px] text-[13px] text-muted-foreground">
           <span class="inline-flex items-center gap-2 text-foreground">
             <StatusDot :tone="statusTone[row.status]" />

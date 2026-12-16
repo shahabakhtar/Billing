@@ -77,7 +77,7 @@ async function fillUpToReview(view: Awaited<ReturnType<typeof mountView>>['view'
   await view.find('[data-test="owner-last-name"]').setValue('Khan')
   await view.find('[data-test="next"]').trigger('click')
   await flushPromises()
-  await view.find('[data-test="choose-Business"]').trigger('click')
+  await view.find('[data-test="plan-option-Business"]').trigger('click')
   await flushPromises()
   await view.find('[data-test="more-users"]').trigger('click')
   await view.find('[data-test="next"]').trigger('click')
@@ -112,11 +112,17 @@ describe('OrganizationCreateView', () => {
 
     expect(listPlanOptions).toHaveBeenLastCalledWith('PK', { page: 1, size: 10, search: '', interval: null, seatBillingModel: null, hasTrial: null })
 
-    await view.find('[data-test="filter-Billing-Yearly"]').trigger('click')
+    await view.find('[data-test="filter-Billing"]').trigger('click')
+    await flushPromises()
+    const yearly = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(item => item.textContent?.includes('Yearly'))
+    yearly!.click()
     await flushPromises()
     expect(listPlanOptions).toHaveBeenLastCalledWith('PK', expect.objectContaining({ page: 1, interval: 'Yearly' }))
 
-    await view.find('[data-test="filter-Trial-yes"]').trigger('click')
+    await view.find('[data-test="filter-Trial"]').trigger('click')
+    await flushPromises()
+    const withTrial = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(item => item.textContent?.includes('With trial'))
+    withTrial!.click()
     await flushPromises()
     expect(listPlanOptions).toHaveBeenLastCalledWith('PK', expect.objectContaining({ interval: 'Yearly', hasTrial: true }))
 

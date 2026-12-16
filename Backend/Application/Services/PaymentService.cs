@@ -13,9 +13,11 @@ using Billing.Core.Domain.Entities.Billing;
 namespace Billing.Application.Services;
 
 /// <summary>
-/// Records a cash or bank transfer payment of a first or renewal invoice, always in full. A first invoice starts its
-/// period on the payment date, ends the trial that day and makes its extras usable. A renewal paid by its due date keeps
-/// its dates; paid later, its cycle restarts on the payment date. It cannot be undone.
+/// Records a cash or bank transfer payment of a first, renewal or plan change invoice, always in full. A first invoice
+/// starts its period on the payment date, ends the trial that day and makes its extras usable. A renewal paid by its due
+/// date keeps its dates; paid later, its cycle restarts on the payment date. A plan change invoice's subscription is
+/// already current when it is created, so paying it is no different from paying any other first invoice. It cannot be
+/// undone.
 /// </summary>
 public sealed class PaymentService
 {
@@ -159,9 +161,8 @@ public sealed class PaymentService
             throw new UserVisibleException(AlreadyPaidMessage, showToast: true);
         if (invoice.Status is not (InvoiceStatus.Open or InvoiceStatus.Overdue))
             throw new UserVisibleException(NotPayableMessage, showToast: true);
-        // Plan change invoices move their periods differently; they are added with that feature.
-        if (invoice.Kind is not (InvoiceKind.First or InvoiceKind.Renewal))
-            throw new UserVisibleException("Payments can only be recorded on first and renewal invoices for now.", showToast: true);
+        if (invoice.Kind is not (InvoiceKind.First or InvoiceKind.Renewal or InvoiceKind.PlanChange))
+            throw new UserVisibleException("Payments can only be recorded on first, renewal and plan change invoices for now.", showToast: true);
 
         var gateway = invoice.BillingGatewayId is { } gatewayId
             ? await _gateways.GetBySpec(new GatewaySpecification { Id = gatewayId })

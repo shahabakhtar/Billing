@@ -379,3 +379,65 @@ export function listPlanOptions(countryCode: string, query: PlanOptionsQuery) {
 export function createOrganization(request: CreateOrganizationRequest) {
   return api.post<CreatedOrganization>('/api/admin/organizations', request)
 }
+
+export interface ChoosePlanRequest {
+  planId: string
+  extras: { applicationFeatureId: string, quantity: number }[]
+  reason: string
+}
+
+export interface ChoosePlanResult {
+  subscriptionId: string
+  subscriptionStatus: SubscriptionStatus
+  isCurrent: boolean
+  invoiceId: string
+  invoiceNumber: string
+  invoiceKind: InvoiceKind
+  invoiceStatus: InvoiceStatus
+  currency: CurrencyCode
+  invoiceTotal: number
+  dueOn: string
+}
+
+export interface FitCheckResult {
+  errors: string[]
+}
+
+export interface UnusedAmountLine {
+  description: string
+  invoiceNumber: string
+  invoiceKind: InvoiceKind
+  periodStart: string
+  periodLastDay: string
+  amount: number
+  remainingDays: number
+  periodDays: number
+  credit: number
+}
+
+export interface UnusedAmountPreview {
+  currency: CurrencyCode | null
+  total: number
+  lines: UnusedAmountLine[]
+}
+
+/** POST /api/admin/organizations/{id}/choose-plan/fit-check: always empty for now; T35 adds real usage checks. Needs `create_organizations`. */
+export function checkPlanFit(id: string, request: { planId: string, extras: { applicationFeatureId: string, quantity: number }[] }) {
+  return api.post<FitCheckResult>(`${organization(id)}/choose-plan/fit-check`, request)
+}
+
+/**
+ * GET /api/admin/organizations/{id}/choose-plan/unused-amount: what changing plan would credit from the current
+ * subscription, before anything is submitted. Empty unless the current subscription is Active. Needs `create_organizations`.
+ */
+export function previewUnusedAmount(id: string) {
+  return api.get<UnusedAmountPreview>(`${organization(id)}/choose-plan/unused-amount`)
+}
+
+/**
+ * POST /api/admin/organizations/{id}/choose-plan: restart a cancelled organization, or change plan for a Trialing,
+ * Active or Grace one. Cancels the current subscription at once and creates the new one as current. Needs `create_organizations`.
+ */
+export function choosePlan(id: string, request: ChoosePlanRequest) {
+  return api.post<ChoosePlanResult>(`${organization(id)}/choose-plan`, request)
+}
