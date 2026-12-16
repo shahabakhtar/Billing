@@ -27,7 +27,10 @@ public static class FirstSubscription
         IReadOnlyCollection<ProductApplication> applications,
         IReadOnlyCollection<OrganizationExtraRequest> extras,
         InvoiceParties parties,
-        DateTime now)
+        DateTime now,
+        bool allowTrial = true,
+        bool isCurrent = true,
+        InvoiceKind kind = InvoiceKind.First)
     {
         var subscriptionId = Guid.NewGuid();
         var subscription = new TenantSubscription
@@ -37,7 +40,7 @@ public static class FirstSubscription
             BillingPlanVersionId = version.Id,
             BillingPlanPriceId = price.Id,
             CountryCode = countryCode,
-            IsCurrent = true,
+            IsCurrent = isCurrent,
             StartedAt = now,
             CreatedAt = now
         };
@@ -98,7 +101,8 @@ public static class FirstSubscription
         }
 
         var total = lines.Sum(line => line.LineTotal);
-        var terms = FirstInvoiceTerms.For(DateOnly.FromDateTime(now), plan.Interval, version.TrialDays, total);
+        var trialDays = allowTrial ? version.TrialDays : 0;
+        var terms = FirstInvoiceTerms.For(DateOnly.FromDateTime(now), plan.Interval, trialDays, total);
         var paid = terms.InvoiceStatus == InvoiceStatus.Paid;
 
         subscription.Status = terms.SubscriptionStatus;
@@ -138,7 +142,7 @@ public static class FirstSubscription
             BillingPlanVersionId = version.Id,
             BillingPlanPriceId = price.Id,
             BillingGatewayId = price.BillingGatewayId,
-            Kind = InvoiceKind.First,
+            Kind = kind,
             Status = terms.InvoiceStatus,
             Currency = price.Currency,
             Total = total,

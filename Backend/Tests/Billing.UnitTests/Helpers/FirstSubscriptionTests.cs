@@ -155,4 +155,30 @@ public class FirstSubscriptionTests
         Assert.Equal(Now, result.Invoice.PaidAt);
         Assert.Equal(0, result.Invoice.Total);
     }
+
+    [Fact]
+    public void WithTrialDaysOnThePlan_ButAllowTrialFalse_IsPendingDueInSevenDays_NotTrialing()
+    {
+        var result = FirstSubscription.Build(OrganizationId, "PK", _plan, _version, _price, [_suites], [], Parties, Now, allowTrial: false);
+
+        Assert.Equal(SubscriptionStatus.Pending, result.Subscription.Status);
+        Assert.Null(result.Subscription.TrialEndsAt);
+        Assert.Equal(DateOnly.FromDateTime(Now).AddDays(7), result.Invoice.DueOn);
+    }
+
+    [Fact]
+    public void IsCurrentFalse_BuildsAWaitingSubscription()
+    {
+        var result = FirstSubscription.Build(OrganizationId, "PK", _plan, _version, _price, [_suites], [], Parties, Now, isCurrent: false);
+
+        Assert.False(result.Subscription.IsCurrent);
+    }
+
+    [Fact]
+    public void KindPlanChange_SetsTheInvoicesKind()
+    {
+        var result = FirstSubscription.Build(OrganizationId, "PK", _plan, _version, _price, [_suites], [], Parties, Now, kind: InvoiceKind.PlanChange);
+
+        Assert.Equal(InvoiceKind.PlanChange, result.Invoice.Kind);
+    }
 }

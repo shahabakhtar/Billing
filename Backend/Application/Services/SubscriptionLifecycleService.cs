@@ -24,7 +24,7 @@ public class SubscriptionLifecycleService
     {
         var today = BillingPeriod.Today(_clock);
         var ids = await _subscriptions.GetListBySpec(
-            new SubscriptionSpecification { IsCurrent = true, InvoiceToMoveOn = today, IgnoreQueryFilters = true },
+            new SubscriptionSpecification { InvoiceToMoveOn = today, IgnoreQueryFilters = true },
             subscription => subscription.Id);
 
         var changed = 0;
@@ -53,7 +53,7 @@ public class SubscriptionLifecycleService
     private void Move(TenantSubscription subscription, DateOnly today)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
-        foreach (var invoice in subscription.Invoices.Where(invoice => invoice.Kind is InvoiceKind.First or InvoiceKind.Renewal))
+        foreach (var invoice in subscription.Invoices.Where(invoice => invoice.Kind is InvoiceKind.First or InvoiceKind.Renewal or InvoiceKind.PlanChange))
         {
             var status = UnpaidInvoiceStage.On(invoice.Status, invoice.DueOn, today);
             if (status == invoice.Status)
