@@ -23,13 +23,16 @@ public class RenewalService
     private readonly IInvoiceRepository _invoices;
     private readonly ICompanyProfileRepository _company;
     private readonly IEmailService _emails;
+    private readonly IPolarClient _polar;
+    private readonly PolarPaymentService _polarPayments;
     private readonly TimeProvider _clock;
     private readonly ILogger<RenewalService> _logger;
 
     public RenewalService(
         ISubscriptionRepository subscriptions, IOrganizationRepository organizations, IPlanRepository plans,
         IApplicationRepository applications, IRegionRepository regions, IInvoiceRepository invoices,
-        ICompanyProfileRepository company, IEmailService emails, TimeProvider clock, ILogger<RenewalService> logger)
+        ICompanyProfileRepository company, IEmailService emails, IPolarClient polar,
+        PolarPaymentService polarPayments, TimeProvider clock, ILogger<RenewalService> logger)
     {
         _subscriptions = subscriptions;
         _organizations = organizations;
@@ -39,6 +42,8 @@ public class RenewalService
         _invoices = invoices;
         _company = company;
         _emails = emails;
+        _polar = polar;
+        _polarPayments = polarPayments;
         _clock = clock;
         _logger = logger;
     }
@@ -87,20 +92,26 @@ public class RenewalService
         if (!organization.IsActive)
             return await Cancel(subscription, SubscriptionCancellationReason.StoppedByAdmin, now, cancellationToken);
 
+        var switchedOff = await _plans.GetBySpec(new PlanSpecification { Id = planId, IsActive = false });
+        if (switchedOff != null)
+            return await Cancel(subscription, SubscriptionCancellationReason.StoppedByAdmin, now, cancellationToken, organization, switchedOff.Name);
+
         var region = await _regions.GetRegionForCountryAsync(organization.Detail.CountryCode, cancellationToken);
         var plan = region == null ? null : await _plans.GetBySpec(new PlanSpecification
         {
             Id = planId,
-            CashPriceRegionId = region.Id,
+            AnyPriceRegionId = region.Id,
             IncludeApplications = true,
             IncludePrices = true
         });
-        // A plan switched off lets paid subscriptions run to their cycle end; it is not renewed.
-        if (plan == null && await _plans.GetBySpec(new PlanSpecification { Id = planId, IsActive = false }) != null)
-            return await Cancel(subscription, SubscriptionCancellationReason.StoppedByAdmin, now, cancellationToken);
 
         var version = plan?.Versions.SingleOrDefault(item => item.IsCurrent);
-        var price = version == null ? null : BillingPricing.CashPrice(version, region!.Id);
+        var cashPrice = version == null ? null : BillingPricing.CashPrice(version, region!.Id);
+        var polarPrice = version == null ? null : BillingPricing.PolarPrice(version, region!.Id);
+        var savedCard = polarPrice != null
+            && !string.IsNullOrEmpty(organization.PolarCustomerId)
+            && await _polar.HasSavedPaymentMethodAsync(organization.PolarCustomerId, cancellationToken);
+        var price = savedCard ? polarPrice : cashPrice;
         if (plan == null || version == null || price == null)
             return await Cancel(subscription, SubscriptionCancellationReason.PlanUnavailable, now, cancellationToken);
 
@@ -123,18 +134,32 @@ public class RenewalService
         built.Invoice.Number = InvoiceNumber.Format(now.Year, await _invoices.NextNumberAsync(now.Year, cancellationToken));
         _subscriptions.TrackNew(built.Added);
         _subscriptions.Remove(built.Removed);
-        if (owner != null)
-            await _emails.QueueAsync(owner.Email, $"{owner.FirstName} {owner.LastName}".Trim(),
+        var ownerName = owner == null ? "" : $"{owner.FirstName} {owner.LastName}".Trim();
+        if (owner != null && (!savedCard || built.Invoice.Total == 0))
+            await _emails.QueueAsync(owner.Email, ownerName,
                 RenewalInvoiceEmail.From(owner.FirstName, organization.Name, plan, built, CompanyDetails(company)), built.Invoice.Id);
         if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
             return false;
         await transaction.CommitAsync(cancellationToken);
+
+        if (savedCard && built.Invoice.Total > 0)
+            await _polarPayments.ChargeRenewalAsync(
+                built.Invoice, organization, owner?.Email ?? "", ownerName, owner?.FirstName ?? "", cancellationToken);
         return true;
     }
 
-    private async Task<bool> Cancel(TenantSubscription subscription, SubscriptionCancellationReason reason, DateTime now, CancellationToken cancellationToken)
+    private async Task<bool> Cancel(
+        TenantSubscription subscription, SubscriptionCancellationReason reason, DateTime now, CancellationToken cancellationToken,
+        Organization? organization = null, string? planName = null)
     {
         subscription.Cancel(reason, now);
+        var owner = organization?.Detail?.OwnerUser;
+        if (planName != null && owner != null)
+        {
+            var company = await _company.GetProfileAsync(cancellationToken);
+            await _emails.QueueAsync(owner.Email, $"{owner.FirstName} {owner.LastName}".Trim(),
+                new SubscriptionEndedEmail(owner.FirstName, organization!.Name, planName, CompanyDetails(company)));
+        }
         return await _subscriptions.TrySaveChangesAsync(cancellationToken);
     }
 

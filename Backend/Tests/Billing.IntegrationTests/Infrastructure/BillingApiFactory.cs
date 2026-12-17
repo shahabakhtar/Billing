@@ -1,6 +1,9 @@
+﻿using Billing.Application.Abstractions;
 using DotNet.Testcontainers.Builders;
+using Microsoft.Extensions.DependencyInjection;
 using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Testcontainers.PostgreSql;
@@ -34,6 +37,8 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
     /// <summary>Reads what the API sent. Available after the fixture has started.</summary>
     public MailpitClient Mailpit { get; private set; } = null!;
 
+    public FakePolarClient Polar { get; } = new();
+
     public string MailpitHost => _mailpit.Hostname;
     public int MailpitSmtpMappedPort => _mailpit.GetMappedPublicPort(MailpitSmtpPort);
 
@@ -65,6 +70,9 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
             ["FileStorage:Type"] = "LocalStorage",
             ["FileStorage:LocalStorage:UploadPath"] = _uploadPath
         }));
+
+        builder.ConfigureTestServices(services =>
+            services.AddSingleton<IPolarClient>(Polar));
     }
 
     public async Task InitializeAsync()

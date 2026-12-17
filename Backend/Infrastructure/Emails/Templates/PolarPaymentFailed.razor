@@ -1,0 +1,28 @@
+@inherits EmailTemplate<PolarPaymentFailedEmail>
+
+<EmailLayout Title="Your payment could not be processed"
+             Preheader="@($"{Model.Amount} for {Model.PlanName} is due {Date(Model.DueOn)}")"
+             Footer="@CompanyLine">
+  <p>Hi @Model.FirstName,</p>
+  <p>The payment for the <b>@Model.PlanName</b> plan on @Model.OrganizationName could not be processed. You can pay invoice @Model.InvoiceNumber with the button below.</p>
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e5e7eb;border-radius:8px;margin:0 0 18px;font-size:14px">
+    <tr>
+      <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280;border-bottom:1px solid #f0f1f3">Amount</th>
+      <td align="right" style="padding:8px 16px;font-weight:600;border-bottom:1px solid #f0f1f3">@Model.Amount</td>
+    </tr>
+    <tr>
+      <th align="left" style="padding:8px 16px;font-weight:400;color:#6b7280">Due</th>
+      <td align="right" style="padding:8px 16px;font-weight:600">@Date(Model.DueOn)</td>
+    </tr>
+  </table>
+
+  <EmailButton Label="Pay now" Href="@Model.PayNowUrl" />
+
+  <p style="margin:0;color:#374151">The @(string.IsNullOrWhiteSpace(Model.Company.Name) ? "Billing" : Model.Company.Name) team</p>
+</EmailLayout>
+
+@code {
+    private string? CompanyLine => string.Join(" · ", new[] { Model.Company.Name, Model.Company.Address }.Where(value => !string.IsNullOrWhiteSpace(value)));
+    private static string Date(DateOnly date) => date.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+}

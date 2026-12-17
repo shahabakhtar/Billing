@@ -7,6 +7,7 @@ using Billing.Application.Exceptions;
 using Billing.Application.Specifications;
 using Billing.Core.Domain.Billing;
 using Billing.Core.Domain.Entities.Billing;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Billing.Application.Services;
@@ -20,6 +21,7 @@ public sealed class PolarPaymentService
     private readonly IEmailService _emails;
     private readonly AdminPortalConfig _portal;
     private readonly ICompanyProfileRepository _company;
+    private readonly ILogger<PolarPaymentService> _logger;
 
     public PolarPaymentService(
         IInvoiceRepository invoices,
@@ -28,7 +30,8 @@ public sealed class PolarPaymentService
         IPolarClient polar,
         IEmailService emails,
         IOptions<AdminPortalConfig> portal,
-        ICompanyProfileRepository company)
+        ICompanyProfileRepository company,
+        ILogger<PolarPaymentService> logger)
     {
         _invoices = invoices;
         _organizations = organizations;
@@ -37,6 +40,7 @@ public sealed class PolarPaymentService
         _emails = emails;
         _portal = portal.Value;
         _company = company;
+        _logger = logger;
     }
 
     /// <summary>
@@ -61,6 +65,103 @@ public sealed class PolarPaymentService
             companyDetails);
 
         await _emails.QueueAsync(ownerEmail, ownerName, email, invoice.Id);
+    }
+
+    /// <summary>
+    /// Charges a renewal on the saved card. No card, a bank check, or a decline sends an email instead.
+    /// A successful charge waits for the order.paid webhook.
+    /// </summary>
+    public async Task ChargeRenewalAsync(BillingInvoice invoice, Organization organization, string ownerEmail, string ownerName, string ownerFirstName, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(organization.PolarCustomerId))
+        {
+            await SendPayEmailAsync();
+            return;
+        }
+
+        PolarChargeResult result;
+        try
+        {
+            result = await _polar.ChargeOffSessionAsync(
+                organization.PolarCustomerId, invoice.Total, invoice.Currency.ToString(), invoice.Id, invoice.Number, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            // The invoice is already saved. A Polar failure must still leave the owner a way to pay.
+            _logger.LogWarning(exception, "Polar off-session charge failed for invoice {InvoiceId}.", invoice.Id);
+            await SendPayEmailAsync();
+            return;
+        }
+
+        if (result.Succeeded)
+            return;
+
+        if (result.GatewayFlagMissing)
+        {
+            _logger.LogWarning("Polar off-session charges are not enabled. Invoice {InvoiceId} was emailed instead.", invoice.Id);
+            await SendPayEmailAsync();
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ownerEmail))
+            return;
+
+        if (result.RequiresAction && !string.IsNullOrWhiteSpace(result.ActionUrl))
+            await QueueActionRequiredEmailAsync(invoice, ownerEmail, ownerName, ownerFirstName, organization.Name, result.ActionUrl, ct);
+        else if (result.RequiresAction)
+            await QueueInvoiceEmailAsync(invoice, ownerEmail, ownerName, ownerFirstName, organization.Name, ct);
+        else
+            await QueuePaymentFailedEmailAsync(invoice, ownerEmail, ownerName, ownerFirstName, organization.Name, ct);
+
+        await _invoices.SaveChangesAsync(ct);
+        return;
+
+        async Task SendPayEmailAsync()
+        {
+            if (string.IsNullOrWhiteSpace(ownerEmail))
+                return;
+            await QueueInvoiceEmailAsync(invoice, ownerEmail, ownerName, ownerFirstName, organization.Name, ct);
+            await _invoices.SaveChangesAsync(ct);
+        }
+    }
+
+    private async Task QueueActionRequiredEmailAsync(BillingInvoice invoice, string ownerEmail, string ownerName, string ownerFirstName, string organizationName, string actionUrl, CancellationToken ct)
+    {
+        var email = new PolarActionRequiredEmail(
+            ownerFirstName,
+            organizationName,
+            invoice.PlanNameSnapshot,
+            invoice.Number,
+            CurrencyRules.Format(invoice.Total, invoice.Currency),
+            invoice.DueOn,
+            actionUrl,
+            await CompanyDetailsAsync(ct));
+        await _emails.QueueAsync(ownerEmail, ownerName, email, invoice.Id);
+    }
+
+    private async Task QueuePaymentFailedEmailAsync(BillingInvoice invoice, string ownerEmail, string ownerName, string ownerFirstName, string organizationName, CancellationToken ct)
+    {
+        var email = new PolarPaymentFailedEmail(
+            ownerFirstName,
+            organizationName,
+            invoice.PlanNameSnapshot,
+            invoice.Number,
+            CurrencyRules.Format(invoice.Total, invoice.Currency),
+            invoice.DueOn,
+            _portal.PayLink(invoice.Id),
+            await CompanyDetailsAsync(ct));
+        await _emails.QueueAsync(ownerEmail, ownerName, email, invoice.Id);
+    }
+
+    private async Task<WelcomeEmailCompany> CompanyDetailsAsync(CancellationToken ct)
+    {
+        var company = await _company.GetProfileAsync(ct);
+        var address = company?.Address == null ? string.Empty : company.Address.ToText(company.Address.Country?.Name);
+        return new WelcomeEmailCompany(company?.Name ?? string.Empty, company?.Email ?? string.Empty, company?.PhoneNumber ?? string.Empty, address);
     }
 
     /// <summary>

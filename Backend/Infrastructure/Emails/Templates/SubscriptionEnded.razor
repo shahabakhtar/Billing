@@ -1,0 +1,13 @@
+@inherits EmailTemplate<SubscriptionEndedEmail>
+
+<EmailLayout Title="Your subscription has ended"
+             Preheader="@($"{Model.PlanName} for {Model.OrganizationName} is no longer on sale")"
+             Footer="@CompanyLine">
+  <p>Hi @Model.FirstName,</p>
+  <p>The <b>@Model.PlanName</b> plan for @Model.OrganizationName is no longer on sale, so the subscription has ended. Your data is kept.</p>
+  <p style="margin:0;color:#374151">The @(string.IsNullOrWhiteSpace(Model.Company.Name) ? "Billing" : Model.Company.Name) team</p>
+</EmailLayout>
+
+@code {
+    private string? CompanyLine => string.Join(" · ", new[] { Model.Company.Name, Model.Company.Address }.Where(value => !string.IsNullOrWhiteSpace(value)));
+}

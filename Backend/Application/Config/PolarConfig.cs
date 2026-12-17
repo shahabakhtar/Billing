@@ -6,4 +6,5 @@ public sealed class PolarConfig
     public string AccessToken { get; set; } = string.Empty;
     public string WebhookSecret { get; set; } = string.Empty;
     public string ProductId { get; set; } = string.Empty;
+    public string OrgSlug { get; set; } = string.Empty;
 }

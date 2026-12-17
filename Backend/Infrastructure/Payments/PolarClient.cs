@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Billing.Application.Abstractions;
 using Billing.Application.Config;
+using Billing.Application.Exceptions;
 using Microsoft.Extensions.Options;
 
 namespace Billing.Infrastructure.Payments;
@@ -82,6 +83,70 @@ public sealed class PolarClient : IPolarClient
         return new PolarCheckoutSession(session.Id, session.Url);
     }
 
+    public async Task<PolarChargeResult> ChargeOffSessionAsync(string customerId, decimal amount, string currency, Guid invoiceId, string invoiceNumber, CancellationToken ct = default)
+    {
+        var amountInt = (long)Math.Round(amount * 100);
+        var orderBody = new
+        {
+            customer_id = customerId,
+            product_id = _config.ProductId,
+            currency = currency.ToLowerInvariant(),
+            amount = amountInt,
+            description = $"Invoice {invoiceNumber}",
+            metadata = new Dictionary<string, string> { ["invoice_id"] = invoiceId.ToString(), ["invoice_number"] = invoiceNumber }
+        };
+
+        var created = await PostAsync("orders/", orderBody, ct);
+        if (!created.IsSuccessStatusCode)
+            throw new UserVisibleException(await ErrorMessageAsync(created, ct));
+
+        var order = await Deserialize<PolarOrderResponse>(created, ct);
+        var finalized = await PostAsync($"orders/{order.Id}/finalize", new { }, ct);
+        var body = await finalized.Content.ReadAsStringAsync(ct);
+        var statusCode = (int)finalized.StatusCode;
+
+        if (statusCode == 200)
+            return new PolarChargeResult(ReadString(body, "status") == "paid", false, false, null);
+
+        if (statusCode >= 500)
+            throw new UserVisibleException(ReadFailure(body).Message);
+
+        var code = ErrorCode(body);
+        if (statusCode == 402 && code.Contains("PaymentActionRequired", StringComparison.OrdinalIgnoreCase))
+            return new PolarChargeResult(false, true, false, PortalPayUrl(order.Id));
+
+        if (statusCode == 402)
+            return new PolarChargeResult(false, false, false, null);
+
+        if (statusCode == 403 && code.Contains("OffSessionChargesNotEnabled", StringComparison.OrdinalIgnoreCase))
+            return new PolarChargeResult(false, false, true, null);
+
+        throw new UserVisibleException(ReadFailure(body).Message);
+    }
+
+    public async Task<bool> HasSavedPaymentMethodAsync(string customerId, CancellationToken ct = default)
+    {
+        var response = await _http.GetAsync($"customers/{customerId}/payment-methods", ct);
+        if (!response.IsSuccessStatusCode)
+            throw new UserVisibleException(await ErrorMessageAsync(response, ct));
+
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        return document.RootElement.TryGetProperty("items", out var items)
+            && items.ValueKind == JsonValueKind.Array
+            && items.GetArrayLength() > 0;
+    }
+
+    private string PortalPayUrl(string orderId)
+    {
+        if (string.IsNullOrWhiteSpace(_config.OrgSlug))
+            throw new UserVisibleException("Payment:Polar:OrgSlug is required to confirm a card payment.");
+
+        var host = _config.BaseUrl.Contains("sandbox", StringComparison.OrdinalIgnoreCase)
+            ? "https://sandbox.polar.sh"
+            : "https://polar.sh";
+        return $"{host}/{Uri.EscapeDataString(_config.OrgSlug)}/portal/orders/{orderId}/pay";
+    }
+
     public bool VerifyWebhookSignature(string webhookId, string webhookTimestamp, string webhookSignature, string rawBody)
     {
         if (string.IsNullOrEmpty(_config.WebhookSecret))
@@ -114,7 +179,74 @@ public sealed class PolarClient : IPolarClient
         return JsonSerializer.Deserialize<T>(stream, JsonOptions)!;
     }
 
+    private static async Task<string> ErrorMessageAsync(HttpResponseMessage response, CancellationToken ct)
+        => ReadFailure(await response.Content.ReadAsStringAsync(ct)).Message;
+
+    private static (string Message, bool RequiresAction, string? Url) ReadFailure(string body)
+    {
+        const string fallback = "Polar could not charge the saved card.";
+        if (string.IsNullOrWhiteSpace(body))
+            return (fallback, false, null);
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            var message = ReadString(root, "detail");
+            if (string.IsNullOrWhiteSpace(message))
+                message = ErrorCode(root);
+            return (string.IsNullOrWhiteSpace(message) ? fallback : message, false, null);
+        }
+        catch (JsonException)
+        {
+            return (body, body.Contains("PaymentActionRequired", StringComparison.OrdinalIgnoreCase), null);
+        }
+    }
+
+    private static string ErrorCode(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return ErrorCode(document.RootElement);
+        }
+        catch (JsonException)
+        {
+            return body;
+        }
+    }
+
+    private static string ErrorCode(JsonElement root)
+    {
+        foreach (var name in new[] { "error", "code", "type" })
+        {
+            var value = ReadString(root, name);
+            if (string.IsNullOrWhiteSpace(value))
+                continue;
+            var slash = value.LastIndexOf('/');
+            return slash >= 0 ? value[(slash + 1)..] : value;
+        }
+        return "";
+    }
+
+    private static string? ReadString(string json, string name)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return ReadString(document.RootElement, name);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ReadString(JsonElement root, string name)
+        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
     private sealed record PolarCustomerResponse([property: JsonPropertyName("id")] string Id);
+    private sealed record PolarOrderResponse([property: JsonPropertyName("id")] string Id);
     private sealed record PolarCheckoutResponse(
         [property: JsonPropertyName("id")] string Id,
         [property: JsonPropertyName("url")] string Url);
