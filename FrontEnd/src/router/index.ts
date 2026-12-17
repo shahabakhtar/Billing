@@ -36,6 +36,18 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
+    path: '/pay/:invoiceId',
+    name: 'pay-invoice',
+    component: () => import('@/views/payment/PayInvoiceView.vue'),
+    meta: { title: 'Pay invoice' },
+  },
+  {
+    path: '/payment/success',
+    name: 'payment-success',
+    component: () => import('@/views/payment/PaymentSuccessView.vue'),
+    meta: { title: 'Payment successful' },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/views/not-found/NotFoundView.vue'),

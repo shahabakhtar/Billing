@@ -5,6 +5,7 @@ namespace Billing.Application.Specifications;
 public sealed class GatewaySpecification : BaseSpecification<BillingGateway>
 {
     public Guid? Id { get; set; }
+    public string? Code { get; set; }
     public bool? IsActive { get; set; }
     public string? SearchTerm { get; set; }
 
@@ -20,6 +21,8 @@ public sealed class GatewaySpecification : BaseSpecification<BillingGateway>
     {
         if (Id != null)
             query = query.Where(gateway => gateway.Id == Id);
+        if (Code != null)
+            query = query.Where(gateway => gateway.Code == Code);
         if (IsActive != null)
             query = query.Where(gateway => gateway.IsActive == IsActive);
         return query;

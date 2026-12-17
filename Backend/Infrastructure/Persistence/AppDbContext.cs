@@ -37,6 +37,7 @@ public class AppDbContext : DbContext
     public DbSet<OrganizationDetail> OrganizationDetails => Set<OrganizationDetail>();
     public DbSet<OrganizationSettings> OrganizationSettings => Set<OrganizationSettings>();
     public DbSet<OrganizationApplication> OrganizationApplications => Set<OrganizationApplication>();
+    public DbSet<OrganizationGatewayCustomer> OrganizationGatewayCustomers => Set<OrganizationGatewayCustomer>();
     public DbSet<Address> Addresses => Set<Address>();
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
 
@@ -262,6 +263,22 @@ public class AppDbContext : DbContext
             .HasOne(detail => detail.Country)
             .WithMany()
             .HasForeignKey(detail => detail.CountryCode)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<OrganizationGatewayCustomer>()
+            .HasIndex(c => new { c.OrganizationId, c.BillingGatewayId })
+            .IsUnique()
+            .HasDatabaseName("IX_OrganizationGatewayCustomers_OrgGateway");
+        modelBuilder.Entity<OrganizationGatewayCustomer>().Property(c => c.ExternalCustomerId).HasMaxLength(200);
+        modelBuilder.Entity<OrganizationGatewayCustomer>()
+            .HasOne(c => c.Organization)
+            .WithMany()
+            .HasForeignKey(c => c.OrganizationId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<OrganizationGatewayCustomer>()
+            .HasOne(c => c.Gateway)
+            .WithMany()
+            .HasForeignKey(c => c.BillingGatewayId)
             .OnDelete(DeleteBehavior.Restrict);
 
         #endregion

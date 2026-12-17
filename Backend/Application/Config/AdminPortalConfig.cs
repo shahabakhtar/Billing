@@ -14,4 +14,7 @@ public class AdminPortalConfig
         => $"{Url.TrimEnd('/')}/reset-password?token={Uri.EscapeDataString(token)}";
 
     public string ForgotPasswordLink() => $"{Url.TrimEnd('/')}/forgot-password";
+
+    /// <summary>Public page where a customer can review and pay a Polar invoice.</summary>
+    public string PayLink(Guid invoiceId) => $"{Url.TrimEnd('/')}/pay/{invoiceId}";
 }

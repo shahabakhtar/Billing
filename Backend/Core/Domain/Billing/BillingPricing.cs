@@ -52,4 +52,7 @@ public static class BillingPricing
 
     public static BillingPlanPrice? CashPrice(BillingPlanVersion version, Guid regionId) =>
         version.Prices.FirstOrDefault(price => price.IsActive && price.BillingRegionId == regionId && price.Gateway.IsCash && price.Gateway.IsActive);
+
+    public static BillingPlanPrice? PolarPrice(BillingPlanVersion version, Guid regionId) =>
+        version.Prices.FirstOrDefault(price => price.IsActive && price.BillingRegionId == regionId && price.Gateway.Code == BillingGateways.Polar && price.Gateway.IsActive);
 }

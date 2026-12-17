@@ -9,4 +9,7 @@ public interface IInvoiceRepository : IGenericRepository<BillingInvoice>
     /// counter row stays locked until that transaction ends, so numbers have no gaps and are never issued twice.
     /// </summary>
     Task<int> NextNumberAsync(int year, CancellationToken cancellationToken = default);
+
+    /// <summary>Saves any pending changes on the shared DbContext, such as a queued email.</summary>
+    Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
