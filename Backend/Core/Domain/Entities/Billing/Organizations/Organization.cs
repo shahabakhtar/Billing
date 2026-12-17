@@ -1,4 +1,4 @@
-using Billing.Core.Domain.Common;
+﻿using Billing.Core.Domain.Common;
 
 namespace Billing.Core.Domain.Entities.Billing;
 
@@ -18,4 +18,7 @@ public class Organization : IEntity
     public OrganizationDetail? Detail { get; set; }
     public OrganizationSettings? Settings { get; set; }
     public List<OrganizationApplication> Applications { get; set; } = [];
+
+    public string? PolarCustomerId { get; set; }
+    public string? StripeCustomerId { get; set; }
 }

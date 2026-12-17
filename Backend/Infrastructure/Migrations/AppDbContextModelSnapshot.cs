@@ -1205,8 +1205,14 @@ namespace Billing.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("PolarCustomerId")
+                        .HasColumnType("text");
+
                     b.Property<string>("Slug")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("StripeCustomerId")
                         .HasColumnType("text");
 
                     b.Property<DateTime?>("TrialUsedAt")
@@ -1340,37 +1346,6 @@ namespace Billing.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("OrganizationDetails");
-                });
-
-            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.OrganizationGatewayCustomer", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("BillingGatewayId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ExternalCustomerId")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<Guid>("OrganizationId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BillingGatewayId");
-
-                    b.HasIndex("OrganizationId", "BillingGatewayId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_OrganizationGatewayCustomers_OrgGateway");
-
-                    b.ToTable("OrganizationGatewayCustomers");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.OrganizationSettings", b =>
@@ -2841,25 +2816,6 @@ namespace Billing.Infrastructure.Migrations
                     b.Navigation("Organization");
 
                     b.Navigation("OwnerUser");
-                });
-
-            modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.OrganizationGatewayCustomer", b =>
-                {
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.BillingGateway", "Gateway")
-                        .WithMany()
-                        .HasForeignKey("BillingGatewayId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Billing.Core.Domain.Entities.Billing.Organization", "Organization")
-                        .WithMany()
-                        .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Gateway");
-
-                    b.Navigation("Organization");
                 });
 
             modelBuilder.Entity("Billing.Core.Domain.Entities.Billing.OrganizationSettings", b =>

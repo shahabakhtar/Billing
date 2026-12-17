@@ -1,4 +1,4 @@
-using Billing.Application.Abstractions;
+﻿using Billing.Application.Abstractions;
 using Billing.Application.Config;
 using Billing.Core.Domain.Entities;
 using Billing.Application.DTO.Invoices;
@@ -16,7 +16,6 @@ public sealed class PolarPaymentService
     private readonly IInvoiceRepository _invoices;
     private readonly IOrganizationRepository _organizations;
     private readonly IGatewayRepository _gateways;
-    private readonly IOrganizationGatewayCustomerRepository _gatewayCustomers;
     private readonly IPolarClient _polar;
     private readonly IEmailService _emails;
     private readonly AdminPortalConfig _portal;
@@ -26,7 +25,6 @@ public sealed class PolarPaymentService
         IInvoiceRepository invoices,
         IOrganizationRepository organizations,
         IGatewayRepository gateways,
-        IOrganizationGatewayCustomerRepository gatewayCustomers,
         IPolarClient polar,
         IEmailService emails,
         IOptions<AdminPortalConfig> portal,
@@ -35,7 +33,6 @@ public sealed class PolarPaymentService
         _invoices = invoices;
         _organizations = organizations;
         _gateways = gateways;
-        _gatewayCustomers = gatewayCustomers;
         _polar = polar;
         _emails = emails;
         _portal = portal.Value;
@@ -125,10 +122,10 @@ public sealed class PolarPaymentService
         if (gateway.IsCash)
             throw new UserVisibleException("This invoice is not payable online.", showToast: true);
 
-        var polarCustomer = await GetOrCreatePolarCustomerAsync(organization, gateway.Id, ct);
+        var customerId = await GetOrCreatePolarCustomerIdAsync(organization, ct);
         var successUrl = _portal.PaymentSuccessUrl();
         var session = await _polar.CreateCheckoutAsync(
-            polarCustomer.ExternalCustomerId,
+            customerId,
             invoice.Total,
             invoice.Currency.ToString(),
             invoice.Id,
@@ -163,25 +160,16 @@ public sealed class PolarPaymentService
         await _invoices.SaveChangesAsync(ct);
     }
 
-    private async Task<OrganizationGatewayCustomer> GetOrCreatePolarCustomerAsync(Organization organization, Guid gatewayId, CancellationToken ct)
+    private async Task<string> GetOrCreatePolarCustomerIdAsync(Organization organization, CancellationToken ct)
     {
-        var existing = await _gatewayCustomers.GetByOrganizationAndGatewayAsync(organization.Id, gatewayId, ct);
-        if (existing != null)
-            return existing;
+        if (!string.IsNullOrEmpty(organization.PolarCustomerId))
+            return organization.PolarCustomerId;
 
-        var owner = organization.Detail?.OwnerUser;
-        var ownerEmail = owner?.Email ?? string.Empty;
+        var ownerEmail = organization.Detail?.OwnerUser?.Email ?? string.Empty;
         var polarCustomer = await _polar.GetOrCreateCustomerAsync(organization.Id, organization.Name, ownerEmail, ct);
 
-        var row = new OrganizationGatewayCustomer
-        {
-            Id = Guid.NewGuid(),
-            OrganizationId = organization.Id,
-            BillingGatewayId = gatewayId,
-            ExternalCustomerId = polarCustomer.Id,
-            CreatedAt = DateTime.UtcNow
-        };
-        await _gatewayCustomers.SaveAsync(row, ct);
-        return row;
+        organization.PolarCustomerId = polarCustomer.Id;
+        await _invoices.SaveChangesAsync(ct);
+        return polarCustomer.Id;
     }
 }
