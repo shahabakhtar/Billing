@@ -24,6 +24,7 @@ public sealed class OrganizationService
     private readonly IInvoiceRepository _invoices;
     private readonly ICompanyProfileRepository _company;
     private readonly IEmailService _emails;
+    private readonly PolarPaymentService _polarPayments;
     private readonly ICurrentUser _currentUser;
     private readonly TimeProvider _clock;
 
@@ -36,6 +37,7 @@ public sealed class OrganizationService
         IInvoiceRepository invoices,
         ICompanyProfileRepository company,
         IEmailService emails,
+        PolarPaymentService polarPayments,
         ICurrentUser currentUser,
         TimeProvider clock)
     {
@@ -47,6 +49,7 @@ public sealed class OrganizationService
         _invoices = invoices;
         _company = company;
         _emails = emails;
+        _polarPayments = polarPayments;
         _currentUser = currentUser;
         _clock = clock;
     }
@@ -58,8 +61,8 @@ public sealed class OrganizationService
         var region = await FindRegion(code, cancellationToken);
         var specification = new PlanSpecification
         {
-            CashPriceRegionId = region.Id,
-            IncludeCashPriceInRegionId = region.Id,
+            AnyPriceRegionId = region.Id,
+            IncludeActivePricesInRegionId = region.Id,
             IsUnrestricted = await IsOwner(cancellationToken) ? null : false,
             IncludeApplications = true,
             SearchTerm = string.IsNullOrWhiteSpace(request?.SearchTerm) ? null : request.SearchTerm,
@@ -96,7 +99,10 @@ public sealed class OrganizationService
         if (plan.IsUnrestricted && !await IsOwner(cancellationToken))
             throw new UserVisibleException("Only Owners can give the Unrestricted plan.", key: nameof(request.PlanId));
         var version = plan.Versions.Single(item => item.IsCurrent);
-        var price = BillingPricing.CashPrice(version, region.Id)!;
+        var polarPrice = BillingPricing.PolarPrice(version, region.Id);
+        var cashPrice = BillingPricing.CashPrice(version, region.Id);
+        // Prefer the Polar price when it exists; fall back to Cash.
+        var price = (polarPrice ?? cashPrice)!;
         var applicationIds = version.Applications.Select(item => item.ApplicationId).ToList();
         var applications = await _applications.GetListBySpec(new ApplicationSpecification { Ids = applicationIds, IncludeFeatures = true });
 
@@ -134,10 +140,20 @@ public sealed class OrganizationService
         using var transaction = _invoices.BeginTransaction();
         var number = await _invoices.NextNumberAsync(now.Year, cancellationToken);
         built.Invoice.Number = InvoiceNumber.Format(now.Year, number);
-        await _emails.QueueAsync(owner.Email, $"{request.Owner.FirstName.Trim()} {request.Owner.LastName.Trim()}".Trim(),
-            WelcomeEmail(request.Owner.FirstName.Trim(), organization.Name, plan, region, version, applications, request.Extras,
-                built, company, DateOnly.FromDateTime(now)),
-            built.Invoice.Id);
+        var ownerFullName = $"{request.Owner.FirstName.Trim()} {request.Owner.LastName.Trim()}".Trim();
+        var isPolarInvoice = polarPrice != null && cashPrice == null;
+        if (isPolarInvoice)
+        {
+            await _polarPayments.QueueInvoiceEmailAsync(built.Invoice, owner.Email, ownerFullName,
+                request.Owner.FirstName.Trim(), organization.Name, cancellationToken);
+        }
+        else
+        {
+            await _emails.QueueAsync(owner.Email, ownerFullName,
+                WelcomeEmail(request.Owner.FirstName.Trim(), organization.Name, plan, region, version, applications, request.Extras,
+                    built, company, DateOnly.FromDateTime(now)),
+                built.Invoice.Id);
+        }
 
         var result = await _organizations.SaveNewAsync(organization, newOwner, built.Subscription, built.Invoice, cancellationToken);
         if (result == OrganizationSaveResult.SlugUsed)
@@ -286,7 +302,7 @@ public sealed class OrganizationService
     private OrganizationPlanOptionDto ToOption(BillingPlan plan, Guid regionId)
     {
         var version = plan.Versions.Single(item => item.IsCurrent);
-        var price = BillingPricing.CashPrice(version, regionId)!;
+        var price = (BillingPricing.PolarPrice(version, regionId) ?? BillingPricing.CashPrice(version, regionId))!;
         var extras = price.FeatureExtras.ToDictionary(extra => extra.BillingPlanFeatureId, extra => extra.ExtraUnitAmount);
         return new OrganizationPlanOptionDto
         {
@@ -301,6 +317,8 @@ public sealed class OrganizationService
             PriceId = price.Id,
             Currency = price.Currency,
             Amount = price.Amount,
+            GatewayName = price.Gateway.Name,
+            IsCash = price.Gateway.IsCash,
             Applications = version.Applications.OrderBy(item => item.SortOrder).Select(application => new OrganizationPlanApplicationDto
             {
                 ApplicationId = application.ApplicationId,

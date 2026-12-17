@@ -11,6 +11,9 @@ public sealed class InvoiceRepository : GenericRepository<BillingInvoice>, IInvo
     {
     }
 
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default)
+        => _context.SaveChangesAsync(cancellationToken);
+
     public async Task<int> NextNumberAsync(int year, CancellationToken cancellationToken = default)
     {
         var numbers = await _context.Database

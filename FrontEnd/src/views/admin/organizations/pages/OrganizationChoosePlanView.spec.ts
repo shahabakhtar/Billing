@@ -27,7 +27,7 @@ const plansPage: PlanOptionsPage = {
   region: { id: 'asia', code: 'ASIA', name: 'Asia', currency: 'PKR', isActive: true, isDefault: false },
   items: [{
     id: 'growth', name: 'Growth', description: 'For bigger teams', interval: 'Monthly', isPublic: true, isUnrestricted: false,
-    trialDays: 0, seatBillingModel: 'SeatBundle', priceId: 'price', currency: 'PKR', amount: 9500,
+    trialDays: 0, seatBillingModel: 'SeatBundle', priceId: 'price', currency: 'PKR', amount: 9500, gatewayName: 'Cash', isCash: true,
     applications: [{ applicationId: 'suites', name: 'Suites', features: [] }],
   }],
   totalItems: 1,

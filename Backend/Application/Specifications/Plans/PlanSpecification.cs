@@ -1,4 +1,4 @@
-using Billing.Core.Domain.Entities.Billing;
+﻿using Billing.Core.Domain.Entities.Billing;
 using Microsoft.EntityFrameworkCore;
 
 namespace Billing.Application.Specifications;
@@ -33,6 +33,10 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
     public Guid? IncludeCashPriceInRegionId { get; set; }
     // On sale (published and active) with an active Cash price in this region, its gateway enabled there.
     public Guid? CashPriceRegionId { get; set; }
+    // The current version with only its active prices (any gateway) in this region, with their gateway and extras.
+    public Guid? IncludeActivePricesInRegionId { get; set; }
+    // On sale with any active gateway price in this region, its gateway enabled there.
+    public Guid? AnyPriceRegionId { get; set; }
     public bool? IsUnrestricted { get; set; }
 
     public override void BindFilters(Dictionary<string, object>? filters)
@@ -79,6 +83,14 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
                 .Include(plan => plan.Versions.Where(version => version.IsCurrent))
                     .ThenInclude(version => version.Prices.Where(price => price.IsActive && price.BillingRegionId == regionId && price.Gateway.IsCash))
                         .ThenInclude(price => price.Gateway);
+        if (IncludeActivePricesInRegionId is { } anyRegionId)
+            query = query
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Prices.Where(price => price.IsActive && price.BillingRegionId == anyRegionId))
+                        .ThenInclude(price => price.FeatureExtras)
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Prices.Where(price => price.IsActive && price.BillingRegionId == anyRegionId))
+                        .ThenInclude(price => price.Gateway);
         return query;
     }
 
@@ -97,6 +109,12 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
                 && version.Status == BillingPlanVersionStatus.Published
                 && version.Prices.Any(price => price.IsActive && price.BillingRegionId == CashPriceRegionId
                     && price.Gateway.IsCash && price.Gateway.IsActive
+                    && price.Region.Gateways.Any(link => link.BillingGatewayId == price.BillingGatewayId && link.IsEnabled))));
+        if (AnyPriceRegionId != null)
+            query = query.Where(plan => plan.IsActive && plan.Versions.Any(version => version.IsCurrent
+                && version.Status == BillingPlanVersionStatus.Published
+                && version.Prices.Any(price => price.IsActive && price.BillingRegionId == AnyPriceRegionId
+                    && price.Gateway.IsActive
                     && price.Region.Gateways.Any(link => link.BillingGatewayId == price.BillingGatewayId && link.IsEnabled))));
         if (Intervals != null)
             query = query.Where(plan => Intervals.Contains(plan.Interval));
@@ -139,3 +157,4 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
                 .ThenBy(plan => plan.Name)
         };
 }
+

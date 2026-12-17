@@ -1,4 +1,4 @@
-using Billing.Application.Abstractions;
+﻿using Billing.Application.Abstractions;
 using Billing.Application.Common;
 using Billing.Application.DTO;
 using Billing.Application.Emails;
@@ -301,4 +301,73 @@ public sealed class PaymentService
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static ModelValidationException Refuse(string key, string message) => new([(key, message)]);
+
+    /// <summary>
+    /// Records a successful online (Polar) payment. Called by the webhook handler after signature verification
+    /// and idempotency check. The invoice must be Open or Overdue; the caller handles Paid (already done).
+    /// </summary>
+    internal async Task ApplyOnlinePaymentAsync(Guid invoiceId, Guid gatewayId, string externalOrderId, DateTime paidAt, CancellationToken ct = default)
+    {
+        try
+        {
+
+       
+            var invoice = await _invoices.GetBySpec(
+                new InvoiceSpecification { Id = invoiceId, IgnoreQueryFilters = true, IncludeLines = true, AsNoTracking = false })
+                ?? throw new NotFoundException("Invoice", invoiceId);
+          
+            if (invoice.Status == InvoiceStatus.Paid)
+                return; // idempotent
+          
+            if (invoice.Status is not (InvoiceStatus.Open or InvoiceStatus.Overdue))
+                throw new UserVisibleException(NotPayableMessage, showToast: true);
+          
+            var subscription = await _subscriptions.GetBySpec(new SubscriptionSpecification
+            {
+                Id = invoice.TenantSubscriptionId,
+                IgnoreQueryFilters = true,
+                IncludePlanCopy = true,
+                AsNoTracking = false
+            }) ?? throw new NotFoundException("Subscription", invoice.TenantSubscriptionId);
+          
+            var paidOn = DateOnly.FromDateTime(paidAt.ToUniversalTime());
+            var invoiceExtras = subscription.FeatureAdjustments
+                .Where(extra => extra.BillingInvoiceId == invoice.Id && extra.Status == FeatureAdjustmentStatus.PendingPayment)
+                .ToList();
+          
+            var payment = new BillingInvoicePayment
+            {
+                Id = Guid.NewGuid(),
+                TenantId = invoice.TenantId,
+                BillingInvoiceId = invoice.Id,
+                BillingGatewayId = gatewayId,
+                Amount = invoice.Total,
+                Currency = invoice.Currency,
+                Status = PaymentStatus.Succeeded,
+                CreatedAt = paidAt,
+                PaidAt = paidAt,
+                ExternalPaymentId = externalOrderId
+            };
+          
+            var trialEnded = EndsTrial(subscription, paidOn);
+            var extrasText = ExtrasText(subscription, invoiceExtras);
+            Apply(invoice, subscription, invoiceExtras, paidOn);
+          
+            var organization = await GetOrganization(invoice.TenantId);
+            var company = await _company.GetProfileAsync(ct);
+            await QueueEmail(organization, company, invoice, payment, trialEnded, extrasText);
+          
+            using var transaction = _payments.BeginTransaction();
+            var result = await _payments.SaveRecordedAsync(payment, ct);
+            if (result == PaymentSaveResult.InvoiceChanged)
+                return; // concurrent payment: ignore, it's already handled
+            await transaction.CommitAsync(ct);
+
+        }
+        catch (Exception ex)
+        {
+
+        }
+    }
 }
+

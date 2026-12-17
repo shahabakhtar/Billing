@@ -526,10 +526,31 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 | T47 | Invoice notifications: invoice issued (the payment received email moved to T41, 2026-12-14) |
 | T48 | Payment reminders before and after the due date; grace-ending and subscription-cancelled notices |
 | T49 | Plan-change notices; the "email the organizations on this plan" option when saving a plan edit (owner only); the warning that a plan will no longer fit at the next renewal |
+| T50 | Polar online payments — Part 1: invoice email with Pay link, public payment page, checkout on demand, webhook, resend button. Part 2: off-session renewal charge, 3DS handling, card-declined email. Full spec: `markdowns/Billing/PolarPaymentWorkflow.md`. Decided 2026-12-17. |
+
+**T50 decisions (2026-12-17):**
+- **Polar first**, Stripe later using the same pattern.
+- **One generic Polar product** reused for every invoice. Billing computes the amount; Polar only processes the payment. No product sync ever.
+- **No gateway-managed subscriptions.** Billing owns all subscription and renewal logic.
+- **Email at issuance** for every Polar invoice (First, Renewal on card-decline/3DS/flag-not-enabled, PlanChange, Extras). One email, one stable link to our own `/pay/{invoiceId}` page. No daily re-send job.
+- **Payment page** (`GET /pay/{invoiceId}`): public, no auth, UUID only (no signed token). Shows invoice details and Pay now button if Open; shows status message if Paid, Expired or Cancelled. Clicking Pay now creates the Polar checkout session at that moment.
+- **Success page** (`GET /payment/success`): public, no auth. "Payment confirmed — thank you." Invoice and org name from query params; no API call needed.
+- **Admin resend button** on the organization page for any Open Polar invoice (`create_invoices` permission).
+- **Renewal — saved card (Part 2):** off-session charge via `POST /v1/orders/` + `POST /v1/orders/{id}/finalize`. On PaymentFailed or OffSessionChargesNotEnabled: email the invoice email with Pay link. On PaymentActionRequired (3DS): email the Polar portal order URL.
+- **Renewal — no saved card:** issue at Cash price, email Cash payment instructions.
+- **PlanChange and Extras invoices:** email at creation; saved card is NOT auto-charged (manual trigger only, later improvement).
+- **Webhook** (`POST /api/webhooks/polar`): Standard Webhooks HMAC-SHA256 signature; `BillingWebhookEvent` table for idempotency. `order.paid` activates; `order.refunded` flags for admin; `dispute.created` writes a webhook event row and flags the organization for admin review; anything else ignored with 200.
+- **Late payment on expired invoice:** recorded in `CustomerBalanceEntry`, flagged for admin — subscription not reactivated.
+- **Plan switched off mid-payment:** `BillingInvoicePayment` Failed, payment to `CustomerBalanceEntry`.
+- **Gateway disabled after checkout started:** webhook still processed (gateway confirmations always honored).
+- **Amount = 0:** marked Paid immediately, no Polar call.
+- **`OrganizationGatewayCustomer` table** (`TenantId`, `BillingGatewayId`, `ExternalCustomerId`): one row per organization per gateway. Polar `customer_id` stored here after first payment.
+- **Email uses real SMTP** (same as Cash receipt emails). Test email address configured in `appsettings.Development.json`.
+- **Prerequisites before building:** one one-time Polar product created in the sandbox dashboard; sandbox API key, webhook secret and product id in `appsettings.Development.json` (never committed); webhook endpoint registered in Polar dashboard subscribed to `order.paid` and `order.refunded`; `off_session_charges_enabled` flag requested from Polar (Part 2 only).
 
 ### Later (to be broken down when reached)
 
-Card checkout (Stripe, then Polar) and webhooks; plan-change notices; organization billing portal API; Vue frontend; external product linking (paused).
+Stripe checkout (same pattern as T50 Polar); organization billing portal API; Vue frontend; external product linking (paused).
 
 ### Open points, solve at the end
 

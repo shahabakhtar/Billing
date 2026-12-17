@@ -11,6 +11,7 @@ import StatusDot from '@/components/display/StatusDot.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
 import { Button } from '@/components/ui/button'
+import { RouterLink } from 'vue-router'
 import { formatDate } from '@/lib/date'
 import { pageError } from '@/lib/forms'
 import { listPlanOrganizations } from '@/services/plans'
@@ -104,7 +105,7 @@ const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
       <DataTable label="Organizations on this plan" :rows="rows" :loading="loading" :loaded="loaded">
         <TableColumn field="organizationName" label="Organization">
           <template #default="{ row }">
-            <span class="font-medium">{{ row.organizationName || 'Unnamed organization' }}</span>
+            <RouterLink :to="{ name: 'organization', params: { id: row.organizationId } }" class="font-medium hover:underline">{{ row.organizationName || 'Unnamed organization' }}</RouterLink>
           </template>
         </TableColumn>
         <TableColumn field="statusLabel" label="Status">
@@ -124,7 +125,7 @@ const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
         <template #mobile="{ row }">
           <div class="flex flex-col gap-1.5">
             <span class="flex items-center gap-2">
-              <span class="flex-1 font-medium">{{ row.organizationName || 'Unnamed organization' }}</span>
+              <RouterLink :to="{ name: 'organization', params: { id: row.organizationId } }" class="flex-1 font-medium hover:underline">{{ row.organizationName || 'Unnamed organization' }}</RouterLink>
               <span class="inline-flex items-center gap-2 text-[13px]"><StatusDot :tone="row.tone" />{{ row.statusLabel }}</span>
             </span>
             <span class="flex flex-wrap gap-3 text-[13px] text-muted-foreground">

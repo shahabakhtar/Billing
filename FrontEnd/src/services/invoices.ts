@@ -158,3 +158,37 @@ export function extendDueDate(id: string, request: { days: number, reason: strin
 export function cancelInvoice(id: string, request: CancelInvoiceRequest) {
   return api.post<CancelInvoiceResult>(`${invoice(id)}/cancel`, request)
 }
+
+/** POST /api/admin/invoices/{id}/resend-payment-email: resends the Polar payment email to the organization owner. Needs `create_invoices`. */
+export function resendPaymentEmail(id: string) {
+  return api.post<void>(`${invoice(id)}/resend-payment-email`, {})
+}
+
+// Public payment page — no auth required
+
+export interface PublicInvoice {
+  invoiceId: string
+  invoiceNumber: string
+  organizationName: string
+  planName: string
+  amount: number
+  currency: CurrencyCode
+  amountFormatted: string
+  dueOn: string
+  status: InvoiceStatus
+  isPaid: boolean
+}
+
+export interface CheckoutSession {
+  url: string
+}
+
+/** GET /api/invoices/{id}/payment-page: public invoice details for the pay page. No auth. */
+export function getPublicInvoice(id: string) {
+  return api.get<PublicInvoice>(`/api/invoices/${id}/payment-page`)
+}
+
+/** POST /api/invoices/{id}/checkout: creates a Polar checkout session. No auth. */
+export function createCheckout(id: string) {
+  return api.post<CheckoutSession>(`/api/invoices/${id}/checkout`, {})
+}

@@ -31,11 +31,12 @@ public sealed class ChoosePlanService
     private readonly ICompanyProfileRepository _company;
     private readonly ICurrentUser _currentUser;
     private readonly TimeProvider _clock;
+    private readonly PolarPaymentService _polarPayments;
 
     public ChoosePlanService(
         IOrganizationRepository organizations, ISubscriptionRepository subscriptions, IPlanRepository plans,
         IApplicationRepository applications, IRegionRepository regions, IInvoiceRepository invoices,
-        ICompanyProfileRepository company, ICurrentUser currentUser, TimeProvider clock)
+        ICompanyProfileRepository company, ICurrentUser currentUser, TimeProvider clock, PolarPaymentService polarPayments)
     {
         _organizations = organizations;
         _subscriptions = subscriptions;
@@ -46,6 +47,7 @@ public sealed class ChoosePlanService
         _company = company;
         _currentUser = currentUser;
         _clock = clock;
+        _polarPayments = polarPayments;
     }
 
     public Task<FitCheckResultDto> CheckFit(Guid organizationId, FitCheckRequest request, CancellationToken cancellationToken = default)
@@ -167,14 +169,15 @@ public sealed class ChoosePlanService
         var plan = await _plans.GetBySpec(new PlanSpecification
         {
             Id = request.PlanId,
-            CashPriceRegionId = region.Id,
+            AnyPriceRegionId = region.Id,
             IncludeApplications = true,
-            IncludePrices = true
+            IncludeActivePricesInRegionId = region.Id
         }) ?? throw new UserVisibleException(
-            "This plan can't be given to this organization: it isn't on sale or has no Cash price in its region.",
+            "This plan can't be given to this organization: it isn't on sale or has no active price in its region.",
             key: nameof(request.PlanId));
         var version = plan.Versions.Single(item => item.IsCurrent);
-        var price = BillingPricing.CashPrice(version, region.Id)!;
+        var polarPrice = BillingPricing.PolarPrice(version, region.Id);
+        var price = (polarPrice ?? BillingPricing.CashPrice(version, region.Id))!;
         var applicationIds = version.Applications.Select(item => item.ApplicationId).ToList();
         var applications = await _applications.GetListBySpec(new ApplicationSpecification { Ids = applicationIds, IncludeFeatures = true });
 
@@ -229,6 +232,9 @@ public sealed class ChoosePlanService
         if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
             throw new UserVisibleException(ChangedMessage, showToast: true);
         await transaction.CommitAsync(cancellationToken);
+
+        if (polarPrice != null && !string.IsNullOrEmpty(owner?.Email))
+            await _polarPayments.QueueInvoiceEmailAsync(built.Invoice, owner!.Email!, owner.FullName ?? owner.Email, owner.FirstName ?? string.Empty, organization.Name, cancellationToken);
 
         return new ChoosePlanResultDto
         {

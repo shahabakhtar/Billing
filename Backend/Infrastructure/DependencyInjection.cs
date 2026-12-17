@@ -9,6 +9,7 @@ using Billing.Infrastructure.Injectors;
 using Billing.Infrastructure.Interceptors;
 using Billing.Infrastructure.Jobs;
 using Billing.Infrastructure.Invoices;
+using Billing.Infrastructure.Payments;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Repositories;
 using Billing.Infrastructure.Security;
@@ -39,6 +40,8 @@ public static class DependencyInjection
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<IInvoiceExtensionRepository, InvoiceExtensionRepository>();
+        services.AddScoped<IOrganizationGatewayCustomerRepository, OrganizationGatewayCustomerRepository>();
+        services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
         services.AddScoped<ICompanyProfileRepository, CompanyProfileRepository>();
         services.AddScoped<IInvoicePdfRenderer, InvoicePdfRenderer>();
         services.AddScoped<IAppFileRepository, AppFileRepository>();
@@ -75,6 +78,10 @@ public static class DependencyInjection
         services.AddHostedService<PlanPublishScheduleWorker>();
         services.AddOptions<SubscriptionLifecycleConfig>().Bind(configuration.GetSection("SubscriptionLifecycle"));
         services.AddHostedService<SubscriptionLifecycleWorker>();
+
+        services.AddOptions<PolarConfig>()
+            .Bind(configuration.GetSection("Payment:Polar"));
+        services.AddScoped<IPolarClient, PolarClient>();
 
         return services;
     }

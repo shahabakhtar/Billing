@@ -239,9 +239,10 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
         <RouterLink :to="{ name: 'organizations' }" class="mb-3 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
           <ChevronLeft class="size-3.5" aria-hidden="true" />Organizations
         </RouterLink>
-        <div class="flex flex-wrap items-center gap-4">
-          <span class="inline-flex size-14 shrink-0 items-center justify-center rounded-2xl bg-foreground text-lg font-semibold text-background" aria-hidden="true">{{ monogram(organization.name) }}</span>
-          <div class="flex min-w-0 flex-1 flex-col gap-2">
+        <div class="flex flex-col gap-3">
+          <div class="flex min-w-0 items-start gap-4">
+            <span class="inline-flex size-14 shrink-0 items-center justify-center rounded-2xl bg-foreground text-lg font-semibold text-background" aria-hidden="true">{{ monogram(organization.name) }}</span>
+            <div class="flex min-w-0 flex-1 flex-col gap-2 overflow-hidden">
             <div class="flex flex-wrap items-center gap-2.5">
               <h1 class="m-0 text-2xl font-semibold tracking-tight">{{ organization.name }}</h1>
               <StatusBadge v-if="status" :tone="status.tone" data-test="organization-status">{{ status.label }}</StatusBadge>
@@ -252,6 +253,7 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
               <span class="inline-flex h-6 items-center rounded-full border px-2.5">{{ organization.countryName }}<template v-if="organization.currency"> · {{ organization.currency }}</template></span>
               <span v-if="owner" class="inline-flex h-6 items-center rounded-full border px-2.5">Owner {{ owner.firstName }} {{ owner.lastName }}</span>
               <span class="inline-flex h-6 items-center rounded-full border px-2.5">Created {{ formatDate(organization.createdAt) }}</span>
+            </div>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2" data-test="organization-actions">
@@ -485,7 +487,7 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
         </div>
 
         <!-- Invoices -->
-        <OrganizationInvoicesTab v-else-if="tab === 'invoices'" :organization-id="organization.id" @view="openInvoice = $event" />
+        <OrganizationInvoicesTab v-else-if="tab === 'invoices'" :organization-id="organization.id" @reload="load" />
 
         <!-- Payments -->
         <OrganizationLedgerTab v-else-if="tab === 'payments'" :organization-id="organization.id" @view="openInvoice = $event" />
