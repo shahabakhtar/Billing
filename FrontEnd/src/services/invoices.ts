@@ -180,15 +180,15 @@ export interface PublicInvoice {
 }
 
 export interface CheckoutSession {
-  checkoutUrl: string
+  url: string
 }
 
 /** GET /api/invoices/{id}/payment-page: public invoice details for the pay page. No auth. */
 export function getPublicInvoice(id: string) {
-  return api.get<PublicInvoice>(`/invoices/${id}/payment-page`)
+  return api.get<PublicInvoice>(`/api/invoices/${id}/payment-page`)
 }
 
 /** POST /api/invoices/{id}/checkout: creates a Polar checkout session. No auth. */
 export function createCheckout(id: string) {
-  return api.post<CheckoutSession>(`/invoices/${id}/checkout`, {})
+  return api.post<CheckoutSession>(`/api/invoices/${id}/checkout`, {})
 }

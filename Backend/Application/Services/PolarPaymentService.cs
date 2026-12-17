@@ -72,13 +72,13 @@ public sealed class PolarPaymentService
     /// </summary>
     public async Task<PublicInvoiceDto> GetPublicInvoiceAsync(Guid invoiceId, CancellationToken ct = default)
     {
-        var invoice = await _invoices.GetBySpec(new InvoiceSpecification { Id = invoiceId })
+        var invoice = await _invoices.GetBySpec(new InvoiceSpecification { Id = invoiceId, IgnoreQueryFilters = true })
             ?? throw new NotFoundException("Invoice", invoiceId);
 
         if (invoice.Status is InvoiceStatus.Expired or InvoiceStatus.Cancelled)
             throw new UserVisibleException("This invoice is no longer payable.", showToast: true);
 
-        var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = invoice.TenantId, IncludeDetails = true })
+        var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = invoice.TenantId, IncludeDetails = true, IgnoreQueryFilters = true })
             ?? throw new NotFoundException("Organization", invoice.TenantId);
 
         var gateway = await _gateways.GetBySpec(new GatewaySpecification { Id = invoice.BillingGatewayId })
@@ -108,7 +108,7 @@ public sealed class PolarPaymentService
     /// </summary>
     public async Task<string> CreateCheckoutSessionAsync(Guid invoiceId, CancellationToken ct = default)
     {
-        var invoice = await _invoices.GetBySpec(new InvoiceSpecification { Id = invoiceId })
+        var invoice = await _invoices.GetBySpec(new InvoiceSpecification { Id = invoiceId, IgnoreQueryFilters = true })
             ?? throw new NotFoundException("Invoice", invoiceId);
 
         if (invoice.Status is InvoiceStatus.Expired or InvoiceStatus.Cancelled)
@@ -116,7 +116,7 @@ public sealed class PolarPaymentService
         if (invoice.Status == InvoiceStatus.Paid)
             throw new UserVisibleException("This invoice has already been paid.", showToast: true);
 
-        var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = invoice.TenantId, IncludeDetails = true })
+        var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = invoice.TenantId, IncludeDetails = true, IgnoreQueryFilters = true })
             ?? throw new NotFoundException("Organization", invoice.TenantId);
 
         var gateway = await _gateways.GetBySpec(new GatewaySpecification { Id = invoice.BillingGatewayId })
@@ -126,7 +126,7 @@ public sealed class PolarPaymentService
             throw new UserVisibleException("This invoice is not payable online.", showToast: true);
 
         var polarCustomer = await GetOrCreatePolarCustomerAsync(organization, gateway.Id, ct);
-        var successUrl = _portal.PayLink(invoiceId) + "?paid=1";
+        var successUrl = _portal.PaymentSuccessUrl();
         var session = await _polar.CreateCheckoutAsync(
             polarCustomer.ExternalCustomerId,
             invoice.Total,

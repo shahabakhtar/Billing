@@ -29,7 +29,7 @@ async function pay() {
   paying.value = true
   try {
     const session = await createCheckout(invoiceId)
-    window.location.href = session.checkoutUrl
+    window.location.href = session.url
   } catch {
     error.value = 'Could not start the payment. Please try again.'
     paying.value = false

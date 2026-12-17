@@ -243,6 +243,8 @@ export interface PlanOption {
   priceId: string
   currency: CurrencyCode
   amount: number
+  gatewayName: string
+  isCash: boolean
   applications: { applicationId: string, name: string, features: PlanOptionFeature[] }[]
 }
 

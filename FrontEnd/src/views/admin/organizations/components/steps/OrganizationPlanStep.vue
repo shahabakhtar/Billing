@@ -102,7 +102,7 @@ function highlights(plan: PlanOption) {
 <template>
   <div class="flex flex-col gap-5">
     <div v-if="result" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground" data-test="plan-region">
-      <span>Plans on sale in the <span class="font-medium text-foreground">{{ result.region.name }}</span> region, priced in {{ result.region.currency }}, paid by Cash.</span>
+      <span>Plans on sale in the <span class="font-medium text-foreground">{{ result.region.name }}</span> region, priced in {{ result.region.currency }}. </span>
     </div>
 
     <div class="flex flex-col gap-3 rounded-xl border p-3.5 md:flex-row md:flex-wrap md:items-center md:gap-x-6">
@@ -133,7 +133,7 @@ function highlights(plan: PlanOption) {
     <EmptyState
       v-else-if="!plans.length"
       title="No plan is on sale in this region"
-      description="Publish a plan with a Cash price in this region, or choose another country."
+      description="Publish a plan with a price in this region, or choose another country."
     />
 
     <ul v-else id="org-plan" class="m-0 flex list-none flex-col gap-3 p-0" aria-label="Plans">
@@ -161,6 +161,7 @@ function highlights(plan: PlanOption) {
               <span>{{ plan.interval === 'Monthly' ? 'Monthly' : 'Yearly' }}</span>
               <span>Users {{ plan.seatBillingModel === 'PerSeat' ? 'billed per seat' : 'billed as a bundle' }}</span>
               <span>{{ plan.trialDays ? `${plan.trialDays}-day trial` : 'No trial' }}</span>
+              <span v-if="plan.gatewayName" class="font-medium text-foreground">{{ plan.isCash ? 'Cash payment' : plan.gatewayName }}</span>
             </div>
             <div class="flex flex-wrap gap-2">
               <span v-for="application in highlights(plan)" :key="application.name" class="inline-flex flex-wrap items-center gap-x-1.5 rounded-lg bg-muted px-2.5 py-1 text-xs">

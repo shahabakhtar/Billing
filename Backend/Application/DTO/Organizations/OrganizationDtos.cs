@@ -80,6 +80,8 @@ public sealed class OrganizationPlanOptionDto
     public Guid PriceId { get; set; }
     public Currency Currency { get; set; }
     public decimal Amount { get; set; }
+    public string GatewayName { get; set; } = string.Empty;
+    public bool IsCash { get; set; }
     public List<OrganizationPlanApplicationDto> Applications { get; set; } = [];
 }
 

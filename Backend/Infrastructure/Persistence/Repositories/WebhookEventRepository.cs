@@ -1,4 +1,4 @@
-using Billing.Application.Abstractions;
+﻿using Billing.Application.Abstractions;
 using Billing.Core.Domain.Entities.Billing;
 using Billing.Infrastructure.Injectors;
 using Microsoft.EntityFrameworkCore;
@@ -13,5 +13,6 @@ public sealed class WebhookEventRepository : GenericRepository<BillingWebhookEve
 
     public Task<bool> IsAlreadyProcessedAsync(string gatewayCode, string externalEventId, CancellationToken ct = default)
         => _context.BillingWebhookEvents
-            .AnyAsync(e => e.GatewayCode == gatewayCode && e.ExternalEventId == externalEventId && e.ProcessedAt != null, ct);
+            .AnyAsync(e => e.GatewayCode == gatewayCode && e.ExternalEventId == externalEventId , ct);
 }
+

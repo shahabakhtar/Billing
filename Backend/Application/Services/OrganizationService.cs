@@ -61,8 +61,8 @@ public sealed class OrganizationService
         var region = await FindRegion(code, cancellationToken);
         var specification = new PlanSpecification
         {
-            CashPriceRegionId = region.Id,
-            IncludeCashPriceInRegionId = region.Id,
+            AnyPriceRegionId = region.Id,
+            IncludeActivePricesInRegionId = region.Id,
             IsUnrestricted = await IsOwner(cancellationToken) ? null : false,
             IncludeApplications = true,
             SearchTerm = string.IsNullOrWhiteSpace(request?.SearchTerm) ? null : request.SearchTerm,
@@ -302,7 +302,7 @@ public sealed class OrganizationService
     private OrganizationPlanOptionDto ToOption(BillingPlan plan, Guid regionId)
     {
         var version = plan.Versions.Single(item => item.IsCurrent);
-        var price = BillingPricing.CashPrice(version, regionId)!;
+        var price = (BillingPricing.PolarPrice(version, regionId) ?? BillingPricing.CashPrice(version, regionId))!;
         var extras = price.FeatureExtras.ToDictionary(extra => extra.BillingPlanFeatureId, extra => extra.ExtraUnitAmount);
         return new OrganizationPlanOptionDto
         {
@@ -317,6 +317,8 @@ public sealed class OrganizationService
             PriceId = price.Id,
             Currency = price.Currency,
             Amount = price.Amount,
+            GatewayName = price.Gateway.Name,
+            IsCash = price.Gateway.IsCash,
             Applications = version.Applications.OrderBy(item => item.SortOrder).Select(application => new OrganizationPlanApplicationDto
             {
                 ApplicationId = application.ApplicationId,

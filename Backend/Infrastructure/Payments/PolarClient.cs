@@ -58,17 +58,20 @@ public sealed class PolarClient : IPolarClient
 
         var body = new
         {
-            products = new[] { new { product_id = _config.ProductId } },
+            products = new[] { _config.ProductId },
             customer_id = customerId,
             success_url = successUrl,
             metadata = new Dictionary<string, string> { ["invoice_id"] = invoiceId.ToString(), ["invoice_number"] = invoiceNumber },
-            prices = new Dictionary<string, object>
+            prices = new Dictionary<string, object[]>
             {
-                [_config.ProductId] = new
+                [_config.ProductId] = new object[]
                 {
-                    amount_type = "fixed",
-                    price_amount = amountInt,
-                    price_currency = currency.ToLower()
+                    new
+                    {
+                        amount_type = "fixed",
+                        price_amount = amountInt,
+                        price_currency = currency.ToLower()
+                    }
                 }
             }
         };

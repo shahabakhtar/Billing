@@ -5,7 +5,7 @@ import { emptyForm, estimateFirstInvoice, nextStart, toDateOnly, toRequest, vali
 function plan(overrides: Partial<PlanOption> = {}): PlanOption {
   return {
     id: 'business', name: 'Business', description: '', interval: 'Monthly', isPublic: true, isUnrestricted: false, trialDays: 0,
-    seatBillingModel: 'SeatBundle', priceId: 'price', currency: 'PKR', amount: 9500,
+    seatBillingModel: 'SeatBundle', priceId: 'price', currency: 'PKR', amount: 9500, gatewayName: 'Cash', isCash: true,
     applications: [{
       applicationId: 'suites',
       name: 'Suites',

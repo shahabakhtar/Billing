@@ -102,6 +102,16 @@ const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
       <TableColumn field="balanceOwed" label="Balance owed" align="right" class="font-medium tabular-nums">
         <template #default="{ row }">{{ money(row.balanceOwed) }}</template>
       </TableColumn>
+      <template #mobile="{ row }">
+        <button type="button" class="flex min-w-0 flex-1 flex-col gap-0.5 text-left" :data-test="`ledger-open-${row.invoiceNumber}`" @click="emit('view', row.invoiceId)">
+          <span class="text-sm font-medium hover:underline">{{ row.what }}</span>
+          <span class="text-xs text-muted-foreground">{{ formatDate(row.date) }}<template v-if="row.detail"> · {{ row.detail }}</template></span>
+        </button>
+        <div class="ml-auto flex shrink-0 flex-col items-end gap-0.5 pl-4">
+          <span v-if="row.invoiced != null" class="text-sm tabular-nums">{{ money(row.invoiced) }}</span>
+          <span v-if="row.paid != null" class="text-xs text-muted-foreground tabular-nums">Paid {{ money(row.paid) }}</span>
+        </div>
+      </template>
       <template #empty>
         <template v-if="!error">
           <EmptyState v-if="filtered" title="Nothing matches these filters">
