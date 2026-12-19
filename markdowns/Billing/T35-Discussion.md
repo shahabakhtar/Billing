@@ -7,7 +7,7 @@
 
 ## Prerequisite (noted 2026-12-18)
 
-Before T35 can be fully meaningful, **organizations must be created in all three applications** (Suites, TimeLinks, Mattermost) at the time the organization is created in billing. This is T47 / the background provisioning flow already noted in the roadmap ("Products, later" row). Decide whether to build that first or in parallel.
+Organizations must be created in the applications their plan includes before T35 is fully useful (see "Products, later" in the roadmap, and [SuitesIntegration.md](./SuitesIntegration.md)). Updated 2026-12-19: Company Suits counts its own usage, so T35b is not needed for now.
 
 ---
 

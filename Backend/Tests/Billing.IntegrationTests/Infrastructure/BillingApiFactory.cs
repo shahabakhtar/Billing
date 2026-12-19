@@ -38,6 +38,7 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
     public MailpitClient Mailpit { get; private set; } = null!;
 
     public FakePolarClient Polar { get; } = new();
+    public FakeSuitesClient Suites { get; } = new();
 
     public string MailpitHost => _mailpit.Hostname;
     public int MailpitSmtpMappedPort => _mailpit.GetMappedPublicPort(MailpitSmtpPort);
@@ -72,7 +73,10 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
         }));
 
         builder.ConfigureTestServices(services =>
-            services.AddSingleton<IPolarClient>(Polar));
+        {
+            services.AddSingleton<IPolarClient>(Polar);
+            services.AddSingleton<ISuitesClient>(Suites);
+        });
     }
 
     public async Task InitializeAsync()

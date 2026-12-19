@@ -21,7 +21,7 @@ public static class RenewalSubscription
     private sealed record ExtraCharge(ProductApplication Application, ApplicationFeature Feature, decimal UnitAmount, int Held, int Quantity);
 
     /// <param name="subscription">Loaded with its plan copy and extras, and tracked.</param>
-    /// <param name="usageExtras">Extras each feature's usage needs, by application feature. Empty until usage is counted.</param>
+    /// <param name="usageExtras">Extras each feature's usage needs, by application feature. Empty when no application reports usage.</param>
     /// <returns>Null when the customer's usage needs more extras than the plan sells; the subscription is then left untouched.</returns>
     public static Result? Renew(
         TenantSubscription subscription,
@@ -155,7 +155,9 @@ public static class RenewalSubscription
         ApplicationFeatureId = charge.Feature.Id,
         // Says what the charge was worked out from when it differs from what the customer held.
         Description = $"{charge.Application.Name}, extra {SubscriptionPlanCopy.ExtraLabel(charge.Feature)}"
-            + (charge.Quantity == charge.Held ? "" : $" (you held {charge.Held}; this plan now allows {charge.Quantity})"),
+            + (charge.Quantity == charge.Held ? ""
+                : charge.Quantity > charge.Held ? $" (you held {charge.Held}; your usage needs {charge.Quantity})"
+                : $" (you held {charge.Held}; this plan now allows {charge.Quantity})"),
         Quantity = charge.Quantity,
         UnitAmount = charge.UnitAmount,
         LineTotal = adjustment.ChargedAmount,

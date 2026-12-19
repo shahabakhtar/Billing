@@ -274,7 +274,9 @@ public class PolarRenewalTests
     private async Task ProcessEmailsAsync()
     {
         using var scope = _factory.Services.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<EmailOutboxProcessor>().ProcessDueAsync(default);
+        var processor = scope.ServiceProvider.GetRequiredService<EmailOutboxProcessor>();
+        // One call sends a limited batch, and other tests leave emails in the queue.
+        while (await processor.ProcessDueAsync(default) > 0) { }
     }
 
     private static BillingInvoice RenewalInvoice(TenantSubscription subscription) =>
