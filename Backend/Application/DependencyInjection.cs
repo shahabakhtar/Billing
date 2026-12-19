@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<PlanPublishService>();
         services.AddScoped<SubscriptionLifecycleService>();
         services.AddScoped<RenewalService>();
+        services.AddScoped<SuitesSubscriptionService>();
         services.AddScoped<GatewayService>();
         services.AddScoped<ApplicationService>();
         services.AddScoped<OrganizationService>();

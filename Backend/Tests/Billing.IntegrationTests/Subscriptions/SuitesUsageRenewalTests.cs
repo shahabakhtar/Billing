@@ -27,7 +27,7 @@ public class SuitesUsageRenewalTests
     [Fact]
     public async Task UsageWithinThePlan_Renews_WithoutExtras()
     {
-        var organizationId = await DueOrganizationAsync();
+        var organizationId = await DueOrganizationAsync(_factory);
         SetUsage(organizationId, users: 10, projects: 3);
 
         await RenewAsync();
@@ -40,7 +40,7 @@ public class SuitesUsageRenewalTests
     [Fact]
     public async Task UsageThatExtrasCanCover_Renews_AndBillsThem()
     {
-        var organizationId = await DueOrganizationAsync();
+        var organizationId = await DueOrganizationAsync(_factory);
         SetUsage(organizationId, users: 12, projects: 3);
 
         await RenewAsync();
@@ -58,7 +58,7 @@ public class SuitesUsageRenewalTests
     [InlineData(10, 4)]
     public async Task UsageAboveThePlansMaximum_CancelsTheSubscription_WithoutAnInvoice(int users, int projects)
     {
-        var organizationId = await DueOrganizationAsync();
+        var organizationId = await DueOrganizationAsync(_factory);
         SetUsage(organizationId, users, projects);
 
         await RenewAsync();
@@ -71,7 +71,7 @@ public class SuitesUsageRenewalTests
     [Fact]
     public async Task WhenSuitesDoesNotAnswer_NothingChanges_AndTheNextRunRenews()
     {
-        var organizationId = await DueOrganizationAsync();
+        var organizationId = await DueOrganizationAsync(_factory);
 
         await RenewAsync();
 
@@ -88,7 +88,7 @@ public class SuitesUsageRenewalTests
     [Fact]
     public async Task AnOrganizationNotLinkedToSuites_RenewsWithoutAskingForUsage()
     {
-        var organizationId = await DueOrganizationAsync(linked: false);
+        var organizationId = await DueOrganizationAsync(_factory, linked: false);
 
         await RenewAsync();
 
@@ -98,17 +98,17 @@ public class SuitesUsageRenewalTests
     private void SetUsage(Guid organizationId, int users, int projects)
         => _factory.Suites.Usage[SuitesId(organizationId)] = new Dictionary<string, int> { ["users"] = users, ["projects"] = projects, ["boards"] = 0 };
 
-    private static string SuitesId(Guid organizationId) => $"suites-{organizationId:N}";
+    private static string SuitesId(Guid organizationId) => organizationId.ToString();
 
-    // Paid, linked to Suites, and its cycle ends today.
-    private async Task<Guid> DueOrganizationAsync(bool linked = true)
+    // Paid, linked to Suites (with the same id there), and its cycle ends today.
+    internal static async Task<Guid> DueOrganizationAsync(BillingApiFactory factory, bool linked = true)
     {
-        var admin = await _factory.CreateSystemAdminClientAsync();
-        var planId = await SuitesPlanAsync(admin);
+        var admin = await factory.CreateSystemAdminClientAsync();
+        var planId = await SuitesPlanAsync(factory, admin);
         using var response = await admin.PostAsJsonAsync("/api/admin/organizations", Request(planId, "Suites Co", NewEmail(), []));
         var organizationId = (await DataAsync(response)).GetProperty("id").GetGuid();
 
-        using var scope = _factory.Services.CreateScope();
+        using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var invoiceId = await context.BillingInvoices.IgnoreQueryFilters().Where(invoice => invoice.TenantId == organizationId).Select(invoice => invoice.Id).SingleAsync();
         using var form = new MultipartFormDataContent { { new StringContent(Today.ToString("yyyy-MM-dd")), "PaymentDate" } };
@@ -131,9 +131,9 @@ public class SuitesUsageRenewalTests
         return organizationId;
     }
 
-    private async Task<Guid> SuitesPlanAsync(HttpClient admin)
+    private static async Task<Guid> SuitesPlanAsync(BillingApiFactory factory, HttpClient admin)
     {
-        var template = await PlanPublishTests.CreateCompletePlanAsync(_factory, admin);
+        var template = await PlanPublishTests.CreateCompletePlanAsync(factory, admin);
         using var created = await admin.PostAsJsonAsync("/api/admin/plans", new { name = $"Suites {Guid.NewGuid():N}"[..20], interval = "Monthly" });
         var planId = (await DataAsync(created)).GetProperty("id").GetGuid();
         (await admin.PutAsJsonAsync($"/api/admin/plans/{planId}/applications", new

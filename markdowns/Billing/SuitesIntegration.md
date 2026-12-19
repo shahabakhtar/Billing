@@ -5,10 +5,30 @@
 
 ## Built (2026-12-19)
 
-- **Suits:** the three tables below. Nothing fills or enforces them yet.
+- **Suits:** the three tables below. The sync of 2026-12-20 fills two of them.
 - **Suits:** `GET /api/integrations/billing/organizations/{id}/usage`, counted from the real rows at that moment.
-- **Signed requests, billing to Suits only.** `X-Timestamp` and `X-Signature` (HMAC-SHA256 over the timestamp, method, path and body); refused after 5 minutes. The same secret goes in `Products:Suites:SigningSecret` (billing) and `Billing:SigningSecret` (Suits), never committed. Billing also needs `Products:Suites:BaseUrl`.
+- **Signed requests** (billing to Suits; the other direction since 2026-12-20). `X-Timestamp` and `X-Signature` (HMAC-SHA256 over the timestamp, method, path and body); refused after 5 minutes. The same secret goes in `Products:Suites:SigningSecret` (billing) and `Billing:SigningSecret` (Suits), never committed. Billing also needs `Products:Suites:BaseUrl`.
 - **Billing:** the fit check at renewal. It runs only for organizations with a Suits row in `OrganizationApplications`, and nothing creates that row yet.
+
+## Built (2026-12-20)
+
+**Billing:** `GET /api/integrations/suites/organizations/{suitesOrganizationId}/subscription`, signed the same way with the same secret. It returns the billing organization and subscription ids, plan name, status, period dates, and every Suites feature with its on/off state and limit.
+
+- An organization not linked to billing, or that never had a subscription, gets a success with no data, never a 404. A wrong address must not look like "not linked", which means unlimited access.
+- A cancelled subscription is still returned, with status Cancelled.
+- The limit is the included quantity plus the Active extras. Extras waiting for payment do not count.
+- On the unrestricted plan every feature is on and unlimited, even one disabled for everyone.
+- On other plans, a feature disabled for everyone stays on and carries the message and end time. It also does when its parent is the disabled one.
+- Every feature is off when the plan does not include Suites, or when the link or the application is inactive.
+
+**Suits:** a sync that copies this into `TenantSubscriptions` and `TenantFeatures`, at startup and once a day.
+
+- One Hangfire job per organization, so a failed one is retried without holding up the others.
+- It needs `Billing:BaseUrl` (billing's address) and `Billing:SigningSecret`. If either is empty, the sync is off.
+- If billing no longer knows an organization, its row stays as it is and a warning is logged.
+- Only the features billing sends are changed, so Rota stays as it is.
+
+**Not built:** nothing enforces the limits, the access rules or the 7-day rule yet, and `TenantFeatureUsages` is still not filled. Until the "changed" webhook exists, a change in billing can take up to a day to reach Suits.
 
 ## Decisions (2026-12-19)
 
@@ -172,9 +192,9 @@ The check covers API calls, background jobs and the TimeLinks connection, not on
 
 ## Suggested build order
 
-1. T37: keys and signed requests between the applications. Billing to Suits is built; Suits to billing is not.
-2. T35 (limits only) and T38: billing returns an organization's subscription and limits.
-3. Suits: the sync. The tables are built.
+1. T37: keys and signed requests between the applications. Built, both directions.
+2. T35 (limits only) and T38: billing returns an organization's subscription and limits. Built 2026-12-20.
+3. Suits: the tables and the sync. Built 2026-12-20.
 4. Billing: create the organization in Suits when the plan includes it.
 5. Billing: the "changed" webhook.
 6. Suits: switch features off, starting with one such as Leaves.

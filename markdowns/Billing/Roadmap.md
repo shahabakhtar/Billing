@@ -497,10 +497,10 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|
 | T33 | Create a subscription with its snapshot |
 | T34 | **Built 2026-12-15 with T43.** Renewal creates the next subscription with a fresh snapshot, or cancels it when the plan can no longer be renewed (plan does not fit, or no price). **Built together with T43** (decided 2026-12-15). **Reworked by T43b:** it renews the same subscription |
-| T35 | Entitlement service (limits from the snapshot plus active extras); feature usage counts per organization |
+| T35 | Entitlement service (limits from the snapshot plus active extras); feature usage counts per organization. **Limits for Company Suits built 2026-12-20**; usage counts are kept by Suits and are not built. See [SuitesIntegration.md](./SuitesIntegration.md) |
 | T36 | Limit check before any increase: creating or reactivating a user, and products asking before adding a countable item; offers extras within the limit |
-| T37 | Service-to-service authentication for applications. **Billing to Company Suits built 2026-12-19** (signed requests, used by the fit check at renewal); the other direction is not. See [SuitesIntegration.md](./SuitesIntegration.md) |
-| T38 | Entitlement endpoint for applications (each product enforces module features against it) |
+| T37 | Service-to-service authentication for applications. **Built for Company Suits:** signed requests, billing to Suits 2026-12-19 (the fit check at renewal) and Suits to billing 2026-12-20 (the subscription sync). Other applications are not built. See [SuitesIntegration.md](./SuitesIntegration.md) |
+| T38 | Entitlement endpoint for applications (each product enforces module features against it). **Endpoint for Company Suits built 2026-12-20**, copied by Suits at startup and once a day; nothing is enforced there yet. See [SuitesIntegration.md](./SuitesIntegration.md) |
 
 ### Invoicing and payments
 

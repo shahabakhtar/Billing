@@ -68,6 +68,7 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
             ["PlanPublishSchedule:Enabled"] = "false",
             ["SubscriptionLifecycle:Enabled"] = "false",
             ["AdminPortal:Url"] = TestSettings.AdminPortalUrl,
+            ["Products:Suites:SigningSecret"] = TestSettings.SuitesSigningSecret,
             ["FileStorage:Type"] = "LocalStorage",
             ["FileStorage:LocalStorage:UploadPath"] = _uploadPath
         }));
