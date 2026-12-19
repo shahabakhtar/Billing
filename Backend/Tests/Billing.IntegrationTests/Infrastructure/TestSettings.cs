@@ -13,4 +13,6 @@ public static class TestSettings
     public const string SenderEmail = "noreply@tests.local";
 
     public const string AdminPortalUrl = "https://portal.tests.local";
+
+    public const string SuitesSigningSecret = "integration-tests-only-suites-secret";
 }

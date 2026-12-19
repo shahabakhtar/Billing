@@ -10,6 +10,7 @@ using Billing.Infrastructure.Interceptors;
 using Billing.Infrastructure.Jobs;
 using Billing.Infrastructure.Invoices;
 using Billing.Infrastructure.Payments;
+using Billing.Infrastructure.Products;
 using Billing.Infrastructure.Persistence;
 using Billing.Infrastructure.Persistence.Repositories;
 using Billing.Infrastructure.Security;
@@ -81,6 +82,9 @@ public static class DependencyInjection
         services.AddOptions<PolarConfig>()
             .Bind(configuration.GetSection("Payment:Polar"));
         services.AddScoped<IPolarClient, PolarClient>();
+
+        services.AddOptions<SuitesConfig>().Bind(configuration.GetSection("Products:Suites"));
+        services.AddHttpClient<ISuitesClient, SuitesClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
 
         return services;
     }

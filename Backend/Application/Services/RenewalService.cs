@@ -6,6 +6,7 @@ using Billing.Core.Domain.Billing;
 using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
 using Microsoft.Extensions.Logging;
+using ProductApplication = Billing.Core.Domain.Entities.Application;
 
 namespace Billing.Application.Services;
 
@@ -24,6 +25,7 @@ public class RenewalService
     private readonly ICompanyProfileRepository _company;
     private readonly IEmailService _emails;
     private readonly IPolarClient _polar;
+    private readonly ISuitesClient _suites;
     private readonly PolarPaymentService _polarPayments;
     private readonly TimeProvider _clock;
     private readonly ILogger<RenewalService> _logger;
@@ -31,7 +33,7 @@ public class RenewalService
     public RenewalService(
         ISubscriptionRepository subscriptions, IOrganizationRepository organizations, IPlanRepository plans,
         IApplicationRepository applications, IRegionRepository regions, IInvoiceRepository invoices,
-        ICompanyProfileRepository company, IEmailService emails, IPolarClient polar,
+        ICompanyProfileRepository company, IEmailService emails, IPolarClient polar, ISuitesClient suites,
         PolarPaymentService polarPayments, TimeProvider clock, ILogger<RenewalService> logger)
     {
         _subscriptions = subscriptions;
@@ -43,6 +45,7 @@ public class RenewalService
         _company = company;
         _emails = emails;
         _polar = polar;
+        _suites = suites;
         _polarPayments = polarPayments;
         _clock = clock;
         _logger = logger;
@@ -124,9 +127,9 @@ public class RenewalService
         var owner = organization.Detail.OwnerUser;
         var parties = InvoiceParties.For(company, organization, organization.Detail.Country?.Name, owner?.Email ?? string.Empty);
 
-        // Usage is not counted yet (it comes with the entitlement service), so a plan never fails to fit for now.
-        var built = RenewalSubscription.Renew(
-            subscription, organization.Detail.CountryCode, plan, version, price, applications, new Dictionary<Guid, int>(), parties, now);
+        var usageExtras = await GetUsageExtras(organization, version, applications, cancellationToken);
+        var built = usageExtras == null ? null : RenewalSubscription.Renew(
+            subscription, organization.Detail.CountryCode, plan, version, price, applications, usageExtras, parties, now);
         if (built == null)
             return await Cancel(subscription, SubscriptionCancellationReason.PlanDoesNotFit, now, cancellationToken);
 
@@ -146,6 +149,20 @@ public class RenewalService
             await _polarPayments.ChargeRenewalAsync(
                 built.Invoice, organization, owner?.Email ?? "", ownerName, owner?.FirstName ?? "", cancellationToken);
         return true;
+    }
+
+    // Null when the usage does not fit the plan. When Suites does not answer this throws, so the renewal waits for the next run.
+    // Only Suites reports usage for now.
+    private async Task<Dictionary<Guid, int>?> GetUsageExtras(
+        Organization organization, BillingPlanVersion version, IReadOnlyCollection<ProductApplication> applications, CancellationToken cancellationToken)
+    {
+        var suites = applications.FirstOrDefault(application => application.Id == Applications.SuitesId);
+        var link = organization.Applications.FirstOrDefault(item => item.ApplicationId == Applications.SuitesId);
+        if (suites == null || link == null)
+            return [];
+
+        var usage = await _suites.GetUsageAsync(link.ExternalOrganizationId, cancellationToken);
+        return UsageExtras.Needed(version, suites, usage);
     }
 
     private async Task<bool> Cancel(

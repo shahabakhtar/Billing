@@ -1,3 +1,4 @@
+using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,6 +9,8 @@ public sealed class OrganizationSpecification : BaseSpecification<Organization>
     public Guid? Id { get; set; }
     public IReadOnlyCollection<Guid>? Ids { get; set; }
     public Guid? OwnerUserId { get; set; }
+    // The organization's id in Company Suits.
+    public string? SuitesOrganizationId { get; set; }
     // Matches the name, the slug or the owner's email.
     public string? SearchTerm { get; set; }
     // The slug itself and its numbered forms ("acme", "acme-2", …), to find the first free one.
@@ -34,6 +37,9 @@ public sealed class OrganizationSpecification : BaseSpecification<Organization>
             query = query.Where(organization => Ids.Contains(organization.Id));
         if (OwnerUserId != null)
             query = query.Where(organization => organization.Detail != null && organization.Detail.OwnerUserId == OwnerUserId);
+        if (SuitesOrganizationId != null)
+            query = query.Where(organization => organization.Applications.Any(link =>
+                link.ApplicationId == Applications.SuitesId && link.ExternalOrganizationId == SuitesOrganizationId));
         if (!string.IsNullOrEmpty(SlugFamily))
         {
             var numbered = SlugFamily + "-";
