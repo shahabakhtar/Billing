@@ -7,11 +7,8 @@ namespace Billing.Infrastructure.Persistence.Repositories;
 
 public sealed class SubscriptionRepository : GenericRepository<TenantSubscription>, ISubscriptionRepository
 {
-    private readonly AppDbContext _context;
-
-    public SubscriptionRepository(BaseInjector<TenantSubscription> baseInjector, AppDbContext context) : base(baseInjector)
+    public SubscriptionRepository(BaseInjector<TenantSubscription> baseInjector) : base(baseInjector)
     {
-        _context = context;
     }
 
     public void TrackNew(IEnumerable<object> entities) => _context.AddRange(entities);

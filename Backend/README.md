@@ -76,4 +76,6 @@ dotnet dotnet-ef migrations add <Name> --project Infrastructure --startup-projec
 | `FileStorage:LocalStorage:UploadPath` | `FileStorage__LocalStorage__UploadPath` | Empty means `wwwroot/UploadedFiles` under the API. Set it to a folder that survives deployments and is backed up. |
 | `FileStorage:S3:BucketName` / `Region` | `FileStorage__S3__BucketName`, … | Required when the type is `S3`. Keep the bucket private. |
 | AWS credentials | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Not in settings files: the server role, AWS profile or these variables. Needs get, put and delete on the bucket. |
+| `Products:Suites:BaseUrl` / `SigningSecret` | `Products__Suites__BaseUrl`, … | Required. The absolute address of Company Suits, and the secret it has in `Billing:SigningSecret`. |
+| `RateLimiting:SignInPerMinute` / `PublicPaymentPerMinute` | `RateLimiting__SignInPerMinute`, … | Requests per minute from one IP address (defaults 20 and 30) |
 | `CorsOrigins` | `CorsOrigins__0`, `CorsOrigins__1`, … | Frontend origins allowed to call the API |

@@ -77,6 +77,7 @@ async function mountView(tab?: string, permissions = ['read_organizations', 'rec
       { path: '/admin/organizations', name: 'organizations', component: { render: () => null } },
       { path: '/admin/organizations/:id', name: 'organization', component: OrganizationView, props: true },
       { path: '/admin/plans/:id', name: 'plan', component: { render: () => null } },
+      { path: '/admin/invoices/:id', name: 'invoice', component: { render: () => null } },
     ],
   })
   await router.push({ path: '/admin/organizations/org-1', query: tab ? { tab } : {} })
@@ -226,9 +227,9 @@ describe('OrganizationView', () => {
   })
 
   it('opens an invoice view-only as the same document as its PDF and downloads it', async () => {
-    const view = await mountView('invoices')
+    const view = await mountView('payments')
 
-    await view.find('[data-test="view-INV-0001"]').trigger('click')
+    await view.find('[data-test="ledger-open-INV-0001"]').trigger('click')
     await flushPromises()
 
     expect(getOrganizationInvoice).toHaveBeenCalledWith('org-1', 'inv-1')

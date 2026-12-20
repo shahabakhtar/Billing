@@ -75,8 +75,7 @@ public static class DependencyInjection
             .Bind(configuration.GetSection("Payment:Polar"));
         services.AddScoped<IPolarClient, PolarClient>();
 
-        services.AddOptions<SuitesConfig>().Bind(configuration.GetSection("Products:Suites"));
-        services.AddHttpClient<ISuitesClient, SuitesClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddSuitesClient(configuration);
 
         return services;
     }

@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.AddAuthorization();
         services.AddApiControllers();
         services.AddHealthChecks();
+        services.AddRateLimiting(configuration);
 
         services.AddOptions<CorsConfig>()
             .Configure(options => options.Origins = configuration.GetSection("CorsOrigins").Get<string[]>() ?? [])

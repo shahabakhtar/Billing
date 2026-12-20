@@ -4,8 +4,8 @@ public class PaginationRequest
 {
     public int PageNumber { get; set; } = 1;
     public int PageSize { get; set; } = 10;
-    public string SearchTerm { get; set; }
-    public Dictionary<string, object> Filters { get; set; }
+    public string? SearchTerm { get; set; }
+    public Dictionary<string, object>? Filters { get; set; }
     public string[] SearchProps { get; set; } = [];
     public string SortMode { get; set; } = "asc";
     public string SortBy { get; set; } = "";

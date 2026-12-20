@@ -232,9 +232,9 @@ public class RegionGatewayTests
     private static Task<HttpResponseMessage> ReorderAsync(HttpClient admin, Guid regionId, params Guid[] gatewayIds)
         => admin.PutAsJsonAsync($"/api/admin/regions/{regionId}/gateways/order", new { gatewayIds });
 
-    private static async Task<string?[]> CodesAsync(HttpResponseMessage response)
+    private static async Task<string[]> CodesAsync(HttpResponseMessage response)
         => (await DataAsync(response)).GetProperty("gateways").EnumerateArray()
-            .Select(gateway => gateway.GetProperty("code").GetString()).ToArray();
+            .Select(gateway => gateway.GetProperty("code").GetString()!).ToArray();
 
     private async Task<Dictionary<string, Guid>> GatewayIdsAsync()
     {

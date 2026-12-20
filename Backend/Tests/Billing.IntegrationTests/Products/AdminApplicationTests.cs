@@ -62,7 +62,7 @@ public class AdminApplicationTests
                 ApplicationFeatures.ClientManagementCode,
                 ApplicationFeatures.ProjectManagementCode
             ],
-            features.Select(feature => feature.GetProperty("code").GetString()).ToArray());
+            features.Select(feature => feature.GetProperty("code").GetString()!).ToArray());
         Assert.All(features.Skip(1), feature =>
         {
             Assert.Equal("Boolean", feature.GetProperty("kind").GetString());
