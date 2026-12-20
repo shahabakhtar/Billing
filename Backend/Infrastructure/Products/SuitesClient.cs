@@ -53,7 +53,11 @@ public sealed class SuitesClient : ISuitesClient
         return Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
     }
 
+    #region Private helpers
+
     private sealed record Envelope(Usage? Data);
     private sealed record Usage(List<FeatureUsage>? Features);
     private sealed record FeatureUsage(string FeatureCode, int Used);
+
+    #endregion
 }

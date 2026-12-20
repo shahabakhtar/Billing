@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Billing.Application.Services;
+using Billing.Core.Domain.Entities.Emails;
 using Billing.Core.Domain.Billing;
 using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
@@ -439,6 +440,75 @@ public class ChoosePlanTests
         var choose = await DataAsync(await ChooseAsync(admin, created.OrganizationId, otherPlanId, "Wants a different plan"));
 
         Assert.Equal(5000m - previewTotal, choose.GetProperty("invoiceTotal").GetDecimal());
+    }
+
+    [Fact]
+    public async Task ChangingPlan_WithNothingToPay_EmailsTheOwner_WithTheInvoice()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var created = await PaidOrganizationAsync(admin);
+
+        var data = await DataAsync(await ChooseAsync(admin, created.OrganizationId, await PublishedPlanAsync(_factory, admin), "Private reason"));
+
+        var email = await ReadEmailAsync(data.GetProperty("invoiceId").GetGuid());
+        Assert.Equal("Your plan for Choose Plan Co has changed", email.Subject);
+        Assert.Contains("There is nothing to pay", email.HtmlBody);
+        Assert.DoesNotContain("Private reason", email.HtmlBody);
+    }
+
+    [Theory]
+    [InlineData(false, "bank transfer or in cash")]
+    [InlineData(true, "/pay/")]
+    public async Task ChangingPlan_WithAnAmountToPay_EmailsHowToPay(bool isPaidOnline, string expected)
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var created = await PaidOrganizationAsync(admin);
+        await ShiftPeriodBackAsync(created.OrganizationId, daysElapsed: 10);
+        var otherPlanId = await PublishedPlanAsync(_factory, admin);
+        if (isPaidOnline)
+            await AddPolarPriceAsync(otherPlanId, 6000m);
+
+        var data = await DataAsync(await ChooseAsync(admin, created.OrganizationId, otherPlanId, "Wants a different plan"));
+
+        var email = await ReadEmailAsync(data.GetProperty("invoiceId").GetGuid());
+        Assert.Contains(expected, email.HtmlBody);
+        Assert.Contains("Discount for unused days", email.HtmlBody);
+    }
+
+    [Fact]
+    public async Task Restarting_EmailsTheOwner()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var organizationId = await CreateAndCancelAsync(admin, await PublishedPlanAsync(_factory, admin));
+
+        var data = await DataAsync(await ChooseAsync(admin, organizationId, await PublishedPlanAsync(_factory, admin), "Paid again"));
+
+        Assert.Equal("Your subscription for Choose Plan Co has restarted", (await ReadEmailAsync(data.GetProperty("invoiceId").GetGuid())).Subject);
+    }
+
+    // Single: the customer must get exactly one email about the new invoice.
+    private async Task<EmailOutboxMessage> ReadEmailAsync(Guid invoiceId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().EmailOutboxMessages.AsNoTracking().SingleAsync(email => email.AttachedInvoiceId == invoiceId);
+    }
+
+    private async Task AddPolarPriceAsync(Guid planId, decimal amount)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        context.BillingPlanPrices.Add(new BillingPlanPrice
+        {
+            Id = Guid.NewGuid(),
+            BillingPlanVersionId = await context.BillingPlanVersions.Where(version => version.BillingPlanId == planId).Select(version => version.Id).SingleAsync(),
+            BillingRegionId = await context.BillingRegions.Where(region => region.IsDefault).Select(region => region.Id).SingleAsync(),
+            BillingGatewayId = await context.BillingGateways.Where(gateway => gateway.Code == BillingGateways.Polar).Select(gateway => gateway.Id).SingleAsync(),
+            Currency = Currency.PKR,
+            Amount = amount,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync();
     }
 
     private static Task<HttpResponseMessage> PreviewAsync(HttpClient admin, Guid organizationId)

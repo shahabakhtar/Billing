@@ -22,6 +22,8 @@ public sealed class SuitesSignedRequestAttribute : Attribute, IAsyncAuthorizatio
             context.Result = new UnauthorizedObjectResult(new ErrorObject("The request is not signed by Company Suits.", "401 Unauthorized"));
     }
 
+    #region Private helpers
+
     private static async Task<bool> IsSigned(HttpRequest request, string secret)
     {
         var timestamp = request.Headers["X-Timestamp"].ToString();
@@ -46,4 +48,6 @@ public sealed class SuitesSignedRequestAttribute : Attribute, IAsyncAuthorizatio
         var start = path.IndexOf("/api/", StringComparison.OrdinalIgnoreCase);
         return (start > 0 ? path[start..] : path) + request.QueryString.Value;
     }
+
+    #endregion
 }

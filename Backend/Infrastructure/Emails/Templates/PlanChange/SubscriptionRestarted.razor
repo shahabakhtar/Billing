@@ -1,0 +1,14 @@
+@inherits EmailTemplate<SubscriptionRestartedEmail>
+
+<EmailLayout Title="@($"Your subscription for {Model.Details.OrganizationName} has restarted")"
+             Preheader="@($"{Model.Details.PlanName} plan, {Model.Details.Amount}")"
+             Footer="@PlanChangeText.Footer(Model.Details.Company)">
+  <p>Hi @Model.Details.FirstName,</p>
+  <p>Welcome back. @Model.Details.OrganizationName has a new subscription on the <b>@Model.Details.PlanName</b> plan.</p>
+  <PlanChangeSummary Details="Model.Details" />
+  @if (!Model.Details.IsPaid)
+  {
+    <PlanChangePayment Details="Model.Details" PayNowUrl="@Model.PayNowUrl" />
+  }
+  <PlanChangeClosing Details="Model.Details" />
+</EmailLayout>

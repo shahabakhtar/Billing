@@ -1,0 +1,10 @@
+@inherits EmailTemplate<PlanChangedEmail>
+
+<EmailLayout Title="@($"Your plan for {Model.Details.OrganizationName} has changed")"
+             Preheader="@($"You are now on the {Model.Details.PlanName} plan. There is nothing to pay")"
+             Footer="@PlanChangeText.Footer(Model.Details.Company)">
+  <p>Hi @Model.Details.FirstName,</p>
+  <p>@Model.Details.OrganizationName is now on the <b>@Model.Details.PlanName</b> plan. There is nothing to pay, and you can keep working as usual.</p>
+  <PlanChangeSummary Details="Model.Details" />
+  <PlanChangeClosing Details="Model.Details" />
+</EmailLayout>

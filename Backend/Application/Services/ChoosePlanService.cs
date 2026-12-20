@@ -1,11 +1,15 @@
 using Billing.Application.Abstractions;
 using Billing.Application.Common;
+using Billing.Application.Config;
 using Billing.Application.DTO;
+using Billing.Application.Emails;
 using Billing.Application.Exceptions;
 using Billing.Application.Helpers;
 using Billing.Application.Specifications;
 using Billing.Core.Domain.Billing;
+using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
+using Microsoft.Extensions.Options;
 
 namespace Billing.Application.Services;
 
@@ -31,12 +35,14 @@ public sealed class ChoosePlanService
     private readonly ICompanyProfileRepository _company;
     private readonly ICurrentUser _currentUser;
     private readonly TimeProvider _clock;
-    private readonly PolarPaymentService _polarPayments;
+    private readonly IEmailService _emails;
+    private readonly AdminPortalConfig _portal;
 
     public ChoosePlanService(
         IOrganizationRepository organizations, ISubscriptionRepository subscriptions, IPlanRepository plans,
         IApplicationRepository applications, IRegionRepository regions, IInvoiceRepository invoices,
-        ICompanyProfileRepository company, ICurrentUser currentUser, TimeProvider clock, PolarPaymentService polarPayments)
+        ICompanyProfileRepository company, ICurrentUser currentUser, TimeProvider clock, IEmailService emails,
+        IOptions<AdminPortalConfig> portal)
     {
         _organizations = organizations;
         _subscriptions = subscriptions;
@@ -47,7 +53,8 @@ public sealed class ChoosePlanService
         _company = company;
         _currentUser = currentUser;
         _clock = clock;
-        _polarPayments = polarPayments;
+        _emails = emails;
+        _portal = portal.Value;
     }
 
     public Task<FitCheckResultDto> CheckFit(Guid organizationId, FitCheckRequest request, CancellationToken cancellationToken = default)
@@ -55,7 +62,7 @@ public sealed class ChoosePlanService
 
     public async Task<UnusedAmountPreviewDto> PreviewUnusedAmount(Guid organizationId, CancellationToken cancellationToken = default)
     {
-        var current = await LoadCurrentAsync(organizationId);
+        var current = await LoadCurrentSubscriptionAsync(organizationId);
         if (current is not { Status: SubscriptionStatus.Active })
             return new UnusedAmountPreviewDto();
 
@@ -72,6 +79,106 @@ public sealed class ChoosePlanService
             Lines = lines
         };
     }
+
+    public async Task<ChoosePlanResultDto> Choose(Guid organizationId, ChoosePlanRequest request, CancellationToken cancellationToken = default)
+    {
+        var reason = CheckReason(request.Reason);
+        var organization = await _organizations.GetBySpec(
+            new OrganizationSpecification { Id = organizationId, IgnoreQueryFilters = true, IncludeDetails = true })
+            ?? throw new NotFoundException("Organization", organizationId);
+        var current = await LoadCurrentSubscriptionAsync(organizationId);
+        if (current is { Status: SubscriptionStatus.Pending })
+            throw new UserVisibleException(PendingMessage, showToast: true);
+
+        var countryCode = organization.Detail!.CountryCode;
+        var region = await _regions.GetRegionForCountryAsync(countryCode, cancellationToken)
+            ?? throw new UserVisibleException("There is no default region yet. Add a region before choosing a plan.", showToast: true);
+        var plan = await _plans.GetBySpec(new PlanSpecification
+        {
+            Id = request.PlanId,
+            AnyPriceRegionId = region.Id,
+            IncludeApplications = true,
+            IncludeActivePricesInRegionId = region.Id
+        }) ?? throw new UserVisibleException(
+            "This plan can't be given to this organization: it isn't on sale or has no active price in its region.",
+            key: nameof(request.PlanId));
+        var version = plan.Versions.Single(item => item.IsCurrent);
+        var polarPrice = BillingPricing.PolarPrice(version, region.Id);
+        var price = (polarPrice ?? BillingPricing.CashPrice(version, region.Id))!;
+        var applicationIds = version.Applications.Select(item => item.ApplicationId).ToList();
+        var applications = await _applications.GetListBySpec(new ApplicationSpecification { Ids = applicationIds, IncludeFeatures = true });
+
+        var company = await _company.GetProfileAsync(cancellationToken);
+        var owner = organization.Detail.OwnerUser;
+        var parties = InvoiceParties.For(company, organization, organization.Detail.Country?.Name, owner?.Email ?? string.Empty);
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var today = DateOnly.FromDateTime(now);
+
+        (decimal Amount, string Description)? credit = null;
+        if (current is { Status: SubscriptionStatus.Active })
+        {
+            var components = await LoadCreditComponentsAsync(organizationId, current);
+            var amount = Math.Round(components.Sum(component => PlanChangeCredit.ForLine(component.NetAmount, component.Start, component.End, today)), 2);
+            if (amount > 0)
+                credit = (amount, $"Unused days on {current.BillingPlanVersion.Plan.Name}");
+        }
+
+        // No current subscription at all, because a cancelled one is never current: an ordinary restart.
+        // Otherwise the current one (Trialing, Active or Grace) is cancelled below and this one takes its place.
+        var built = FirstSubscription.Build(organizationId, countryCode, plan, version, price, applications, request.Extras, parties, now,
+            allowTrial: false, isCurrent: true, kind: current == null ? InvoiceKind.First : InvoiceKind.PlanChange, credit: credit);
+
+        var change = new TenantSubscriptionChange
+        {
+            Id = Guid.NewGuid(),
+            TenantId = organizationId,
+            FromSubscriptionId = current?.Id,
+            ToSubscriptionId = built.Subscription.Id,
+            TargetPlanVersionId = version.Id,
+            TargetPlanPriceId = price.Id,
+            BillingInvoiceId = built.Invoice.Id,
+            CreditAmount = credit?.Amount ?? 0,
+            Currency = price.Currency,
+            ChangedByAdmin = true,
+            ChangedBy = _currentUser.UserId ?? throw new UnauthorizedAccessException(),
+            Reason = reason,
+            CreatedAt = now
+        };
+
+        // The old subscription is cancelled and saved first, so the two never hold IsCurrent at once
+        // (the database allows only one): EF Core does not guarantee an update runs before an insert.
+        using var transaction = _invoices.BeginTransaction();
+        if (current != null)
+        {
+            current.CancelWithOpenInvoicesAndExtras(SubscriptionCancellationReason.PlanChanged, "Plan changed", now);
+            if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
+                throw new UserVisibleException(ChangedMessage, showToast: true);
+        }
+        built.Invoice.Number = InvoiceNumber.Format(now.Year, await _invoices.NextNumberAsync(now.Year, cancellationToken));
+        _subscriptions.TrackNew([built.Subscription, built.Invoice, change]);
+        if (owner != null)
+            await QueuePlanChangeEmail(owner, organization.Name, built.Subscription, built.Invoice, company,
+                isRestart: current == null, isPaidOnline: polarPrice != null);
+        if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
+            throw new UserVisibleException(ChangedMessage, showToast: true);
+        await transaction.CommitAsync(cancellationToken);
+
+        return new ChoosePlanResultDto
+        {
+            SubscriptionId = built.Subscription.Id,
+            SubscriptionStatus = built.Subscription.Status,
+            IsCurrent = built.Subscription.IsCurrent,
+            InvoiceId = built.Invoice.Id,
+            InvoiceNumber = built.Invoice.Number,
+            InvoiceKind = built.Invoice.Kind,
+            InvoiceStatus = built.Invoice.Status,
+            Currency = built.Invoice.Currency,
+            InvoiceTotal = built.Invoice.Total,
+            DueOn = built.Invoice.DueOn
+        };
+    }
+
+    #region Private helpers
 
     private sealed record CreditComponent(string Description, BillingInvoice Invoice, decimal NetAmount, DateOnly Start, DateOnly End);
 
@@ -143,7 +250,7 @@ public sealed class ChoosePlanService
             Credit = PlanChangeCredit.ForLine(amount, start, end, today)
         };
 
-    private Task<TenantSubscription?> LoadCurrentAsync(Guid organizationId) => _subscriptions.GetBySpec(new SubscriptionSpecification
+    private Task<TenantSubscription?> LoadCurrentSubscriptionAsync(Guid organizationId) => _subscriptions.GetBySpec(new SubscriptionSpecification
     {
         TenantIds = [organizationId],
         IsCurrent = true,
@@ -153,102 +260,24 @@ public sealed class ChoosePlanService
         AsNoTracking = false
     });
 
-    public async Task<ChoosePlanResultDto> Choose(Guid organizationId, ChoosePlanRequest request, CancellationToken cancellationToken = default)
+    // Must run before the save, so the email is stored together with the plan change.
+    private Task QueuePlanChangeEmail(
+        User owner, string organizationName, TenantSubscription subscription, 
+        BillingInvoice invoice, CompanyProfile? company,
+        bool isRestart, bool isPaidOnline)
     {
-        var reason = CheckReason(request.Reason);
-        var organization = await _organizations.GetBySpec(
-            new OrganizationSpecification { Id = organizationId, IgnoreQueryFilters = true, IncludeDetails = true })
-            ?? throw new NotFoundException("Organization", organizationId);
-        var current = await LoadCurrentAsync(organizationId);
-        if (current is { Status: SubscriptionStatus.Pending })
-            throw new UserVisibleException(PendingMessage, showToast: true);
+        var address = company?.Address == null ? string.Empty : company.Address.ToText(company.Address.Country?.Name);
+        var details = PlanChangeDetails.From(owner.FirstName ?? string.Empty, organizationName, subscription, invoice,
+            new WelcomeEmailCompany(company?.Name ?? string.Empty, company?.Email ?? string.Empty, company?.PhoneNumber ?? string.Empty, address));
+        var payLink = isPaidOnline ? _portal.PayLink(invoice.Id) : null;
 
-        var countryCode = organization.Detail!.CountryCode;
-        var region = await _regions.GetRegionForCountryAsync(countryCode, cancellationToken)
-            ?? throw new UserVisibleException("There is no default region yet. Add a region before choosing a plan.", showToast: true);
-        var plan = await _plans.GetBySpec(new PlanSpecification
-        {
-            Id = request.PlanId,
-            AnyPriceRegionId = region.Id,
-            IncludeApplications = true,
-            IncludeActivePricesInRegionId = region.Id
-        }) ?? throw new UserVisibleException(
-            "This plan can't be given to this organization: it isn't on sale or has no active price in its region.",
-            key: nameof(request.PlanId));
-        var version = plan.Versions.Single(item => item.IsCurrent);
-        var polarPrice = BillingPricing.PolarPrice(version, region.Id);
-        var price = (polarPrice ?? BillingPricing.CashPrice(version, region.Id))!;
-        var applicationIds = version.Applications.Select(item => item.ApplicationId).ToList();
-        var applications = await _applications.GetListBySpec(new ApplicationSpecification { Ids = applicationIds, IncludeFeatures = true });
-
-        var company = await _company.GetProfileAsync(cancellationToken);
-        var owner = organization.Detail.OwnerUser;
-        var parties = InvoiceParties.For(company, organization, organization.Detail.Country?.Name, owner?.Email ?? string.Empty);
-        var now = _clock.GetUtcNow().UtcDateTime;
-        var today = DateOnly.FromDateTime(now);
-
-        (decimal Amount, string Description)? credit = null;
-        if (current is { Status: SubscriptionStatus.Active })
-        {
-            var components = await LoadCreditComponentsAsync(organizationId, current);
-            var amount = Math.Round(components.Sum(component => PlanChangeCredit.ForLine(component.NetAmount, component.Start, component.End, today)), 2);
-            if (amount > 0)
-                credit = (amount, $"Unused days on {current.BillingPlanVersion.Plan.Name}");
-        }
-
-        // No current subscription at all, because a cancelled one is never current: an ordinary restart.
-        // Otherwise the current one (Trialing, Active or Grace) is cancelled below and this one takes its place.
-        var built = FirstSubscription.Build(organizationId, countryCode, plan, version, price, applications, request.Extras, parties, now,
-            allowTrial: false, isCurrent: true, kind: current == null ? InvoiceKind.First : InvoiceKind.PlanChange, credit: credit);
-
-        var change = new TenantSubscriptionChange
-        {
-            Id = Guid.NewGuid(),
-            TenantId = organizationId,
-            FromSubscriptionId = current?.Id,
-            ToSubscriptionId = built.Subscription.Id,
-            TargetPlanVersionId = version.Id,
-            TargetPlanPriceId = price.Id,
-            BillingInvoiceId = built.Invoice.Id,
-            CreditAmount = credit?.Amount ?? 0,
-            Currency = price.Currency,
-            ChangedByAdmin = true,
-            ChangedBy = _currentUser.UserId ?? throw new UnauthorizedAccessException(),
-            Reason = reason,
-            CreatedAt = now
-        };
-
-        // The old subscription is cancelled and saved first, so the two never hold IsCurrent at once
-        // (the database allows only one): EF Core does not guarantee an update runs before an insert.
-        using var transaction = _invoices.BeginTransaction();
-        if (current != null)
-        {
-            current.CancelWithOpenInvoicesAndExtras(SubscriptionCancellationReason.PlanChanged, "Plan changed", now);
-            if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
-                throw new UserVisibleException(ChangedMessage, showToast: true);
-        }
-        built.Invoice.Number = InvoiceNumber.Format(now.Year, await _invoices.NextNumberAsync(now.Year, cancellationToken));
-        _subscriptions.TrackNew([built.Subscription, built.Invoice, change]);
-        if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
-            throw new UserVisibleException(ChangedMessage, showToast: true);
-        await transaction.CommitAsync(cancellationToken);
-
-        if (polarPrice != null && !string.IsNullOrEmpty(owner?.Email))
-            await _polarPayments.QueueInvoiceEmailAsync(built.Invoice, owner!.Email!, owner.FullName ?? owner.Email, owner.FirstName ?? string.Empty, organization.Name, cancellationToken);
-
-        return new ChoosePlanResultDto
-        {
-            SubscriptionId = built.Subscription.Id,
-            SubscriptionStatus = built.Subscription.Status,
-            IsCurrent = built.Subscription.IsCurrent,
-            InvoiceId = built.Invoice.Id,
-            InvoiceNumber = built.Invoice.Number,
-            InvoiceKind = built.Invoice.Kind,
-            InvoiceStatus = built.Invoice.Status,
-            Currency = built.Invoice.Currency,
-            InvoiceTotal = built.Invoice.Total,
-            DueOn = built.Invoice.DueOn
-        };
+        if (isRestart)
+            return _emails.QueueAsync(owner.Email, owner.FullName, new SubscriptionRestartedEmail(details, payLink), invoice.Id);
+        if (details.IsPaid)
+            return _emails.QueueAsync(owner.Email, owner.FullName, new PlanChangedEmail(details), invoice.Id);
+        if (payLink != null)
+            return _emails.QueueAsync(owner.Email, owner.FullName, new PlanChangedPayOnlineEmail(details, payLink), invoice.Id);
+        return _emails.QueueAsync(owner.Email, owner.FullName, new PlanChangedPayCashEmail(details), invoice.Id);
     }
 
     private static string CheckReason(string? reason)
@@ -262,4 +291,6 @@ public sealed class ChoosePlanService
     }
 
     private static ModelValidationException Refuse(string key, string message) => new([(key, message)]);
+
+    #endregion
 }

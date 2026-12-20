@@ -1,0 +1,19 @@
+@* How to pay and what happens otherwise. A Pay now button with a link, cash or bank transfer without one. *@
+<p>Your access to the applications starts as soon as this invoice is paid. Your data is kept in the meantime.</p>
+@if (PayNowUrl != null)
+{
+  <EmailButton Label="Pay now" Href="@PayNowUrl" />
+}
+else
+{
+  <p><b>How to pay.</b> Pay by bank transfer or in cash. @PlanChangeText.Contact(Details.Company) Quote @Details.InvoiceNumber, and we'll confirm by email once it's recorded.</p>
+}
+<p>Please pay by @PlanChangeText.Date(Details.DueOn). If it isn't paid by then, this subscription is cancelled.</p>
+
+@code {
+    [Parameter, EditorRequired]
+    public PlanChangeDetails Details { get; set; } = default!;
+
+    [Parameter]
+    public string? PayNowUrl { get; set; }
+}

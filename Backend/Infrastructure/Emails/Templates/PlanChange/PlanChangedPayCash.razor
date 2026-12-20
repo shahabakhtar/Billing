@@ -1,0 +1,11 @@
+@inherits EmailTemplate<PlanChangedPayCashEmail>
+
+<EmailLayout Title="@($"Your plan for {Model.Details.OrganizationName} has changed")"
+             Preheader="@($"{Model.Details.Amount} for the {Model.Details.PlanName} plan, due {PlanChangeText.Date(Model.Details.DueOn)}")"
+             Footer="@PlanChangeText.Footer(Model.Details.Company)">
+  <p>Hi @Model.Details.FirstName,</p>
+  <p>@Model.Details.OrganizationName has moved to the <b>@Model.Details.PlanName</b> plan, and your invoice is ready.</p>
+  <PlanChangeSummary Details="Model.Details" />
+  <PlanChangePayment Details="Model.Details" />
+  <PlanChangeClosing Details="Model.Details" />
+</EmailLayout>
