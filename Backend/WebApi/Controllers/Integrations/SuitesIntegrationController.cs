@@ -4,7 +4,7 @@ using Billing.WebApi.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Billing.WebApi.Controllers;
+namespace Billing.WebApi.Controllers.Integrations;
 
 /// <summary>Called by Company Suits only.</summary>
 [ApiController]

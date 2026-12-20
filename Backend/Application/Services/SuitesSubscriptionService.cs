@@ -65,6 +65,8 @@ public class SuitesSubscriptionService
         };
     }
 
+    #region Private helpers
+
     private Task<TenantSubscription?> ReadSubscription(Guid organizationId, bool? isCurrent)
         => _subscriptions.GetBySpec(new SubscriptionSpecification
         {
@@ -104,4 +106,6 @@ public class SuitesSubscriptionService
             UnavailableUntil = disabled?.DisabledUntil
         };
     }
+
+    #endregion
 }

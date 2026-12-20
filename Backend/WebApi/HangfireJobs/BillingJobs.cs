@@ -48,10 +48,14 @@ public class BillingJobs
             _logger.LogInformation("Enabled {Count} feature(s) whose end time passed.", enabled);
     }
 
+    #region Private helpers
+
     // A scope for each service: entities tracked by one must not leak into the next.
     private async Task<int> Run<TService>(Func<TService, Task<int>> run) where TService : notnull
     {
         using var scope = _scopes.CreateScope();
         return await run(scope.ServiceProvider.GetRequiredService<TService>());
     }
+
+    #endregion
 }

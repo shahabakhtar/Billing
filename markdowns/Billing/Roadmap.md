@@ -258,7 +258,7 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **Fit check on choose (decided 2026-12-16):** a fit-check endpoint is called when the admin picks a plan and extras. It returns OK now; T35 adds real usage checks. Errors shown at the bottom block the submit.
 - **Extras on choose (decided 2026-12-16):** the admin may add extras on the Choose plan screen, same as when creating an organization.
 - **Permission:** `create_organizations`. No separate permission for plan change or restart.
-- **Email:** the owner is not emailed at restart or plan change until T47.
+- **Email (changed 2026-12-20; was: none until T47):** the owner is emailed at once, with the invoice PDF, in the same transaction as the change. Four templates in `Emails/Templates/PlanChange`: `PlanChanged` (nothing to pay), `PlanChangedPayOnline`, `PlanChangedPayCash`, `SubscriptionRestarted`. The email shows only the credit used on the invoice, and never the admin's reason.
 - **Restart (decided 2026-12-15, T46c, combined into T46b):** an organization with no current subscription (Cancelled for any reason) gets an ordinary **First** invoice, no trial, due 7 days after issue, no credit (nothing to credit from).
 - **Online gateways, not built yet (recorded 2026-12-16):** when Stripe or Polar is in use, the new subscription is still created Pending, but the system attempts to charge it immediately instead of waiting up to 7 days. On failure, the new subscription is cancelled immediately and the old one is left untouched (this path needs the old one kept until the gateway succeeds, unlike Cash, where it is already gone). On success, the new one becomes Active and the old one is cancelled then. The same Active-only credit discount applies regardless of payment method.
 - The organization page shows the current subscription; there is no separate "waiting plan" notice, because there is never a non-current subscription to show one for.
@@ -332,7 +332,8 @@ BillingPlan                     Code, Name, Description, Interval (Monthly|Yearl
 - **Feature history window, improve at the end (recorded 2026-12-10).** The History window on the application page is a plain list for now; redesign it once billing is complete.
 - Shared users across applications (decided 2026-12-07: separate per application for now).
 - Partial payments.
-- Plan-change notifications by email.
+- ~~Plan-change notifications by email.~~ Built 2026-12-20 for a plan change or restart by an admin.
+- **Log forfeited credit (requested 2026-12-20, do at the very end):** when the unused days are worth more than the new invoice, record the lost amount in a table (for example 2,438.71 credit on a 300.00 invoice loses 2,138.71). Design to be discussed.
 - All notifications (invoice issued, reminders, overdue, subscription canceled, plan changes) are built **after billing is complete** (decided 2026-12-07). **Exception (decided 2026-12-13):** the welcome email to a new organization's owner, with its first invoice as a PDF, is built with T30.
 - Customer-chosen "cancel at end of period".
 - Products keep a short-lived cache of entitlements (decided 2026-12-07).
@@ -527,7 +528,7 @@ Vue 3 + TypeScript + Vite in `FrontEnd/`, UI from shadcn-vue (Tailwind CSS 4, Re
 |---|---|
 | T47 | Invoice notifications: invoice issued (the payment received email moved to T41, 2026-12-14) |
 | T48 | Payment reminders before and after the due date; grace-ending and subscription-cancelled notices |
-| T49 | Plan-change notices; the "email the organizations on this plan" option when saving a plan edit (owner only); the warning that a plan will no longer fit at the next renewal |
+| T49 | ~~Plan-change notices~~ (built 2026-12-20, see "Changing plan"); the "email the organizations on this plan" option when saving a plan edit (owner only); the warning that a plan will no longer fit at the next renewal |
 | T50 | Polar online payments — Part 1: invoice email with Pay link, public payment page, checkout on demand, webhook, resend button. Part 2: off-session renewal charge, 3DS handling, card-declined email. Full spec: `markdowns/Billing/PolarPaymentWorkflow.md`. Decided 2026-12-17. |
 
 **T50 decisions (2026-12-17):**

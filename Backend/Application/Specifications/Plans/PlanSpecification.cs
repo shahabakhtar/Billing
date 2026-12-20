@@ -33,7 +33,7 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
     public Guid? IncludeCashPriceInRegionId { get; set; }
     // On sale (published and active) with an active Cash price in this region, its gateway enabled there.
     public Guid? CashPriceRegionId { get; set; }
-    // The current version with only its active prices (any gateway) in this region, with their gateway and extras.
+    // The current version with only its active prices (any gateway) in this region, with their region, gateway and extras.
     public Guid? IncludeActivePricesInRegionId { get; set; }
     // On sale with any active gateway price in this region, its gateway enabled there.
     public Guid? AnyPriceRegionId { get; set; }
@@ -88,6 +88,9 @@ public sealed class PlanSpecification : BaseSpecification<BillingPlan>
                 .Include(plan => plan.Versions.Where(version => version.IsCurrent))
                     .ThenInclude(version => version.Prices.Where(price => price.IsActive && price.BillingRegionId == anyRegionId))
                         .ThenInclude(price => price.FeatureExtras)
+                .Include(plan => plan.Versions.Where(version => version.IsCurrent))
+                    .ThenInclude(version => version.Prices.Where(price => price.IsActive && price.BillingRegionId == anyRegionId))
+                        .ThenInclude(price => price.Region)
                 .Include(plan => plan.Versions.Where(version => version.IsCurrent))
                     .ThenInclude(version => version.Prices.Where(price => price.IsActive && price.BillingRegionId == anyRegionId))
                         .ThenInclude(price => price.Gateway);
