@@ -423,7 +423,7 @@ export interface UnusedAmountPreview {
   lines: UnusedAmountLine[]
 }
 
-/** POST /api/admin/organizations/{id}/choose-plan/fit-check: always empty for now; T35 adds real usage checks. Needs `create_organizations`. */
+/** POST /api/admin/organizations/{id}/choose-plan/fit-check: what the organization uses that does not fit in this plan and extras; empty when it fits. Fails when Company Suits does not answer. Needs `create_organizations`. */
 export function checkPlanFit(id: string, request: { planId: string, extras: { applicationFeatureId: string, quantity: number }[] }) {
   return api.post<FitCheckResult>(`${organization(id)}/choose-plan/fit-check`, request)
 }

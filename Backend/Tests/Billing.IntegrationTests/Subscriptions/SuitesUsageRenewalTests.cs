@@ -131,7 +131,7 @@ public class SuitesUsageRenewalTests
         return organizationId;
     }
 
-    private static async Task<Guid> SuitesPlanAsync(BillingApiFactory factory, HttpClient admin)
+    internal static async Task<Guid> SuitesPlanAsync(BillingApiFactory factory, HttpClient admin)
     {
         var template = await PlanPublishTests.CreateCompletePlanAsync(factory, admin);
         using var created = await admin.PostAsJsonAsync("/api/admin/plans", new { name = $"Suites {Guid.NewGuid():N}"[..20], interval = "Monthly" });
