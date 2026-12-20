@@ -2,6 +2,7 @@ using Billing.Application;
 using Billing.Infrastructure;
 using Billing.Infrastructure.Persistence;
 using Billing.WebApi;
+using Billing.WebApi.HangfireJobs;
 using Billing.WebApi.Middlewares;
 using Billing.WebApi.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,7 @@ try
     builder.Services.AddApplication();
     builder.Services.AddInfrastructure(builder.Configuration);
     builder.Services.AddWebApi(builder.Configuration);
+    builder.Services.AddHangfireJobs();
 
     var app = builder.Build();
 
@@ -32,6 +34,7 @@ try
     }
 
     app.Seed();
+    app.UseHangfireJobs();
 
     app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
     app.UseCors(app.Environment.IsProduction() ? "production" : "dev");

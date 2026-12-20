@@ -94,7 +94,7 @@ public sealed class PlanPublishService
     }
 
     /// <summary>
-    /// Used by the background job (PlanPublishScheduleWorker). Publishes each draft whose scheduled time has passed, after
+    /// Used by the background job (BillingJobs). Publishes each draft whose scheduled time has passed, after
     /// checking it again. A plan that fails stays a draft: the schedule is cleared, the reason saved and the admin who
     /// scheduled it emailed. Returns how many plans were published.
     /// </summary>

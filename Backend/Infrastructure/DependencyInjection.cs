@@ -7,7 +7,6 @@ using Billing.Infrastructure.Emails;
 using Billing.Infrastructure.Files;
 using Billing.Infrastructure.Injectors;
 using Billing.Infrastructure.Interceptors;
-using Billing.Infrastructure.Jobs;
 using Billing.Infrastructure.Invoices;
 using Billing.Infrastructure.Payments;
 using Billing.Infrastructure.Products;
@@ -71,13 +70,6 @@ public static class DependencyInjection
         });
 
         AddEmail(services, configuration);
-
-        services.AddOptions<FeatureScheduleConfig>().Bind(configuration.GetSection("FeatureSchedule"));
-        services.AddHostedService<FeatureScheduleWorker>();
-        services.AddOptions<PlanPublishScheduleConfig>().Bind(configuration.GetSection("PlanPublishSchedule"));
-        services.AddHostedService<PlanPublishScheduleWorker>();
-        services.AddOptions<SubscriptionLifecycleConfig>().Bind(configuration.GetSection("SubscriptionLifecycle"));
-        services.AddHostedService<SubscriptionLifecycleWorker>();
 
         services.AddOptions<PolarConfig>()
             .Bind(configuration.GetSection("Payment:Polar"));
