@@ -244,7 +244,7 @@ public sealed class PlanRepository : GenericRepository<BillingPlan>, IPlanReposi
             .ToListAsync(cancellationToken);
     }
 
-    // Used by the background job (PlanPublishScheduleWorker).
+    // Used by the background job (BillingJobs).
     public Task<List<Guid>> GetPlanIdsDueToPublishAsync(DateTime now, CancellationToken cancellationToken = default)
         => _context.BillingPlanVersions
             .AsNoTracking()

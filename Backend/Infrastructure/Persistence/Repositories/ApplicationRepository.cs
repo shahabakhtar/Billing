@@ -107,7 +107,7 @@ public sealed class ApplicationRepository : GenericRepository<ProductApplication
             })
             .ToListAsync(cancellationToken);
 
-    // Used by the background job (FeatureScheduleWorker). Only features disabled with an end time that has passed are enabled.
+    // Used by the background job (BillingJobs). Only features disabled with an end time that has passed are enabled.
     public async Task<int> EnableExpiredFeaturesAsync(DateTime now, CancellationToken cancellationToken = default)
     {
         var due = await _context.ApplicationFeatures

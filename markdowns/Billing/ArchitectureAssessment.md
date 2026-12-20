@@ -159,7 +159,7 @@ These are questions to answer before the related phase. "Blocks" names the first
 | Concurrency | `xmin` tokens plus filtered unique indexes | Real protection on PostgreSQL (T1) |
 | Idempotency | Unique `(GatewayCode, ExternalEventId)`, unique payment idempotency key, status checks inside the transaction | Duplicate webhooks become no-ops |
 | Cross-service events | Transactional outbox plus background dispatcher | Product notifications are never lost or sent for a rolled-back change |
-| Background jobs | Hangfire with PostgreSQL storage, or hosted services. Decide in Phase 5. | Sweeps, overdue and expiry checks, outbox delivery |
+| Background jobs | Hangfire with PostgreSQL storage (decided and built 2026-12-20); email keeps its hosted service. | Sweeps, overdue and expiry checks, outbox delivery |
 | Money | `decimal(18,2)` plus `Currency`. Round once, at the line level, with one helper. | Totals match their lines on every invoice |
 | Tests | `Billing.UnitTests` (xUnit, no DB). `Billing.IntegrationTests` (`WebApplicationFactory` and Testcontainers PostgreSQL). | Filtered indexes, jsonb and `xmin` behave differently in SQLite or the InMemory provider, so integration tests need real PostgreSQL |
 
