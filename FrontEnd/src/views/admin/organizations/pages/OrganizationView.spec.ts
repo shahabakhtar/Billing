@@ -2,9 +2,17 @@ import type { OrganizationDetails, OrganizationInvoice, OrganizationInvoiceDetai
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAuthStore } from '@/stores/auth'
+import OrganizationApplicationsTabPage from '../detail/tabs/OrganizationApplicationsTabPage.vue'
+import OrganizationInvoicesTabPage from '../detail/tabs/OrganizationInvoicesTabPage.vue'
+import OrganizationMoreTab from '../detail/tabs/OrganizationMoreTab.vue'
+import OrganizationOverviewTab from '../detail/tabs/OrganizationOverviewTab.vue'
+import OrganizationPaymentsTab from '../detail/tabs/OrganizationPaymentsTab.vue'
+import OrganizationSubscriptionTab from '../detail/tabs/OrganizationSubscriptionTab.vue'
+import OrganizationUsersTab from '../detail/tabs/OrganizationUsersTab.vue'
+import { organizationTabName } from '../detail/organizationTabs'
 import OrganizationView from './OrganizationView.vue'
 
 const invoice: OrganizationInvoice = {
@@ -30,7 +38,7 @@ const organization: OrganizationDetails = {
   },
   nextInvoice: { id: 'inv-1', number: 'INV-0001', kind: 'First', currency: 'PKR', total: 13500, dueOn: '2026-12-27' },
   invoiceCount: 1,
-  applications: [{ applicationId: 'suites', name: 'Suites', inPlan: true }],
+  applications: [{ applicationId: 'suites', name: 'Suites', inPlan: true, canLink: true }],
 }
 
 const details: OrganizationInvoiceDetails = {
@@ -78,14 +86,28 @@ async function mountView(tab?: string, permissions = ['read_organizations', 'rec
     history: createMemoryHistory(),
     routes: [
       { path: '/admin/organizations', name: 'organizations', component: { render: () => null } },
-      { path: '/admin/organizations/:id', name: 'organization', component: OrganizationView, props: true },
+      {
+        path: '/admin/organizations/:id',
+        component: OrganizationView,
+        props: true,
+        children: [
+          { path: '', name: 'organization', redirect: to => ({ name: organizationTabName(to.query.tab), params: to.params }) },
+          { path: 'overview', name: 'organization-overview', component: OrganizationOverviewTab },
+          { path: 'subscription', name: 'organization-subscription', component: OrganizationSubscriptionTab },
+          { path: 'invoices', name: 'organization-invoices', component: OrganizationInvoicesTabPage },
+          { path: 'payments', name: 'organization-payments', component: OrganizationPaymentsTab },
+          { path: 'users', name: 'organization-users', component: OrganizationUsersTab },
+          { path: 'applications', name: 'organization-applications', component: OrganizationApplicationsTabPage },
+          { path: 'more', name: 'organization-more', component: OrganizationMoreTab },
+        ],
+      },
       { path: '/admin/plans/:id', name: 'plan', component: { render: () => null } },
       { path: '/admin/invoices/:id', name: 'invoice', component: { render: () => null } },
     ],
   })
   await router.push({ path: '/admin/organizations/org-1', query: tab ? { tab } : {} })
   await router.isReady()
-  const view = mount({ components: { TooltipProvider, OrganizationView }, template: '<TooltipProvider><OrganizationView id="org-1" /></TooltipProvider>' }, {
+  const view = mount({ components: { TooltipProvider, RouterView }, template: '<TooltipProvider><RouterView /></TooltipProvider>' }, {
     global: { plugins: [router] },
     attachTo: document.body,
   })
@@ -313,13 +335,13 @@ describe('OrganizationView', () => {
     expect(view.text()).not.toContain('sara@indus.pk')
   })
 
-  it('shows the applications with their limits as not reported yet', async () => {
+  it('shows each application as a card, Suites not linked yet', async () => {
     const view = await mountView('applications')
 
     const card = view.find('[data-test="application-Suites"]').text()
     expect(card).toContain('In the plan')
-    expect(card).toContain('Not created yet')
-    expect(card).toContain('Not reported yet')
+    expect(card).toContain('Not linked')
+    expect(card).toContain('Never')
   })
 
   it('keeps the activity log and notes as empty states', async () => {

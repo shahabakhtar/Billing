@@ -15,7 +15,14 @@ public class OrganizationApplication : IEntity
     public Application Application { get; set; } = null!;
 
     public string ExternalOrganizationId { get; set; } = string.Empty;
+    /// <summary>When it was linked.</summary>
     public DateTime ProvisionedAt { get; set; }
+    /// <summary>The admin who linked it; empty for links made before linking was possible.</summary>
+    public Guid? LinkedBy { get; set; }
+    /// <summary>When the product last read the subscription after billing asked it to.</summary>
+    public DateTime? SyncedAt { get; set; }
+    /// <summary>When billing last asked the product to read the subscription and it did not answer.</summary>
+    public DateTime? SyncFailedAt { get; set; }
 
     public bool IsActive { get; set; } = true;
     public DateTime? DeactivatedAt { get; set; }

@@ -1,7 +1,7 @@
 import type { InvoiceDetails, PaymentOptions } from '@/services/invoices'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
@@ -48,6 +48,8 @@ const downloadPaymentReceipt = vi.fn()
 const extendDueDate = vi.fn()
 const cancelInvoice = vi.fn()
 const saveBlob = vi.fn()
+const resendInvoiceEmail = vi.fn()
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('@/services/invoices', () => ({
   getInvoice: (...args: unknown[]) => getInvoice(...args),
   getPaymentOptions: (...args: unknown[]) => getPaymentOptions(...args),
@@ -55,10 +57,15 @@ vi.mock('@/services/invoices', () => ({
   extendDueDate: (...args: unknown[]) => extendDueDate(...args),
   cancelInvoice: (...args: unknown[]) => cancelInvoice(...args),
   downloadInvoicePdf: vi.fn(),
+  resendInvoiceEmail: (...args: unknown[]) => resendInvoiceEmail(...args),
   downloadPaymentReceipt: (...args: unknown[]) => downloadPaymentReceipt(...args),
 }))
+vi.mock('vue-sonner', () => ({ toast }))
 vi.mock('@/lib/download', () => ({ saveBlob: (...args: unknown[]) => saveBlob(...args) }))
 vi.mock('vue-pdf-embed', () => ({ __esModule: true, default: { props: ['source'], template: '<div data-test="pdf-pages" />' } }))
+
+// Unmounted after each test: a view left mounted breaks once the next test clears the page under its menu.
+const mounted: { unmount: () => void }[] = []
 
 async function mountView(permissions = ['read_invoices', 'record_payments', 'extend_invoice_due_date', 'create_invoices']) {
   useAuthStore().user = {
@@ -76,6 +83,7 @@ async function mountView(permissions = ['read_invoices', 'record_payments', 'ext
   await router.push('/admin/invoices/inv-1')
   await router.isReady()
   const view = mount(InvoiceView, { props: { id: 'inv-1' }, global: { plugins: [router] }, attachTo: document.body })
+  mounted.push(view)
   await flushPromises()
   return view
 }
@@ -95,7 +103,28 @@ async function submit() {
   await flushPromises()
 }
 
+type View = Awaited<ReturnType<typeof mountView>>
+
+// The actions past the first two are in the ... menu, which renders into document.body.
+async function findAction(view: View, name: string) {
+  const trigger = view.find('[data-test="invoice-actions"]')
+  if (!document.body.querySelector('[role="menu"]') && trigger.exists()) {
+    await trigger.trigger('click')
+    await flushPromises()
+  }
+  return document.body.querySelector<HTMLElement>(`[role="menuitem"][data-test="${name}"]`)
+}
+
+async function clickAction(view: View, name: string) {
+  ;(await findAction(view, name))!.click()
+  await flushPromises()
+}
+
 describe('InvoiceView', () => {
+  afterEach(() => {
+    mounted.splice(0).forEach(view => view.unmount())
+  })
+
   beforeEach(() => {
     setActivePinia(createPinia())
     getInvoice.mockReset().mockResolvedValue(open)
@@ -103,6 +132,8 @@ describe('InvoiceView', () => {
     recordPayment.mockReset().mockResolvedValue(undefined)
     downloadPaymentReceipt.mockReset().mockResolvedValue(new Blob(['pdf']))
     saveBlob.mockReset()
+    resendInvoiceEmail.mockReset().mockResolvedValue({ toEmail: 'sara@indus.pk', toName: 'Sara Khan' })
+    toast.success.mockReset()
     extendDueDate.mockReset().mockResolvedValue(undefined)
     cancelInvoice.mockReset().mockResolvedValue({ newInvoiceId: 'inv-2', newInvoiceNumber: 'INV-0002' })
     // jsdom has no object URLs.
@@ -227,18 +258,18 @@ describe('InvoiceView', () => {
 
     it('offers both only with their permissions, and only while the invoice can still be changed', async () => {
       let view = await mountView(['read_invoices'])
-      expect(view.find('[data-test="extend-due-date"]').exists()).toBe(false)
-      expect(view.find('[data-test="cancel-invoice"]').exists()).toBe(false)
+      expect(await findAction(view, 'extend-due-date')).toBeNull()
+      expect(await findAction(view, 'cancel-invoice')).toBeNull()
 
       getInvoice.mockResolvedValue(paid)
       view = await mountView()
-      expect(view.find('[data-test="extend-due-date"]').exists()).toBe(false)
-      expect(view.find('[data-test="cancel-invoice"]').exists()).toBe(false)
+      expect(await findAction(view, 'extend-due-date')).toBeNull()
+      expect(await findAction(view, 'cancel-invoice')).toBeNull()
     })
 
     it('shows each day with the date it gives, and extends with a reason', async () => {
       const view = await mountView()
-      await view.find('[data-test="extend-due-date"]').trigger('click')
+      await clickAction(view, 'extend-due-date')
       await flushPromises()
 
       expect(document.body.querySelectorAll('[data-test="extend-dialog"] [role="radio"]')).toHaveLength(7)
@@ -258,7 +289,7 @@ describe('InvoiceView', () => {
 
     it('asks for a reason before extending', async () => {
       const view = await mountView()
-      await view.find('[data-test="extend-due-date"]').trigger('click')
+      await clickAction(view, 'extend-due-date')
       await flushPromises()
 
       inBody('[data-test="extend-dialog"] form')!.dispatchEvent(new Event('submit'))
@@ -272,7 +303,7 @@ describe('InvoiceView', () => {
       getInvoice.mockResolvedValue({ ...open, dueDate: { ...open.dueDate, isExtended: true, extendedDays: 3, extensionReason: 'Waiting for the bank.' } })
       const view = await mountView()
 
-      expect(view.find('[data-test="extend-due-date"]').attributes('disabled')).toBeDefined()
+      expect((await findAction(view, 'extend-due-date'))!.hasAttribute('data-disabled')).toBe(true)
       expect(view.find('[data-test="extended-notice"]').text()).toContain('extended by 3 days')
       expect(view.find('[data-test="extended-notice"]').text()).toContain('Waiting for the bank.')
     })
@@ -280,7 +311,7 @@ describe('InvoiceView', () => {
     it('puts a refused day count on its field and keeps the dialog open', async () => {
       extendDueDate.mockRejectedValue(new ApiError(400, 'Validation Failed', 'x', [{ key: 'Days', message: 'The due date of this billing period was already extended.' }]))
       const view = await mountView()
-      await view.find('[data-test="extend-due-date"]').trigger('click')
+      await clickAction(view, 'extend-due-date')
       await flushPromises()
       await type('[data-test="extend-reason"]', 'Reason.')
 
@@ -292,7 +323,7 @@ describe('InvoiceView', () => {
 
     it('cancels and issues a new invoice on the chosen due date, then opens it', async () => {
       const view = await mountView()
-      await view.find('[data-test="cancel-invoice"]').trigger('click')
+      await clickAction(view, 'cancel-invoice')
       await flushPromises()
 
       expect(document.body.querySelectorAll('[data-test="new-due-options"] [role="radio"]')).toHaveLength(8)
@@ -308,7 +339,7 @@ describe('InvoiceView', () => {
 
     it('cancels the subscription with the invoice, after a warning', async () => {
       const view = await mountView()
-      await view.find('[data-test="cancel-invoice"]').trigger('click')
+      await clickAction(view, 'cancel-invoice')
       await flushPromises()
       inBody<HTMLInputElement>('[data-test="choice-subscription"]')!.click()
       await flushPromises()
@@ -326,7 +357,7 @@ describe('InvoiceView', () => {
     it('does not offer a new invoice when it cannot be replaced, and asks for a reason', async () => {
       getInvoice.mockResolvedValue({ ...open, dueDate: { ...open.dueDate, canReissue: false } })
       const view = await mountView()
-      await view.find('[data-test="cancel-invoice"]').trigger('click')
+      await clickAction(view, 'cancel-invoice')
       await flushPromises()
 
       expect(inBody<HTMLInputElement>('[data-test="choice-issue"]')!.disabled).toBe(true)
@@ -354,9 +385,9 @@ describe('InvoiceView', () => {
         cancelInvoice.mockResolvedValue({})
         const view = await mountView()
 
-        expect(view.find('[data-test="extend-due-date"]').exists()).toBe(false)
+        expect(await findAction(view, 'extend-due-date')).toBeNull()
         expect(view.find('[data-test="extras-notice"]').text()).toContain('21 Jan 2027')
-        await view.find('[data-test="cancel-invoice"]').trigger('click')
+        await clickAction(view, 'cancel-invoice')
         await flushPromises()
 
         expect(inBody('[data-test="choice-issue"]')).toBeNull()
@@ -385,6 +416,84 @@ describe('InvoiceView', () => {
       const view = await mountView()
 
       expect(view.find('[data-test="replaces-notice"]').text()).toContain('replaces INV-0000')
+    })
+  })
+
+  describe('emailing the invoice again', () => {
+    const sent = { toEmail: 'sara@indus.pk', toName: 'Sara Khan', status: 'Sent' as const, queuedAt: '2026-12-13T10:00:00Z', sentAt: '2026-12-13T10:01:00Z' }
+
+    it('offers it on an unpaid invoice and says when it was last emailed', async () => {
+      getInvoice.mockResolvedValue({ ...open, lastEmail: sent })
+      const view = await mountView()
+
+      expect((await findAction(view, 'resend-email'))!.textContent).toContain('Resend invoice email')
+      expect(view.find('[data-test="last-email"]').text()).toContain('Emailed to Sara Khan on')
+    })
+
+    it('says send, not resend, when it was never emailed', async () => {
+      const view = await mountView()
+
+      expect((await findAction(view, 'resend-email'))!.textContent).toContain('Send invoice email')
+      expect(view.find('[data-test="last-email"]').text()).toBe('Not emailed yet.')
+    })
+
+    it('is not offered on a paid invoice or without the permission', async () => {
+      getInvoice.mockResolvedValue(paid)
+      expect(await findAction(await mountView(), 'resend-email')).toBeNull()
+
+      getInvoice.mockResolvedValue(open)
+      mounted.splice(0).forEach(view => view.unmount())
+      expect(await findAction(await mountView(['read_invoices']), 'resend-email')).toBeNull()
+    })
+
+    it('is disabled while an email of the invoice is still waiting to be sent', async () => {
+      getInvoice.mockResolvedValue({ ...open, lastEmail: { ...sent, status: 'Pending', sentAt: null } })
+      const view = await mountView()
+
+      expect((await findAction(view, 'resend-email'))!.hasAttribute('data-disabled')).toBe(true)
+      expect(view.find('[data-test="last-email"]').text()).toBe('Waiting to be sent to Sara Khan.')
+    })
+
+    it('sends it in one click, says to whom, and reloads', async () => {
+      const view = await mountView()
+
+      await clickAction(view, 'resend-email')
+      await flushPromises()
+
+      expect(resendInvoiceEmail).toHaveBeenCalledWith('inv-1')
+      expect(toast.success).toHaveBeenCalledWith('INV-0001 emailed to sara@indus.pk')
+      expect(getInvoice).toHaveBeenCalledTimes(2)
+    })
+
+    it('shows a refusal on the page', async () => {
+      resendInvoiceEmail.mockRejectedValue(new ApiError(400, 'Bad Request', 'x', [{ message: 'Only an unpaid invoice can be emailed again.', showToast: false }], false))
+      const view = await mountView()
+
+      await clickAction(view, 'resend-email')
+      await flushPromises()
+
+      expect(view.find('[data-test="email-error"]').text()).toContain('Only an unpaid invoice can be emailed again.')
+    })
+  })
+
+  describe('the action buttons', () => {
+    it('shows at most two buttons, and puts the rest in the menu with cancelling last', async () => {
+      const view = await mountView()
+
+      const buttons = view.findAll('[data-test="invoice-buttons"] > button').map(button => button.attributes('data-test'))
+      expect(buttons).toEqual(['download-pdf', 'record-payment', 'invoice-actions'])
+      await findAction(view, 'resend-email')
+      const items = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(item => item.dataset.test)
+      expect(items).toEqual(['resend-email', 'extend-due-date', 'cancel-invoice'])
+      expect(document.body.querySelector('[role="menuitem"] svg')).toBeNull()
+      expect(document.body.querySelector('[data-test="cancel-invoice"]')!.getAttribute('data-variant')).toBe('destructive')
+    })
+
+    it('shows no menu when the user can do nothing more', async () => {
+      getInvoice.mockResolvedValue(paid)
+      const view = await mountView()
+
+      expect(view.find('[data-test="invoice-actions"]').exists()).toBe(false)
     })
   })
 })

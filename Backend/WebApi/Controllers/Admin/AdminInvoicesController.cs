@@ -15,15 +15,15 @@ public class AdminInvoicesController : BaseController
     private readonly InvoiceReadService _invoices;
     private readonly PaymentService _payments;
     private readonly InvoiceActionService _actions;
-    private readonly PolarPaymentService _polar;
+    private readonly InvoiceEmailService _emails;
 
-    public AdminInvoicesController(InvoiceReadService invoices, PaymentService payments, InvoiceActionService actions, PolarPaymentService polar, ControllerInjector controllerInjector)
+    public AdminInvoicesController(InvoiceReadService invoices, PaymentService payments, InvoiceActionService actions, InvoiceEmailService emails, ControllerInjector controllerInjector)
         : base(controllerInjector)
     {
         _invoices = invoices;
         _payments = payments;
         _actions = actions;
-        _polar = polar;
+        _emails = emails;
     }
 
     [HttpPost("list")]
@@ -76,8 +76,8 @@ public class AdminInvoicesController : BaseController
         await _payments.Record(id, request, upload, cancellationToken);
     }
 
-    [HttpPost("{id:guid}/resend-payment-email")]
+    [HttpPost("{id:guid}/resend-email")]
     [RequiredPermissions(Permissions.InvoicesCreate)]
-    public Task ResendPaymentEmail(Guid id, CancellationToken cancellationToken)
-        => _polar.ResendInvoiceEmailAsync(id, cancellationToken);
+    public Task<ResendInvoiceEmailResultDto> ResendEmail(Guid id, CancellationToken cancellationToken)
+        => _emails.Resend(id, cancellationToken);
 }

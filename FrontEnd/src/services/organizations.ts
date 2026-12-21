@@ -117,7 +117,20 @@ export interface OrganizationDetails {
   subscription?: OrganizationSubscription | null
   nextInvoice?: { id: string, number: string, kind: InvoiceKind, currency: CurrencyCode, total: number, dueOn: string } | null
   invoiceCount: number
-  applications: { applicationId: string, name: string, inPlan: boolean, externalOrganizationId?: string | null }[]
+  applications: OrganizationApplication[]
+}
+
+export interface OrganizationApplication {
+  applicationId: string
+  name: string
+  inPlan: boolean
+  /** Only Company Suits can be linked for now. */
+  canLink: boolean
+  /** The organization's id in the application; empty until it is linked. */
+  externalOrganizationId?: string | null
+  linkedAt?: string | null
+  syncedAt?: string | null
+  syncFailedAt?: string | null
 }
 
 export interface OrganizationInvoice {
@@ -499,4 +512,71 @@ export function getExtrasOptions(id: string) {
  */
 export function buyExtras(id: string, extras: { applicationFeatureId: string, quantity: number }[]) {
   return api.post<BuyExtrasResult>(`${organization(id)}/extras`, { extras })
+}
+
+export interface SuitesOrganization {
+  id: string
+  name: string
+  slug: string
+  isActive: boolean
+  createdAt: string
+  ownerName?: string | null
+  ownerEmail?: string | null
+  /** The billing organization it is already linked to. */
+  linkedOrganizationId?: string | null
+  linkedOrganizationName?: string | null
+}
+
+export interface SuitesOrganizationList {
+  items: SuitesOrganization[]
+  totalItems: number
+  pageNumber: number
+  pageSize: number
+}
+
+export interface SuitesFeatureUsage {
+  applicationFeatureId: string
+  name: string
+  used: number
+  /** Empty when unlimited or not in the plan. */
+  included?: number | null
+  /** Included plus every extra the plan sells. */
+  max?: number | null
+  isUnlimited: boolean
+  inPlan: boolean
+  fits: boolean
+}
+
+export interface SuitesUsage {
+  /** The subscription that would be sent to Company Suits. */
+  status?: SubscriptionStatus | null
+  canLink: boolean
+  /** Why it can't be linked; empty when it can. */
+  problems: string[]
+  features: SuitesFeatureUsage[]
+}
+
+export interface SuitesSyncResult {
+  synced: boolean
+  syncedAt?: string | null
+}
+
+/** GET /api/admin/organizations/{id}/suites/organizations: organizations in Company Suits, each marked with the billing organization it is linked to. Needs `create_organizations`. */
+export function listSuitesOrganizations(id: string, query: { search?: string, pageNumber?: number, pageSize?: number }) {
+  return api.get<SuitesOrganizationList>(`${organization(id)}/suites/organizations`, { params: query })
+}
+
+/** GET /api/admin/organizations/{id}/suites/usage: a Company Suits organization's usage of every feature against this organization's plan; without suitesOrganizationId, the linked one. Needs `create_organizations`. */
+export function getSuitesUsage(id: string, suitesOrganizationId?: string) {
+  return api.get<SuitesUsage>(`${organization(id)}/suites/usage`, { params: suitesOrganizationId ? { suitesOrganizationId } : {} })
+}
+
+/** POST /api/admin/organizations/{id}/suites/link: links the organization, then asks Company Suits to read its subscription. The link stays when that fails (synced false). Needs `create_organizations`. */
+export function linkSuites(id: string, suitesOrganizationId: string) {
+  return api.post<SuitesSyncResult>(`${organization(id)}/suites/link`, { suitesOrganizationId })
+}
+
+/** POST /api/admin/organizations/{id}/suites/sync: asks Company Suits to read the subscription again. Needs `create_organizations`. */
+export function syncSuites(id: string) {
+  return api.post<SuitesSyncResult>(`${organization(id)}/suites/sync`, {})
 }

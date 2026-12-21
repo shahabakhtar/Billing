@@ -11,6 +11,7 @@ public sealed class OrganizationSpecification : BaseSpecification<Organization>
     public Guid? OwnerUserId { get; set; }
     // The organization's id in Company Suits.
     public string? SuitesOrganizationId { get; set; }
+    public IReadOnlyCollection<string>? SuitesOrganizationIds { get; set; }
     // Matches the name, the slug or the owner's email.
     public string? SearchTerm { get; set; }
     // The slug itself and its numbered forms ("acme", "acme-2", …), to find the first free one.
@@ -18,6 +19,8 @@ public sealed class OrganizationSpecification : BaseSpecification<Organization>
     public string SortBy { get; set; } = "";
     public bool SortDescending { get; set; }
     public bool IncludeDetails { get; set; }
+    // Only the links to the products, without the rest of IncludeDetails.
+    public bool IncludeApplications { get; set; }
 
     public override IQueryable<Organization> ApplyIncludes(IQueryable<Organization> query)
         => IncludeDetails
@@ -27,7 +30,7 @@ public sealed class OrganizationSpecification : BaseSpecification<Organization>
                 .Include(organization => organization.Detail).ThenInclude(detail => detail!.Address)
                 .Include(organization => organization.Settings)
                 .Include(organization => organization.Applications)
-            : query;
+            : IncludeApplications ? query.Include(organization => organization.Applications) : query;
 
     public override IQueryable<Organization> ApplyFilters(IQueryable<Organization> query)
     {
@@ -40,6 +43,9 @@ public sealed class OrganizationSpecification : BaseSpecification<Organization>
         if (SuitesOrganizationId != null)
             query = query.Where(organization => organization.Applications.Any(link =>
                 link.ApplicationId == Applications.SuitesId && link.ExternalOrganizationId == SuitesOrganizationId));
+        if (SuitesOrganizationIds != null)
+            query = query.Where(organization => organization.Applications.Any(link =>
+                link.ApplicationId == Applications.SuitesId && SuitesOrganizationIds.Contains(link.ExternalOrganizationId)));
         if (!string.IsNullOrEmpty(SlugFamily))
         {
             var numbered = SlugFamily + "-";

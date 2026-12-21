@@ -23,11 +23,13 @@ public sealed class OrganizationReadService
     private readonly IPaymentRepository _payments;
     private readonly IGatewayRepository _gateways;
     private readonly IInvoicePdfRenderer _pdf;
+    private readonly IApplicationRepository _applications;
 
     public OrganizationReadService(
         IOrganizationRepository organizations, ISubscriptionRepository subscriptions, IInvoiceRepository invoices, IUserRepository users,
-        IPaymentRepository payments, IGatewayRepository gateways, IInvoicePdfRenderer pdf)
+        IPaymentRepository payments, IGatewayRepository gateways, IInvoicePdfRenderer pdf, IApplicationRepository applications)
     {
+        _applications = applications;
         _organizations = organizations;
         _subscriptions = subscriptions;
         _invoices = invoices;
@@ -101,18 +103,7 @@ public sealed class OrganizationReadService
         var unpaidNumbers = unpaid.ToDictionary(invoice => invoice.Id, invoice => invoice.Number);
 
         var owner = detail?.OwnerUser;
-        var planApplicationIds = subscription?.PlanApplications.Select(application => application.ApplicationId).ToHashSet() ?? [];
-        var applications = subscription?.PlanApplications
-            .OrderBy(application => application.SortOrder)
-            .Select(application => new OrganizationApplicationDto
-            {
-                ApplicationId = application.ApplicationId,
-                Name = application.Application.Name,
-                InPlan = application.Features.Any(feature => feature.IsEnabled),
-                ExternalOrganizationId = NullIfEmpty(organization.Applications
-                    .FirstOrDefault(link => link.ApplicationId == application.ApplicationId && link.IsActive)?.ExternalOrganizationId)
-            })
-            .ToList() ?? [];
+        var applications = await ListApplicationsAsync(organization, subscription);
 
         return new OrganizationDetailsDto
         {
@@ -170,6 +161,7 @@ public sealed class OrganizationReadService
             TenantId = id,
             IgnoreQueryFilters = true,
             SearchTerm = string.IsNullOrWhiteSpace(request?.SearchTerm) ? null : request.SearchTerm,
+            NewestFirst = string.IsNullOrWhiteSpace(request?.SortBy),
             SortBy = request?.SortBy ?? "",
             SortDescending = !string.Equals(request?.SortMode, "asc", StringComparison.OrdinalIgnoreCase)
         };
@@ -512,6 +504,27 @@ public sealed class OrganizationReadService
     {
         if (!await _organizations.AnyBySpec(new OrganizationSpecification { Id = id, IgnoreQueryFilters = true }))
             throw new NotFoundException("Organization", id);
+    }
+
+    // Every application, in the plan or not: each one can be linked on its own.
+    private async Task<List<OrganizationApplicationDto>> ListApplicationsAsync(Organization organization, TenantSubscription? subscription)
+    {
+        var all = await _applications.GetListBySpec(new ApplicationSpecification { IsActive = true });
+        return all.Select(application =>
+        {
+            var link = organization.Applications.FirstOrDefault(item => item.ApplicationId == application.Id && item.IsActive);
+            return new OrganizationApplicationDto
+            {
+                ApplicationId = application.Id,
+                Name = application.Name,
+                InPlan = subscription?.PlanApplications.Any(item => item.ApplicationId == application.Id && item.Features.Any(feature => feature.IsEnabled)) == true,
+                CanLink = application.Id == Applications.SuitesId,
+                ExternalOrganizationId = NullIfEmpty(link?.ExternalOrganizationId),
+                LinkedAt = link?.ProvisionedAt,
+                SyncedAt = link?.SyncedAt,
+                SyncFailedAt = link?.SyncFailedAt
+            };
+        }).ToList();
     }
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

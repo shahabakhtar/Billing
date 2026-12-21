@@ -44,6 +44,37 @@ public class SuitesClientRetryTests
         Assert.Equal(1, suites.Calls);
     }
 
+    // A sync is a round trip: Company Suits calls billing back before it answers, which can take several seconds.
+    [Fact]
+    public async Task ASlowSync_IsWaitedFor_AndSentOnlyOnce()
+    {
+        var suites = new FakeSuites(HttpStatusCode.OK) { Delay = TimeSpan.FromSeconds(5) };
+
+        await Client(suites).SyncAsync("organization");
+
+        Assert.Equal(1, suites.Calls);
+    }
+
+    [Fact]
+    public async Task ASyncThatCantReachSuites_IsRetried()
+    {
+        var suites = new FakeSuites(HttpStatusCode.OK) { Unreachable = 1 };
+
+        await Client(suites).SyncAsync("organization");
+
+        Assert.Equal(2, suites.Calls);
+    }
+
+    [Fact]
+    public async Task ASyncThatSuitesAnsweredWithAnError_IsNotRetried()
+    {
+        var suites = new FakeSuites(HttpStatusCode.ServiceUnavailable);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => Client(suites).SyncAsync("organization"));
+
+        Assert.Equal(1, suites.Calls);
+    }
+
     private static ISuitesClient Client(FakeSuites suites)
     {
         var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -56,16 +87,21 @@ public class SuitesClientRetryTests
         return services.BuildServiceProvider().GetRequiredService<ISuitesClient>();
     }
 
-    // Gives the answers in order and repeats the last one.
+    // Gives the answers in order and repeats the last one. The first Unreachable calls fail as if Suites were down.
     private sealed class FakeSuites(params HttpStatusCode[] answers) : HttpMessageHandler
     {
         public int Calls { get; private set; }
+        public TimeSpan Delay { get; init; }
+        public int Unreachable { get; init; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var status = answers[Math.Min(Calls, answers.Length - 1)];
             Calls++;
-            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(Usage, null, "application/json") });
+            if (Calls <= Unreachable)
+                throw new HttpRequestException("No connection could be made.");
+            await Task.Delay(Delay, cancellationToken);
+            var status = answers[Math.Min(Calls - Unreachable - 1, answers.Length - 1)];
+            return new HttpResponseMessage(status) { Content = new StringContent(Usage, null, "application/json") };
         }
     }
 }

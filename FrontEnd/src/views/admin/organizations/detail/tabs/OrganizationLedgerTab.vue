@@ -7,8 +7,8 @@ import DataTable from '@/components/data/DataTable.vue'
 import FilterSelect from '@/components/data/FilterSelect.vue'
 import SearchInput from '@/components/data/SearchInput.vue'
 import DateRangePicker from '@/components/date/DateRangePicker.vue'
-import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useLocalList } from '@/composables/useLocalList'
@@ -75,13 +75,9 @@ const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
       </button>
     </div>
 
-    <AppAlert v-if="error" variant="danger" :title="`Couldn't load the payments. ${error}`" class="m-4">
-      <template #action>
-        <Button variant="outline" size="sm" data-test="ledger-retry" @click="list.reload">Try again</Button>
-      </template>
-    </AppAlert>
+    <ServerErrorState v-if="error" :title="`Couldn't load the payments. ${error}`" retry-test="ledger-retry" class="m-4" @retry="list.reload" />
 
-    <DataTable label="Invoices and payments" row-key="key" :rows="rows" :loading="loading" :loaded="loaded">
+    <DataTable v-if="!error" label="Invoices and payments" row-key="key" :rows="rows" :loading="loading" :loaded="loaded">
       <TableColumn field="date" label="Date" class="whitespace-nowrap tabular-nums">
         <template #default="{ row }">{{ formatDate(row.date) }}</template>
       </TableColumn>
@@ -123,7 +119,7 @@ const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
     </DataTable>
 
     <DataPagination
-      v-if="result && result.totalItems > 0"
+      v-if="!error && result && result.totalItems > 0"
       :page="query.page"
       :total-pages="Math.max(1, result.totalPages)"
       :total-items="result.totalItems"

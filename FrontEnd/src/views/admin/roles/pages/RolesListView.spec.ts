@@ -75,6 +75,19 @@ describe('RolesListView', () => {
     expect(view.find('[data-test="create-role"]').exists()).toBe(true)
   })
 
+  it('shows Delete role in red, below a line, when the role has no admins', async () => {
+    listRoles.mockResolvedValue(page([role({ id: 'onboarding', name: 'Onboarding', userCount: 0 })]))
+    const view = await mountAs(['read_roles', 'delete_roles'])
+
+    await view.find('[data-test="row-menu"]').trigger('click')
+    await flushPromises()
+
+    const entries = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"], [role="separator"]'))
+      .map(el => el.getAttribute('role') === 'separator' ? '---' : el.textContent!.trim())
+    expect(entries).toEqual([expect.any(String), '---', 'Delete role'])
+    expect(document.body.querySelector('[data-test="delete-role"]')!.getAttribute('data-variant')).toBe('destructive')
+  })
+
   it('hides Create role without create_roles', async () => {
     listRoles.mockResolvedValue(page([role()]))
 

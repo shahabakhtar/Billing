@@ -1,3 +1,4 @@
+using Billing.Core.Domain.Entities.Emails;
 using Billing.Core.Domain.Entities.Billing;
 
 namespace Billing.Application.DTO;
@@ -17,6 +18,24 @@ public sealed class AdminInvoiceDetailsDto
     public OrganizationInvoiceDetailsDto Invoice { get; set; } = null!;
     public InvoicePaymentDto? Payment { get; set; }
     public InvoiceDueDateDto DueDate { get; set; } = null!;
+    /// <summary>The newest email that carried this invoice; null when it was never emailed.</summary>
+    public InvoiceEmailDto? LastEmail { get; set; }
+}
+
+public sealed class InvoiceEmailDto
+{
+    public string ToEmail { get; set; } = string.Empty;
+    public string ToName { get; set; } = string.Empty;
+    public EmailOutboxStatus Status { get; set; }
+    public DateTime QueuedAt { get; set; }
+    public DateTime? SentAt { get; set; }
+    public string? LastError { get; set; }
+}
+
+public sealed class ResendInvoiceEmailResultDto
+{
+    public string ToEmail { get; set; } = string.Empty;
+    public string ToName { get; set; } = string.Empty;
 }
 
 /// <summary>What the extend and cancel dialogs need: the dates they offer and what the invoice already went through.</summary>

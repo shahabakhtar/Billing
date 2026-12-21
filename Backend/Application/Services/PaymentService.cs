@@ -165,7 +165,7 @@ public sealed class PaymentService
         if (invoice.Kind is not (InvoiceKind.First or InvoiceKind.Renewal or InvoiceKind.PlanChange or InvoiceKind.Extras))
             throw new UserVisibleException("Payments can only be recorded on first, renewal, plan change and extras invoices for now.", showToast: true);
 
-        var gateway = invoice.BillingGatewayId is { } gatewayId
+        var gateway = invoice.BillingGatewayId is { } gatewayId 
             ? await _gateways.GetBySpec(new GatewaySpecification { Id = gatewayId })
             : null;
         if (gateway is not { IsCash: true })

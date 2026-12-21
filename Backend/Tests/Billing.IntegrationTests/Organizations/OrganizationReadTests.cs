@@ -87,7 +87,11 @@ public class OrganizationReadTests
         Assert.Equal(5, users.GetProperty("pendingExtra").GetInt32());
         Assert.Equal(0, users.GetProperty("activeExtra").GetInt32());
         Assert.Equal(nextInvoice.GetProperty("number").GetString(), users.GetProperty("pendingInvoiceNumber").GetString());
-        Assert.True(Assert.Single(page.GetProperty("applications").EnumerateArray()).GetProperty("inPlan").GetBoolean());
+        // Every application is listed; only TimeLinks is in this plan.
+        var inPlan = page.GetProperty("applications").EnumerateArray()
+            .Where(application => application.GetProperty("inPlan").GetBoolean()).Select(application => application.GetProperty("applicationId").GetGuid());
+        Assert.Equal([Applications.TimeLinksId], inPlan);
+        Assert.True(page.GetProperty("applications").GetArrayLength() > 1);
     }
 
     [Fact]
@@ -133,6 +137,58 @@ public class OrganizationReadTests
         Assert.Empty(await InvoicesAsync(admin, id, new { filters = new { amountMin = 100000 } }));
         Assert.Single(await InvoicesAsync(admin, id, new { filters = new { issuedFrom = today, issuedTo = today } }));
         Assert.Empty(await InvoicesAsync(admin, id, new { filters = new { issuedTo = yesterday } }));
+    }
+
+    [Fact]
+    public async Task Invoices_ListNewestFirst()
+    {
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var planId = await PublishedPlanAsync(_factory, admin);
+        var id = await CreateAsync(admin, planId, "Newest Invoices Co", NewEmail());
+
+        string olderNumber;
+        var newerNumber = $"INV-TEST-{Guid.NewGuid():N}";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var older = await context.BillingInvoices.IgnoreQueryFilters().SingleAsync(invoice => invoice.TenantId == id);
+            older.IssuedAt = DateTime.UtcNow.AddDays(-1);
+            olderNumber = older.Number;
+            context.BillingInvoices.Add(new BillingInvoice
+            {
+                Id = Guid.NewGuid(),
+                TenantId = older.TenantId,
+                TenantSubscriptionId = older.TenantSubscriptionId,
+                BillingPlanVersionId = older.BillingPlanVersionId,
+                BillingPlanPriceId = older.BillingPlanPriceId,
+                BillingGatewayId = older.BillingGatewayId,
+                Number = newerNumber,
+                Kind = InvoiceKind.Extras,
+                Status = InvoiceStatus.Open,
+                Currency = older.Currency,
+                Total = older.Total,
+                PlanNameSnapshot = older.PlanNameSnapshot,
+                VersionNumberSnapshot = older.VersionNumberSnapshot,
+                RegionCodeSnapshot = older.RegionCodeSnapshot,
+                IntervalSnapshot = older.IntervalSnapshot,
+                SellerName = older.SellerName,
+                SellerAddress = older.SellerAddress,
+                SellerEmail = older.SellerEmail,
+                PayerName = older.PayerName,
+                PayerAddress = older.PayerAddress,
+                PayerEmail = older.PayerEmail,
+                PeriodStart = older.PeriodStart,
+                PeriodEnd = older.PeriodEnd,
+                IssuedAt = DateTime.UtcNow,
+                DueOn = older.DueOn,
+                OriginalDueOn = older.OriginalDueOn
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var list = await InvoicesAsync(admin, id, new { });
+
+        Assert.Equal([newerNumber, olderNumber], list.Select(item => item.GetProperty("number").GetString()));
     }
 
     [Fact]

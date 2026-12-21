@@ -20,7 +20,7 @@ const activeOrganization: OrganizationDetails = {
   },
   nextInvoice: null,
   invoiceCount: 1,
-  applications: [{ applicationId: 'suites', name: 'Suites', inPlan: true }],
+  applications: [{ applicationId: 'suites', name: 'Suites', inPlan: true, canLink: true }],
 }
 
 const plansPage: PlanOptionsPage = {

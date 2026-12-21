@@ -7,6 +7,7 @@ import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import FieldError from '@/components/form/FieldError.vue'
 import FormField from '@/components/form/FormField.vue'
 import Textarea from '@/components/form/Textarea.vue'
@@ -262,13 +263,7 @@ async function afterDelete() {
       </Button>
     </EmptyState>
 
-    <AppAlert v-else-if="loadError" variant="danger" :title="`Couldn't load the role. ${loadError}`">
-      <template #action>
-        <Button variant="outline" size="sm" @click="load">
-          Try again
-        </Button>
-      </template>
-    </AppAlert>
+    <ServerErrorState v-else-if="loadError" :title="`Couldn't load the role. ${loadError}`" @retry="load" />
 
     <template v-else>
       <div class="flex min-w-0 items-center gap-4">

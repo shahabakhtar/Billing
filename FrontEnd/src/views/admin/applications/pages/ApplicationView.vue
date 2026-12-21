@@ -9,9 +9,9 @@ import { tableColumns } from '@/components/data/columns'
 import DataTable from '@/components/data/DataTable.vue'
 import LabelCapsule from '@/components/display/LabelCapsule.vue'
 import StatusCapsule from '@/components/display/StatusCapsule.vue'
-import AppAlert from '@/components/feedback/AppAlert.vue'
 import ConfirmDialog from '@/components/feedback/ConfirmDialog.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatDateTime } from '@/lib/date'
@@ -137,11 +137,7 @@ const { TableColumn, TableActions } = tableColumns<(typeof features.value)[numbe
     </Button>
   </EmptyState>
 
-  <AppAlert v-else-if="loadError" variant="danger" :title="`Couldn't load the application. ${loadError}`">
-    <template #action>
-      <Button variant="outline" size="sm" @click="load">Try again</Button>
-    </template>
-  </AppAlert>
+  <ServerErrorState v-else-if="loadError" :title="`Couldn't load the application. ${loadError}`" @retry="load" />
 
   <template v-else-if="application">
     <div class="flex items-center gap-3.5">

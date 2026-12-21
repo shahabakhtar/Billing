@@ -16,12 +16,14 @@ public class AdminOrganizationsController : BaseController
     private readonly OrganizationReadService _reads;
     private readonly ChoosePlanService _choosePlan;
     private readonly ExtrasPurchaseService _extras;
+    private readonly SuitesLinkService _suitesLink;
 
     public AdminOrganizationsController(
         OrganizationService organizations, OrganizationReadService reads, ChoosePlanService choosePlan, ExtrasPurchaseService extras,
-        ControllerInjector controllerInjector)
+        SuitesLinkService suitesLink, ControllerInjector controllerInjector)
         : base(controllerInjector)
     {
+        _suitesLink = suitesLink;
         _organizations = organizations;
         _reads = reads;
         _choosePlan = choosePlan;
@@ -100,4 +102,25 @@ public class AdminOrganizationsController : BaseController
     [RequiredPermissions(Permissions.InvoicesCreate)]
     public Task<BuyExtrasResultDto> BuyExtras(Guid id, [FromBody] BuyExtrasRequest request, CancellationToken cancellationToken)
         => _extras.Buy(id, request, cancellationToken);
+
+    [HttpGet("organizations/{id:guid}/suites/organizations")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task<SuitesOrganizationListDto> SuitesOrganizations(Guid id, [FromQuery] SuitesOrganizationsRequest request, CancellationToken cancellationToken)
+        => _suitesLink.GetSuitesOrganizations(id, request, cancellationToken);
+
+    /// <summary>Without suitesOrganizationId, the usage of the Suits organization this one is linked to.</summary>
+    [HttpGet("organizations/{id:guid}/suites/usage")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task<SuitesUsageDto> SuitesUsage(Guid id, [FromQuery] string? suitesOrganizationId, CancellationToken cancellationToken)
+        => _suitesLink.GetUsage(id, suitesOrganizationId, cancellationToken);
+
+    [HttpPost("organizations/{id:guid}/suites/link")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task<SuitesSyncResultDto> LinkSuites(Guid id, [FromBody] SuitesLinkRequest request, CancellationToken cancellationToken)
+        => _suitesLink.Link(id, request, cancellationToken);
+
+    [HttpPost("organizations/{id:guid}/suites/sync")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task<SuitesSyncResultDto> SyncSuites(Guid id, CancellationToken cancellationToken)
+        => _suitesLink.Sync(id, cancellationToken);
 }

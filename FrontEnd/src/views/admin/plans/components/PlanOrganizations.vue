@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import type { StatusTone } from '@/components/display/status'
 import type { PlanOrganization, SubscriptionStatus } from '@/services/plans'
-import { RefreshCw } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import DataPagination from '@/components/data/DataPagination.vue'
 import { tableColumns } from '@/components/data/columns'
 import DataTable from '@/components/data/DataTable.vue'
 import SearchInput from '@/components/data/SearchInput.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
-import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import { Button } from '@/components/ui/button'
 import { RouterLink } from 'vue-router'
 import { formatDate } from '@/lib/date'
@@ -95,13 +94,9 @@ const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
       </span>
     </div>
 
-    <AppAlert v-if="error" variant="danger" :title="`Couldn't load the organizations. ${error}`">
-      <template #action>
-        <Button variant="ghost" size="icon-xs" aria-label="Try again" @click="load"><RefreshCw /></Button>
-      </template>
-    </AppAlert>
+    <ServerErrorState v-if="error" :title="`Couldn't load the organizations. ${error}`" @retry="load" />
 
-    <div class="overflow-clip rounded-xl border">
+    <div v-if="!error" class="overflow-clip rounded-xl border">
       <DataTable label="Organizations on this plan" :rows="rows" :loading="loading" :loaded="loaded">
         <TableColumn field="organizationName" label="Organization">
           <template #default="{ row }">

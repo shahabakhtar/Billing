@@ -22,11 +22,12 @@ public sealed class InvoiceReadService
     private readonly IUserRepository _users;
     private readonly OrganizationReadService _organizationReads;
     private readonly FileService _files;
+    private readonly IEmailOutboxRepository _emailLog;
 
     public InvoiceReadService(
         IInvoiceRepository invoices, IOrganizationRepository organizations, ISubscriptionRepository subscriptions,
         IPaymentRepository payments, IInvoiceExtensionRepository extensions, IGatewayRepository gateways, IUserRepository users,
-        OrganizationReadService organizationReads, FileService files, TimeProvider clock)
+        OrganizationReadService organizationReads, FileService files, IEmailOutboxRepository emailLog, TimeProvider clock)
     {
         _invoices = invoices;
         _organizations = organizations;
@@ -38,6 +39,7 @@ public sealed class InvoiceReadService
         _users = users;
         _organizationReads = organizationReads;
         _files = files;
+        _emailLog = emailLog;
     }
 
     // The search matches the invoice number, or the organization's name, slug or owner email.
@@ -105,7 +107,18 @@ public sealed class InvoiceReadService
             SubscriptionStatus = status,
             Invoice = await _organizationReads.GetInvoice(found.OrganizationId, id, cancellationToken),
             Payment = await GetPayment(id),
-            DueDate = await GetDueDate(id)
+            DueDate = await GetDueDate(id),
+            LastEmail = await _emailLog.GetBySpec(
+                new EmailOutboxSpecification { AttachedInvoiceId = id, NewestFirst = true },
+                email => new InvoiceEmailDto
+                {
+                    ToEmail = email.ToEmail,
+                    ToName = email.ToName,
+                    Status = email.Status,
+                    QueuedAt = email.CreatedAt,
+                    SentAt = email.SentAt,
+                    LastError = email.LastError
+                })
         };
     }
 

@@ -240,30 +240,6 @@ public sealed class PolarPaymentService
         return session.Url;
     }
 
-    /// <summary>Resends the Polar invoice email to the organization's owner.</summary>
-    public async Task ResendInvoiceEmailAsync(Guid invoiceId, CancellationToken ct = default)
-    {
-        var invoice = await _invoices.GetBySpec(new InvoiceSpecification { Id = invoiceId })
-            ?? throw new NotFoundException("Invoice", invoiceId);
-
-        var gateway = await _gateways.GetBySpec(new GatewaySpecification { Id = invoice.BillingGatewayId });
-        if (gateway == null || gateway.IsCash)
-            throw new UserVisibleException("This invoice does not have an online payment method.", showToast: true);
-
-        if (invoice.Status is InvoiceStatus.Expired or InvoiceStatus.Cancelled or InvoiceStatus.Paid)
-            throw new UserVisibleException("This invoice cannot have its payment email resent.", showToast: true);
-
-        var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = invoice.TenantId, IncludeDetails = true })
-            ?? throw new NotFoundException("Organization", invoice.TenantId);
-
-        var owner = organization.Detail?.OwnerUser;
-        if (owner == null)
-            throw new UserVisibleException("The organization has no owner to send the email to.", showToast: true);
-
-        await QueueInvoiceEmailAsync(invoice, owner.Email, $"{owner.FirstName} {owner.LastName}".Trim(), owner.FirstName, organization.Name, ct);
-        await _invoices.SaveChangesAsync(ct);
-    }
-
     /// <summary>
     /// Saves the Polar customer an order was paid by on the invoice's organization, so its saved card can be
     /// charged next time. A different customer already saved is replaced: the order shows who really pays.

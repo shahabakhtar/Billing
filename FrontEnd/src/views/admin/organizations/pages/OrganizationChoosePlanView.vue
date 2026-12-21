@@ -7,6 +7,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import StatusBadge from '@/components/display/StatusBadge.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
 import FormField from '@/components/form/FormField.vue'
 import Textarea from '@/components/form/Textarea.vue'
@@ -155,7 +156,7 @@ async function submit() {
       <Skeleton class="h-6 w-48" />
       <Skeleton class="h-40 w-full" />
     </div>
-    <AppAlert v-else-if="loadError" variant="danger" :title="loadError" />
+    <ServerErrorState v-else-if="loadError" :title="loadError" @retry="load" />
     <template v-else-if="organization">
       <div>
         <RouterLink :to="{ name: 'organization', params: { id } }" class="mb-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">

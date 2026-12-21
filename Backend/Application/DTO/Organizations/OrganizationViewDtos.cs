@@ -136,8 +136,13 @@ public sealed class OrganizationApplicationDto
     public Guid ApplicationId { get; set; }
     public string Name { get; set; } = string.Empty;
     public bool InPlan { get; set; }
-    /// <summary>The organization's id in the product; empty until the products are connected.</summary>
+    /// <summary>The organization's id in the product; empty until it is linked.</summary>
     public string? ExternalOrganizationId { get; set; }
+    /// <summary>Only Company Suits can be linked for now.</summary>
+    public bool CanLink { get; set; }
+    public DateTime? LinkedAt { get; set; }
+    public DateTime? SyncedAt { get; set; }
+    public DateTime? SyncFailedAt { get; set; }
 }
 
 public class OrganizationInvoiceDto

@@ -179,7 +179,7 @@ function switchedOff() {
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-[220px]">
+          <DropdownMenuContent align="end" class="min-w-[220px]">
             <DropdownMenuItem as-child>
               <RouterLink :to="{ name: 'plan', params: { id: row.id } }">Open plan</RouterLink>
             </DropdownMenuItem>

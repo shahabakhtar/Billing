@@ -7,6 +7,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { ApiError } from '@/api/errors'
 import AppAlert from '@/components/feedback/AppAlert.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
 import CountrySelect from '@/components/form/CountrySelect.vue'
 import FormField from '@/components/form/FormField.vue'
@@ -166,11 +167,7 @@ onBeforeRouteLeave(() => {
     <Skeleton class="h-72 w-full rounded-xl" />
   </div>
 
-  <AppAlert v-else-if="loadError" variant="danger" :title="loadError">
-    <template #action>
-      <Button variant="outline" size="sm" @click="load">Try again</Button>
-    </template>
-  </AppAlert>
+  <ServerErrorState v-else-if="loadError" :title="loadError" @retry="load" />
 
   <template v-else-if="profile">
     <AppAlert v-if="!profile.isFilledIn" variant="attention" title="Not filled in yet" class="mb-4" data-test="not-filled-in">

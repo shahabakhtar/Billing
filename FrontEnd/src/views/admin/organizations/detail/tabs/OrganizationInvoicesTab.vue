@@ -9,8 +9,8 @@ import MultiFilterSelect from '@/components/data/MultiFilterSelect.vue'
 import SearchInput from '@/components/data/SearchInput.vue'
 import DateRangePicker from '@/components/date/DateRangePicker.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
-import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useLocalList } from '@/composables/useLocalList'
@@ -19,7 +19,7 @@ import { Permissions } from '@/lib/permissions'
 import { listOrganizationInvoices } from '@/services/organizations'
 import { useAuthStore } from '@/stores/auth'
 import RecordPaymentDialog from '@/views/admin/invoices/components/dialogs/RecordPaymentDialog.vue'
-import { formatDay, invoiceGatewayOptions, invoiceKindLabels, invoiceKindOptions, invoiceStatus, invoiceStatusOptions } from '../organizationOptions'
+import { formatDay, invoiceGatewayOptions, invoiceKindLabels, invoiceKindOptions, invoiceStatus, invoiceStatusOptions } from '../../organizationOptions'
 
 const props = defineProps<{ organizationId: string }>()
 const emit = defineEmits<{ reload: [] }>()
@@ -113,13 +113,9 @@ const { TableColumn, TableActions } = tableColumns<OrganizationInvoice>()
       </div>
     </div>
 
-    <AppAlert v-if="error" variant="danger" :title="`Couldn't load the invoices. ${error}`" class="m-4">
-      <template #action>
-        <Button variant="outline" size="sm" data-test="invoice-retry" @click="list.reload">Try again</Button>
-      </template>
-    </AppAlert>
+    <ServerErrorState v-if="error" :title="`Couldn't load the invoices. ${error}`" retry-test="invoice-retry" class="m-4" @retry="list.reload" />
 
-    <DataTable label="Invoices" :rows="rows" :loading="loading" :loaded="loaded">
+    <DataTable v-if="!error" label="Invoices" :rows="rows" :loading="loading" :loaded="loaded">
       <TableColumn field="number" label="Invoice">
         <template #default="{ row }">
           <RouterLink :to="{ name: 'invoice', params: { id: row.id } }" class="font-medium whitespace-nowrap tabular-nums hover:underline" :data-test="`invoice-${row.number}`">{{ row.number }}</RouterLink>
@@ -181,7 +177,7 @@ const { TableColumn, TableActions } = tableColumns<OrganizationInvoice>()
     </DataTable>
 
     <DataPagination
-      v-if="result && result.totalItems > 0"
+      v-if="!error && result && result.totalItems > 0"
       :page="query.page"
       :total-pages="Math.max(1, result.totalPages)"
       :total-items="result.totalItems"
