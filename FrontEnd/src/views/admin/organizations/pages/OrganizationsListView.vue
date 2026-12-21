@@ -141,7 +141,7 @@ const { TableColumn } = tableColumns<ReturnType<typeof toRow>>()
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-[220px]">
+          <DropdownMenuContent align="end" class="min-w-[220px]">
             <DropdownMenuItem as-child>
               <RouterLink :to="{ name: 'organization', params: { id: row.id } }" :data-test="`view-${row.slug}`">View organization</RouterLink>
             </DropdownMenuItem>

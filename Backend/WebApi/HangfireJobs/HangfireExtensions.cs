@@ -2,6 +2,7 @@ using Billing.Application.Config;
 using Hangfire;
 using Hangfire.PostgreSql;
 using Microsoft.Extensions.Options;
+using Npgsql;
 
 namespace Billing.WebApi.HangfireJobs;
 
@@ -11,7 +12,11 @@ public static class HangfireExtensions
     {
         services.AddHangfire((provider, hangfire) =>
         {
-            var connectionString = provider.GetRequiredService<IOptions<ConnectionStringsConfig>>().Value.DefaultConnection;
+            // Another application name gives Hangfire a pool of its own, so its workers can't take the connections requests need.
+            var connectionString = new NpgsqlConnectionStringBuilder(provider.GetRequiredService<IOptions<ConnectionStringsConfig>>().Value.DefaultConnection)
+            {
+                ApplicationName = "Billing Hangfire"
+            }.ConnectionString;
             hangfire
                 .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
                 .UseSimpleAssemblyNameTypeSerializer()

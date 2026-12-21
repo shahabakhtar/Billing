@@ -29,6 +29,16 @@ public static class BillingPricing
         return new ExtraUnits(units, units <= limit.MaxAdditionalQuantity);
     }
 
+    /// <summary>The extra price is the price of one pack of <paramref name="step"/> units (decided 2026-12-21); a part pack counts as a whole one.</summary>
+    public static int Packs(int units, int step)
+    {
+        step = Math.Max(1, step);
+        return (Math.Max(0, units) + step - 1) / step;
+    }
+
+    public static decimal ExtrasAmount(int units, int step, decimal packAmount, Currency currency) =>
+        LineAmount(Packs(units, step), packAmount, currency);
+
     public static decimal LineAmount(int quantity, decimal unitAmount, Currency currency) =>
         CurrencyRules.Round(quantity * unitAmount, currency);
 

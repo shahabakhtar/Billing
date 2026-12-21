@@ -5,7 +5,7 @@ import { tableColumns } from '@/components/data/columns'
 import DataTable from '@/components/data/DataTable.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
 import UserIdentity from '@/components/display/UserIdentity.vue'
-import AppAlert from '@/components/feedback/AppAlert.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import { formatRecent } from '@/lib/date'
 import { pageError } from '@/lib/forms'
 import { listAdminUsersWithRole } from '@/services/adminUsers'
@@ -23,7 +23,7 @@ const loading = ref(true)
 const loaded = ref(false)
 const error = ref<string | null>(null)
 
-watch(() => props.roleId, async (roleId) => {
+async function load(roleId = props.roleId) {
   loading.value = true
   error.value = null
   try {
@@ -38,7 +38,9 @@ watch(() => props.roleId, async (roleId) => {
   finally {
     loading.value = false
   }
-}, { immediate: true })
+}
+
+watch(() => props.roleId, load, { immediate: true })
 
 const rows = computed(() => admins.value.map(user => ({
   ...user,
@@ -51,7 +53,7 @@ const { TableColumn } = tableColumns<(typeof rows.value)[number]>()
 </script>
 
 <template>
-  <AppAlert v-if="error" variant="danger" :title="`Couldn't load the admins. ${error}`" class="m-4" />
+  <ServerErrorState v-if="error" :title="`Couldn't load the admins. ${error}`" class="m-4" @retry="load()" />
   <DataTable v-else label="Admins with this role" :rows="rows" :loading="loading" :loaded="loaded" :skeleton-rows="3">
     <TableColumn field="name" label="Name">
       <template #default="{ row }">

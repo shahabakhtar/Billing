@@ -67,7 +67,11 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
             ["FeatureSchedule:Enabled"] = "false",
             ["PlanPublishSchedule:Enabled"] = "false",
             ["SubscriptionLifecycle:Enabled"] = "false",
+            // Every test calls from the same address; RateLimitingTests sets its own low limits.
+            ["RateLimiting:SignInPerMinute"] = "100000",
+            ["RateLimiting:PublicPaymentPerMinute"] = "100000",
             ["AdminPortal:Url"] = TestSettings.AdminPortalUrl,
+            ["Products:Suites:BaseUrl"] = "http://suites.test",
             ["Products:Suites:SigningSecret"] = TestSettings.SuitesSigningSecret,
             ["FileStorage:Type"] = "LocalStorage",
             ["FileStorage:LocalStorage:UploadPath"] = _uploadPath

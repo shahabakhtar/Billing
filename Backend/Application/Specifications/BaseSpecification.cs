@@ -115,6 +115,16 @@ public abstract class BaseSpecification<T> : ISpecification<T> where T : class, 
             apply(ids);
     }
 
+    protected static void BindStringList(Dictionary<string, object> filters, string key, string altKey, Action<List<string>> apply)
+    {
+        if (!FilterValueUtil.TryTakeRaw(filters, key, altKey, out var raw))
+            return;
+
+        var values = FilterValueUtil.ParseStringList(raw);
+        if (values.Count > 0)
+            apply(values);
+    }
+
     protected static void BindEnumList<TEnum>(Dictionary<string, object> filters, string key, string altKey, Action<List<TEnum>> apply)
         where TEnum : struct, Enum
     {

@@ -466,7 +466,7 @@ public class AppDbContext : DbContext
             .HasIndex(extra => new { extra.BillingPlanPriceId, extra.BillingPlanFeatureId })
             .IsUnique();
         modelBuilder.Entity<BillingPlanPriceFeatureExtra>()
-            .Property(extra => extra.ExtraUnitAmount)
+            .Property(extra => extra.ExtraPackAmount)
             .HasPrecision(18, 2);
         modelBuilder.Entity<BillingPlanPriceFeatureExtra>()
             .HasOne(extra => extra.Price)
@@ -1029,8 +1029,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<SubscriptionPlanPriceFeatureExtra>(extra =>
         {
             extra.HasIndex(entity => entity.SubscriptionPlanFeatureId).IsUnique();
-            extra.Property(entity => entity.ExtraUnitAmount).HasPrecision(18, 2);
-            extra.ToTable(table => table.HasCheckConstraint("CK_SubscriptionPlanPriceFeatureExtras_Amount", "\"ExtraUnitAmount\" >= 0"));
+            extra.Property(entity => entity.ExtraPackAmount).HasPrecision(18, 2);
+            extra.ToTable(table => table.HasCheckConstraint("CK_SubscriptionPlanPriceFeatureExtras_Amount", "\"ExtraPackAmount\" >= 0"));
             extra.HasOne(entity => entity.Price)
                 .WithMany(price => price.FeatureExtras)
                 .HasForeignKey(entity => new { entity.SubscriptionPlanPriceId, entity.TenantSubscriptionId, entity.TenantId })

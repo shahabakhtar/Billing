@@ -67,7 +67,7 @@ const lines = (region: Region, price: PriceForm) => [
   ...extras.value.map(({ applicationName, feature }) => ({
     id: fieldId.extra(region.id, price.gatewayId, feature.applicationFeatureId),
     label: `${applicationName}, extra ${feature.name.toLowerCase()}`,
-    sub: `each, sold in packs of ${feature.step}${feature.unitLabel ? ` ${feature.unitLabel}` : ''}`,
+    sub: Number(feature.step) > 1 ? `a pack of ${feature.step}${feature.unitLabel ? ` ${feature.unitLabel}` : ''}` : 'each',
     main: false,
     changed: price.savedExtras !== undefined
       && Number(price.extras[feature.applicationFeatureId] ?? '') !== Number(price.savedExtras[feature.applicationFeatureId] ?? NaN),

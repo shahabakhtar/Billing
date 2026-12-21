@@ -24,10 +24,14 @@ public static class PlanChangeCredit
         return Math.Round(total, 2);
     }
 
-    /// <summary>One line's own share: unused days of its own paid period, not the whole subscription's.</summary>
-    public static decimal ForLine(decimal amount, DateOnly start, DateOnly end, DateOnly today)
+    /// <summary>
+    /// One line's own share: unused days of its own paid period, not the whole subscription's.
+    /// A mid-period extra is paid a day or more after it was priced, so its window is shorter than the days it was
+    /// charged for; passing pricedDays divides by those, so it is never credited above the daily rate it was bought at.
+    /// </summary>
+    public static decimal ForLine(decimal amount, DateOnly start, DateOnly end, DateOnly today, int? pricedDays = null)
     {
-        var periodDays = BillingPeriod.DaysInPeriod(start, end);
+        var periodDays = pricedDays ?? BillingPeriod.DaysInPeriod(start, end);
         if (periodDays <= 0)
             return 0;
         var remainingDays = BillingPeriod.DaysLeft(start, end, today);

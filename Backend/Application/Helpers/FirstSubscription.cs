@@ -67,9 +67,9 @@ public static class FirstSubscription
         var adjustments = new List<TenantFeatureAdjustment>();
         foreach (var extra in extras)
         {
-            var (feature, unitAmount) = CheckExtra(extra, features, subscription.PlanPrice!);
+            var (feature, packAmount) = CheckExtra(extra, features, subscription.PlanPrice!);
             var adjustmentId = Guid.NewGuid();
-            var amount = BillingPricing.LineAmount(extra.Quantity, unitAmount, price.Currency);
+            var amount = BillingPricing.ExtrasAmount(extra.Quantity, feature.AdditionalQuantityStep, packAmount, price.Currency);
             adjustments.Add(new TenantFeatureAdjustment
             {
                 Id = adjustmentId,
@@ -77,7 +77,7 @@ public static class FirstSubscription
                 TenantSubscriptionId = subscriptionId,
                 ApplicationFeatureId = feature.ApplicationFeatureId,
                 Quantity = extra.Quantity,
-                UnitPriceSnapshot = unitAmount,
+                UnitPriceSnapshot = packAmount,
                 FullPeriodAmount = amount,
                 ChargedAmount = amount,
                 BillingInvoiceId = invoiceId,
@@ -92,9 +92,10 @@ public static class FirstSubscription
                 LineType = InvoiceLineType.ExtraUnits,
                 ApplicationId = feature.ApplicationId,
                 ApplicationFeatureId = feature.ApplicationFeatureId,
-                Description = $"{feature.PlanApplication.Application.Name}, extra {SubscriptionPlanCopy.ExtraLabel(feature.ApplicationFeature)}",
-                Quantity = extra.Quantity,
-                UnitAmount = unitAmount,
+                Description = SubscriptionPlanCopy.ExtraLineDescription(
+                    feature.PlanApplication.Application.Name, feature.ApplicationFeature, extra.Quantity, feature.AdditionalQuantityStep),
+                Quantity = BillingPricing.Packs(extra.Quantity, feature.AdditionalQuantityStep),
+                UnitAmount = packAmount,
                 LineTotal = amount,
                 SortOrder = lines.Count,
                 TenantFeatureAdjustmentId = adjustmentId
@@ -185,7 +186,7 @@ public static class FirstSubscription
         return new Result(subscription, invoice, terms);
     }
 
-    private static (SubscriptionPlanFeature Feature, decimal UnitAmount) CheckExtra(
+    private static (SubscriptionPlanFeature Feature, decimal PackAmount) CheckExtra(
         OrganizationExtraRequest extra, List<SubscriptionPlanFeature> features, SubscriptionPlanPrice price)
     {
         const string key = nameof(CreateOrganizationRequest.Extras);
@@ -201,6 +202,6 @@ public static class FirstSubscription
             throw new UserVisibleException($"Extra {label} come in packs of {feature.AdditionalQuantityStep}.", key: key);
         if (extra.Quantity > feature.MaxAdditionalQuantity)
             throw new UserVisibleException($"This plan allows at most {feature.MaxAdditionalQuantity} extra {label}.", key: key);
-        return (feature, unit.ExtraUnitAmount);
+        return (feature, unit.ExtraPackAmount);
     }
 }

@@ -192,7 +192,7 @@ public class AdminRegionTests
         Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
         Assert.Equal($"Liechtenstein is already in {name}.", (await FirstErrorAsync(again)).GetProperty("message").GetString());
         var countries = (await DataAsync(removed)).GetProperty("countries").EnumerateArray()
-            .Select(country => country.GetProperty("code").GetString()).ToArray();
+            .Select(country => country.GetProperty("code").GetString()!).ToArray();
         Assert.Equal(["LI"], countries);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         await RemoveCountryAsync(admin, id, "LI");
@@ -231,7 +231,7 @@ public class AdminRegionTests
 
         Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
         Assert.Equal(["MC", "VA"], (await DataAsync(fresh)).GetProperty("countries").EnumerateArray()
-            .Select(country => country.GetProperty("code").GetString()).Order().ToArray());
+            .Select(country => country.GetProperty("code").GetString()!).Order().ToArray());
         Assert.Empty((await DataAsync(left)).GetProperty("countries").EnumerateArray());
         Assert.Equal($"Monaco is already in {toName}.", (await FirstErrorAsync(again)).GetProperty("message").GetString());
         Assert.Equal("CountryCode", (await FirstErrorAsync(unknown)).GetProperty("key").GetString());
@@ -370,7 +370,7 @@ public class AdminRegionTests
 
         var row = Assert.Single((await DataAsync(response)).GetProperty("items").EnumerateArray());
         Assert.Equal(["Belgium", "Luxembourg"], row.GetProperty("countries").EnumerateArray()
-            .Select(country => country.GetProperty("name").GetString()).ToArray());
+            .Select(country => country.GetProperty("name").GetString()!).ToArray());
         var cash = Assert.Single(row.GetProperty("gateways").EnumerateArray());
         Assert.True(cash.GetProperty("isCash").GetBoolean());
         Assert.True(cash.GetProperty("isEnabled").GetBoolean());

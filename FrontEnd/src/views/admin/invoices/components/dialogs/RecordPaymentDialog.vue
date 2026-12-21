@@ -142,9 +142,15 @@ async function submit() {
 
         <AppAlert variant="info" title="Recording it marks the invoice Paid and can't be undone here.">
           <ul class="m-0 list-disc pl-4 text-[13px] leading-relaxed" data-test="payment-effects">
-            <li>The subscription becomes Active{{ options.endsTrial ? ' and the trial ends' : '' }}.</li>
-            <li>The first {{ period }} runs from the payment date: {{ formatDay(options.periodStart) }} to {{ formatDay(options.periodLastDay) }}.</li>
-            <li v-if="options.extras">The {{ options.extras }} can be used.</li>
+            <template v-if="options.kind === 'Extras'">
+              <li>The {{ options.extras || 'extras' }} can be used from the payment date until the end of this period: {{ formatDay(options.periodStart) }} to {{ formatDay(options.periodLastDay) }}.</li>
+              <li>The subscription and its dates stay as they are.</li>
+            </template>
+            <template v-else>
+              <li>The subscription becomes Active{{ options.endsTrial ? ' and the trial ends' : '' }}.</li>
+              <li>The first {{ period }} runs from the payment date: {{ formatDay(options.periodStart) }} to {{ formatDay(options.periodLastDay) }}.</li>
+              <li v-if="options.extras">The {{ options.extras }} can be used.</li>
+            </template>
             <li v-if="options.ownerName">{{ options.ownerName }} is emailed that the payment was received.</li>
           </ul>
         </AppAlert>

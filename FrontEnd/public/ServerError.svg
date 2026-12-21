@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280" viewBox="0 0 420 280" fill="none">
+  <defs>
+    <linearGradient id="glowLight" x1="90" y1="30" x2="330" y2="230" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#C62828" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#9A9AA2" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="screenLight" x1="150" y1="90" x2="270" y2="190" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F4F4F5"/>
+    </linearGradient>
+    <linearGradient id="laptopLight" x1="100" y1="190" x2="320" y2="235" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#DCDCE0"/>
+      <stop offset="1" stop-color="#9A9AA2"/>
+    </linearGradient>
+  </defs>
+  <path d="M90 115C90 48 145 22 198 40C249 57 281 93 327 111C372 130 359 198 306 217H121C84 198 73 154 90 115Z" fill="url(#glowLight)"/>
+  <path d="M83 202C57 179 53 155 65 137C91 153 103 178 96 204Z" fill="#9A9AA2" opacity=".85"/>
+  <path d="M91 205C73 185 67 166 65 137" stroke="#DCDCE0" stroke-width="2" stroke-linecap="round"/>
+  <path d="M333 207C359 184 363 161 351 145C326 161 316 185 321 207Z" fill="#686870"/>
+  <path d="M327 207C342 184 348 164 351 145" stroke="#DCDCE0" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="210" cy="231" rx="126" ry="9" fill="#18181B" opacity=".12"/>
+  <rect x="115" y="72" width="190" height="135" rx="15" fill="#9A9AA2"/>
+  <rect x="122" y="79" width="176" height="120" rx="10" fill="url(#screenLight)"/>
+  <circle cx="210" cy="75" r="2" fill="#686870"/>
+  <path d="M210 112L246 174C249 180 245 185 238 185H182C175 185 171 180 174 174L210 112Z" stroke="#C62828" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M210 135V158" stroke="#C62828" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="210" cy="171" r="4" fill="#C62828"/>
+  <path d="M115 207H305L329 227C332 230 329 234 323 234H97C91 234 88 230 91 227L115 207Z" fill="url(#laptopLight)"/>
+  <path d="M115 207H305L319 220H101L115 207Z" fill="#E4E4E7"/>
+  <path d="M179 221H241L235 226H185L179 221Z" fill="#686870" opacity=".55"/>
+  <path d="M292 48L287 34M309 50L315 34M324 62L337 54" stroke="#C62828" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="91" cy="91" r="3" fill="#C62828" opacity=".65"/>
+  <circle cx="342" cy="105" r="4" fill="#C62828" opacity=".5"/>
+</svg>

@@ -151,6 +151,9 @@ public static class FilterValueUtil
         return ids;
     }
 
+    public static List<string> ParseStringList(object? raw)
+        => Enumerate(raw).Select(ToStringValue).Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!.Trim()).ToList();
+
     public static List<TEnum> ParseEnumList<TEnum>(object? raw) where TEnum : struct, Enum
     {
         var values = new List<TEnum>();

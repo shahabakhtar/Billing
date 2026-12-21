@@ -4,15 +4,13 @@ import type { DataColumn } from './columns'
 import type { ListFilter } from './types'
 import type { ListState } from '@/api/pagination'
 import type { PaginatedResponse } from '@/api/types'
-import { RefreshCw } from '@lucide/vue'
 import { useLocalStorage } from '@vueuse/core'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import DateRangePicker from '@/components/date/DateRangePicker.vue'
-import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useListPage } from '@/composables/useListPage'
 import { useTableStorage } from '@/composables/useTableStorage'
 import { DEFAULT_PAGE_SIZES, listConfig } from '@/lib/listQuery'
@@ -186,20 +184,10 @@ defineExpose({ reload: list.reload, items })
       </div>
     </div>
 
-    <AppAlert v-if="error" variant="danger" :title="`Couldn't load ${noun[1]}. ${error}`" class="m-4">
-      <template #action>
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <Button variant="ghost" size="icon-xs" aria-label="Try again" data-test="retry" @click="list.reload">
-              <RefreshCw />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Try again</TooltipContent>
-        </Tooltip>
-      </template>
-    </AppAlert>
+    <ServerErrorState v-if="error" :title="`Couldn't load ${noun[1]}. ${error}`" class="m-4" @retry="list.reload" />
 
     <DataTable
+      v-if="!error"
       ref="table"
       v-model:selected="selected"
       :label="label"
@@ -233,7 +221,7 @@ defineExpose({ reload: list.reload, items })
     </DataTable>
 
     <DataPagination
-      v-if="loaded && totalItems > 0"
+      v-if="!error && loaded && totalItems > 0"
       :page="state.page"
       :total-pages="totalPages"
       :total-items="totalItems"

@@ -10,6 +10,21 @@ public sealed record PlanChangedPayOnlineEmail(PlanChangeDetails Details, string
 public sealed record PlanChangedPayCashEmail(PlanChangeDetails Details) : IEmailModel;
 public sealed record SubscriptionRestartedEmail(PlanChangeDetails Details, string? PayNowUrl) : IEmailModel;
 
+/// <summary>
+/// Tells the billing team (the company profile email) that an organization changed plan or restarted. Unlike the
+/// customer's emails it carries the reason and who made the change. Template: PlanChange/PlanChangeTeam.razor.
+/// </summary>
+public sealed record PlanChangeTeamEmail(
+    PlanChangeDetails Details,
+    string? FromPlanName,
+    string ChangedBy,
+    string Reason,
+    string PaymentMethod,
+    string OrganizationUrl) : IEmailModel
+{
+    public bool IsRestart => FromPlanName == null;
+}
+
 public sealed record PlanChangeDetails(
     string FirstName,
     string OrganizationName,

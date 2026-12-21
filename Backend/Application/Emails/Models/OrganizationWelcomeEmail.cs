@@ -1,3 +1,5 @@
+using Billing.Core.Domain.Entities;
+
 namespace Billing.Application.Emails;
 
 /// <summary>
@@ -26,4 +28,12 @@ public sealed record OrganizationWelcomeEmail(
 public sealed record WelcomeEmailApplication(string Name, string Summary);
 
 /// <summary>Our company, for "how to pay" and the footer. Empty values are left out.</summary>
-public sealed record WelcomeEmailCompany(string Name, string Email, string PhoneNumber, string Address);
+public sealed record WelcomeEmailCompany(string Name, string Email, string PhoneNumber, string Address)
+{
+    /// <param name="company">Null until the company profile has been filled in; every value is then empty.</param>
+    public static WelcomeEmailCompany From(CompanyProfile? company)
+    {
+        var address = company?.Address == null ? string.Empty : company.Address.ToText(company.Address.Country?.Name);
+        return new WelcomeEmailCompany(company?.Name ?? string.Empty, company?.Email ?? string.Empty, company?.PhoneNumber ?? string.Empty, address);
+    }
+}

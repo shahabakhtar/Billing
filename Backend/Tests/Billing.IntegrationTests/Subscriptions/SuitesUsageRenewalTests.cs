@@ -48,7 +48,7 @@ public class SuitesUsageRenewalTests
         var current = await ReadAsync(organizationId);
         Assert.Equal(SubscriptionStatus.Grace, current.Status);
         var line = Assert.Single(RenewalInvoice(current).Lines, line => line.LineType == InvoiceLineType.ExtraUnits);
-        Assert.Equal((5, 1500m), (line.Quantity, line.LineTotal));
+        Assert.Equal((1, 300m), (line.Quantity, line.LineTotal));
         Assert.Contains("your usage needs 5", line.Description);
     }
 
@@ -131,7 +131,7 @@ public class SuitesUsageRenewalTests
         return organizationId;
     }
 
-    private static async Task<Guid> SuitesPlanAsync(BillingApiFactory factory, HttpClient admin)
+    internal static async Task<Guid> SuitesPlanAsync(BillingApiFactory factory, HttpClient admin)
     {
         var template = await PlanPublishTests.CreateCompletePlanAsync(factory, admin);
         using var created = await admin.PostAsJsonAsync("/api/admin/plans", new { name = $"Suites {Guid.NewGuid():N}"[..20], interval = "Monthly" });

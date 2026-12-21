@@ -159,11 +159,27 @@ export function toRequest(form: OrganizationForm, plan: PlanOption | null, owner
   }
 }
 
+/** Whole packs for a number of extra units; a part pack counts as a whole one (BillingPricing.Packs on the server). */
+export function extraPacks(units: number, step: number) {
+  const size = Math.max(1, step)
+  return Math.ceil(Math.max(0, units) / size)
+}
+
+/** The extra price is the price of one pack of the feature's step. */
+export function extrasAmount(units: number, feature: { additionalQuantityStep: number, extraPackAmount?: number | null }) {
+  return extraPacks(units, feature.additionalQuantityStep) * (feature.extraPackAmount ?? 0)
+}
+
+/** "a pack of 10 users", or "each" when extras are sold one by one. */
+export function packText(feature: { additionalQuantityStep: number, unitLabel: string, name: string }) {
+  return feature.additionalQuantityStep > 1 ? `a pack of ${feature.additionalQuantityStep} ${unitLabel(feature)}` : 'each'
+}
+
 /** The plan's features that sell extras, with their application. */
 export function extraFeatures(plan: PlanOption | null) {
   if (!plan) return []
   return plan.applications.flatMap(application => application.features
-    .filter(feature => feature.extraUnitAmount != null && feature.maxAdditionalQuantity > 0 && !feature.isUnlimited)
+    .filter(feature => feature.extraPackAmount != null && feature.maxAdditionalQuantity > 0 && !feature.isUnlimited)
     .map(feature => ({ application: application.name, feature })))
 }
 
@@ -215,7 +231,11 @@ export function estimateFirstInvoice(plan: PlanOption, extras: Record<string, st
   const lines = [{ description: `${plan.name}, ${plan.interval === 'Monthly' ? 'monthly' : 'yearly'}`, quantity: 1, unitAmount: plan.amount, total: plan.amount }]
   for (const { application, feature } of extraFeatures(plan)) {
     const quantity = extraQuantity(extras, feature.applicationFeatureId)
-    if (quantity > 0) lines.push({ description: `Extra ${application} ${unitLabel(feature)}`, quantity, unitAmount: feature.extraUnitAmount!, total: quantity * feature.extraUnitAmount! })
+    if (quantity <= 0) continue
+    const step = feature.additionalQuantityStep
+    const packs = extraPacks(quantity, step)
+    const packWords = step > 1 ? `, ${packs} ${packs === 1 ? 'pack' : 'packs'} of ${step}` : ''
+    lines.push({ description: `${application}, extra ${unitLabel(feature)}${packWords}`, quantity: packs, unitAmount: feature.extraPackAmount!, total: extrasAmount(quantity, feature) })
   }
   const total = lines.reduce((sum, line) => sum + line.total, 0)
   const today = toDay(now)

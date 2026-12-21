@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IInvoiceRepository, InvoiceRepository>();
         services.AddScoped<IInvoiceExtensionRepository, InvoiceExtensionRepository>();
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
+        services.AddScoped<IEmailOutboxRepository, EmailOutboxRepository>();
         services.AddScoped<ICompanyProfileRepository, CompanyProfileRepository>();
         services.AddScoped<IInvoicePdfRenderer, InvoicePdfRenderer>();
         services.AddScoped<IAppFileRepository, AppFileRepository>();
@@ -75,8 +76,7 @@ public static class DependencyInjection
             .Bind(configuration.GetSection("Payment:Polar"));
         services.AddScoped<IPolarClient, PolarClient>();
 
-        services.AddOptions<SuitesConfig>().Bind(configuration.GetSection("Products:Suites"));
-        services.AddHttpClient<ISuitesClient, SuitesClient>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddSuitesClient(configuration);
 
         return services;
     }

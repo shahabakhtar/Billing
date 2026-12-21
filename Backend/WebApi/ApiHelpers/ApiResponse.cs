@@ -11,7 +11,7 @@ public class ApiResponseObject
         Success = success;
     }
 
-    public ApiResponseObject(object data, HttpRequest request, bool success = true) : this(request, success)
+    public ApiResponseObject(object? data, HttpRequest request, bool success = true) : this(request, success)
     {
         if (data == null) return;
         try
@@ -22,12 +22,12 @@ public class ApiResponseObject
         catch (JsonSerializationException e)
         {
             Data = (data is IEnumerable<object> && !(data is string)) ? Array.Empty<object>() : null;
-            Errors?.Add(new ErrorObject(e.Message, "JSON serialization error"));
+            Errors.Add(new ErrorObject(e.Message, "JSON serialization error"));
             Success = false;
         }
     }
 
-    public ApiResponseObject(List<ErrorObject> errors, HttpRequest request) : this(null, request, errors == null || errors.Count == 0)
+    public ApiResponseObject(List<ErrorObject> errors, HttpRequest request) : this(null, request, errors.Count == 0)
     {
         Errors = errors;
         if (Errors.Count == 1)
@@ -42,7 +42,7 @@ public class ApiResponseObject
         Errors = [error];
     }
 
-    public object Data { get; set; }
+    public object? Data { get; set; }
     public bool Success { get; set; }
     public bool Serialized { get; set; } = false;
     private string Class = "ApiResponse";
@@ -52,15 +52,15 @@ public class ApiResponseObject
 
 public class ErrorObject
 {
-    public string Title { get; set; }
-    public string Message { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
     public bool ShowToast { get; set; } = true;
-    public string Type { get; set; }
-    public object Key { get; set; }
+    public string Type { get; set; } = string.Empty;
+    public object? Key { get; set; }
 
     public ErrorObject() { }
 
-    public ErrorObject(string message, string title = "Action Failed", string type = "Exception", bool showToast = true, object key = null)
+    public ErrorObject(string message, string title = "Action Failed", string type = "Exception", bool showToast = true, object? key = null)
     {
         Title = title;
         Message = message;

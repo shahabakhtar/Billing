@@ -141,21 +141,21 @@ function afterDelete() {
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-[250px] rounded-xl p-1.5">
-            <DropdownMenuItem as-child class="rounded-lg px-2.5 py-2">
+          <DropdownMenuContent align="end" class="min-w-[220px]">
+            <DropdownMenuItem as-child>
               <RouterLink :to="{ name: 'role', params: { id: row.id } }">
                 {{ row.openLabel }}
               </RouterLink>
             </DropdownMenuItem>
             <template v-if="row.deletable">
               <DropdownMenuSeparator />
-              <DropdownMenuItem class="rounded-lg px-2.5 py-2" data-test="delete-role" @select="deleting = row">
+              <DropdownMenuItem variant="destructive" data-test="delete-role" @select="deleting = row">
                 Delete role
               </DropdownMenuItem>
             </template>
             <template v-if="row.note">
               <DropdownMenuSeparator />
-              <p class="px-2.5 pt-1 pb-1.5 text-xs leading-normal text-muted-foreground">
+              <p class="px-1.5 py-1 text-xs text-muted-foreground">
                 {{ row.note }}
               </p>
             </template>

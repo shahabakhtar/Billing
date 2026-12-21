@@ -13,6 +13,16 @@ public static class SubscriptionPlanCopy
     public static string ExtraLabel(ApplicationFeature feature)
         => string.IsNullOrWhiteSpace(feature.UnitLabel) ? feature.Name.ToLowerInvariant() : feature.UnitLabel;
 
+    /// <summary>"Suites, extra users, 2 packs of 10" for an invoice line; packs of 1 are not mentioned, the quantity says it.</summary>
+    public static string ExtraLineDescription(string applicationName, ApplicationFeature feature, int units, int step)
+    {
+        var description = $"{applicationName}, extra {ExtraLabel(feature)}";
+        if (step <= 1)
+            return description;
+        var packs = BillingPricing.Packs(units, step);
+        return $"{description}, {packs} {(packs == 1 ? "pack" : "packs")} of {step}";
+    }
+
     // One row per feature of every application in the plan; features the plan leaves out are copied switched off.
     public static List<SubscriptionPlanFeature> CopyApplications(
         TenantSubscription subscription, BillingPlanVersion version, IReadOnlyCollection<ProductApplication> applications)
@@ -150,7 +160,7 @@ public static class SubscriptionPlanCopy
                 SubscriptionPlanPriceId = copy.Id,
                 SubscriptionPlanFeatureId = feature.Id,
                 Feature = feature,
-                ExtraUnitAmount = amount
+                ExtraPackAmount = amount
             });
         }
         subscription.PlanPrice = copy;
@@ -172,7 +182,7 @@ public static class SubscriptionPlanCopy
         {
             if (wanted.Remove(existing.SubscriptionPlanFeatureId, out var item))
             {
-                existing.ExtraUnitAmount = item.Amount;
+                existing.ExtraPackAmount = item.Amount;
                 continue;
             }
             copy.FeatureExtras.Remove(existing);
@@ -187,7 +197,7 @@ public static class SubscriptionPlanCopy
                 TenantSubscriptionId = subscription.Id,
                 SubscriptionPlanPriceId = copy.Id,
                 SubscriptionPlanFeatureId = feature.Id,
-                ExtraUnitAmount = amount
+                ExtraPackAmount = amount
             };
             copy.FeatureExtras.Add(extra);
             added.Add(extra);
@@ -206,7 +216,7 @@ public static class SubscriptionPlanCopy
             var feature = features.FirstOrDefault(item => item.ApplicationFeatureId == planFeature.ApplicationFeatureId);
             if (feature == null || !feature.IsEnabled || feature.IsUnlimited || feature.MaxAdditionalQuantity <= 0)
                 continue;
-            yield return (feature, extra.ExtraUnitAmount);
+            yield return (feature, extra.ExtraPackAmount);
         }
     }
 }

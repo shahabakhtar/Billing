@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AdminUser, UpdateAdminUserRequest } from '@/services/adminUsers'
-import { EllipsisVertical, LoaderCircle, Mail } from '@lucide/vue'
+import { Ellipsis, LoaderCircle, Mail } from '@lucide/vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
@@ -9,6 +9,7 @@ import UserAvatar from '@/components/display/UserAvatar.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import ConfirmDialog from '@/components/feedback/ConfirmDialog.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import FormField from '@/components/form/FormField.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -68,6 +69,7 @@ const canDelete = computed(() => auth.can(Permissions.UsersDelete) && !isSuper.v
 const canChangeRole = computed(() => auth.can(Permissions.UsersUpdate) && !isMe.value && !isSuper.value)
 const canLockUnlock = computed(() => auth.can(Permissions.UsersUpdate) && !isMe.value && !isSuper.value)
 const canResendCancel = computed(() => auth.can(Permissions.UsersCreate) && isInvited.value)
+const hasDestructive = computed(() => canResendCancel.value || canDelete.value)
 const hasDropdown = computed(() => canChangeRole.value || canLockUnlock.value || canDelete.value || canResendCancel.value)
 
 const inviteDaysLeft = computed(() => {
@@ -277,7 +279,7 @@ function onRoleChanged(roleName: string) {
     />
 
     <!-- load error -->
-    <AppAlert v-else-if="loadError" variant="danger" :title="loadError" />
+    <ServerErrorState v-else-if="loadError" :title="loadError" @retry="load" />
 
     <!-- loading skeleton — just spacing while fetching -->
     <div v-else-if="loading" class="h-24 animate-pulse rounded-xl bg-muted" />
@@ -340,24 +342,24 @@ function onRoleChanged(roleName: string) {
           <DropdownMenu v-if="hasDropdown">
             <DropdownMenuTrigger as-child>
               <Button variant="outline" size="icon-sm" aria-label="More actions" data-test="more-actions">
-                <EllipsisVertical class="size-4" />
+                <Ellipsis class="size-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="min-w-[180px]">
-              <DropdownMenuItem v-if="canChangeRole" @click="openDialog('changeRole')">
+            <DropdownMenuContent align="end" class="min-w-[220px]">
+              <DropdownMenuItem v-if="canChangeRole" data-test="change-role" @select="openDialog('changeRole')">
                 Change role
               </DropdownMenuItem>
-              <DropdownMenuItem v-if="canLockUnlock && isLocked" @click="openDialog('unlock')">
+              <DropdownMenuItem v-if="canLockUnlock && isLocked" data-test="unlock-account" @select="openDialog('unlock')">
                 Unlock account
               </DropdownMenuItem>
-              <DropdownMenuItem v-if="canLockUnlock && !isLocked" @click="openDialog('lock')">
+              <DropdownMenuItem v-if="canLockUnlock && !isLocked" data-test="lock-account" @select="openDialog('lock')">
                 Lock account
               </DropdownMenuItem>
-              <DropdownMenuItem v-if="canResendCancel" class="text-destructive" @click="confirmCancelInvite">
+              <DropdownMenuSeparator v-if="hasDestructive && (canChangeRole || canLockUnlock)" />
+              <DropdownMenuItem v-if="canResendCancel" variant="destructive" data-test="cancel-invitation" @select="confirmCancelInvite">
                 Cancel invitation
               </DropdownMenuItem>
-              <DropdownMenuSeparator v-if="canDelete && (canChangeRole || canLockUnlock)" />
-              <DropdownMenuItem v-if="canDelete" class="text-destructive" data-test="delete-item" @click="openDialog('delete')">
+              <DropdownMenuItem v-if="canDelete" variant="destructive" data-test="delete-item" @select="openDialog('delete')">
                 Delete admin
               </DropdownMenuItem>
             </DropdownMenuContent>

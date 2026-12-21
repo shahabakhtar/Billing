@@ -36,8 +36,10 @@ try
     app.Seed();
     app.UseHangfireJobs();
 
+    app.UseForwardedHeaders();
     app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
     app.UseCors(app.Environment.IsProduction() ? "production" : "dev");
+    app.UseRateLimiter();
     app.UseAuthentication();
     app.UseAuthorization();
     app.UseMiddleware<AuthAndPermissionMiddleware>();

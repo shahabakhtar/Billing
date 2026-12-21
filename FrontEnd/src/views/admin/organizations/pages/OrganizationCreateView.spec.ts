@@ -15,7 +15,7 @@ const plansPage: PlanOptionsPage = {
     applications: [{
       applicationId: 'suites',
       name: 'Suites',
-      features: [{ applicationFeatureId: 'users', code: 'users', name: 'Users', kind: 'Quota', unitLabel: 'users', isUnlimited: false, quantity: 10, maxAdditionalQuantity: 20, additionalQuantityStep: 5, extraUnitAmount: 800 }],
+      features: [{ applicationFeatureId: 'users', code: 'users', name: 'Users', kind: 'Quota', unitLabel: 'users', isUnlimited: false, quantity: 10, maxAdditionalQuantity: 20, additionalQuantityStep: 5, extraPackAmount: 800 }],
     }],
   }],
   totalItems: 1,
@@ -155,7 +155,7 @@ describe('OrganizationCreateView', () => {
 
     expect(view.find('[data-test="review-plan"]').text()).toContain('14 days')
     expect(view.find('[data-test="review-extras"]').text()).toContain('Suites users: +5')
-    expect(view.find('[data-test="review-invoice"]').text()).toContain('PKR 13,500')
+    expect(view.find('[data-test="review-invoice"]').text()).toContain('PKR 10,300')
 
     await view.find('[data-test="create"]').trigger('click')
     await flushPromises()

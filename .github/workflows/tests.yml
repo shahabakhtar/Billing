@@ -1,0 +1,80 @@
+# Runs every test on a clean Linux computer. The results are on the "Actions" tab and next to each commit.
+# No secrets are needed: the integration tests start their own empty PostgreSQL and mail server in Docker.
+name: Tests
+
+on:
+  push:
+  # Starts it by hand, with the "Run workflow" button on the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch stops the older run, which saves minutes.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Backend
+    steps:
+      - name: Download the code
+        uses: actions/checkout@v4
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: Backend/global.json
+
+      - name: Build
+        run: dotnet build Billing.slnx
+
+      - name: Unit tests
+        run: dotnet test Tests/Billing.UnitTests --no-build --logger "trx;LogFileName=unit.trx" --results-directory test-results
+
+      # Also runs when a unit test failed, so one run shows every problem.
+      - name: Integration tests
+        if: success() || failure()
+        run: dotnet test Tests/Billing.IntegrationTests --no-build --logger "trx;LogFileName=integration.trx" --results-directory test-results
+
+      - name: Keep the test results
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: Backend/test-results
+          retention-days: 7
+
+  frontend:
+    name: Front end
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: FrontEnd
+    steps:
+      - name: Download the code
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: FrontEnd/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Build, with the type check
+        run: npm run build
+
+      - name: Page tests
+        if: success() || failure()
+        run: npm test

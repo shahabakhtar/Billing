@@ -19,10 +19,6 @@ public abstract class BaseController : ControllerBase
     protected Portal? Portal => _controllerInjector.CurrentUser.Portal;
     protected bool HasPermission(string permission) => _controllerInjector.CurrentUser.HasPermission(permission);
 
-    protected BaseController()
-    {
-    }
-
     protected BaseController(ControllerInjector controllerInjector)
     {
         _controllerInjector = controllerInjector;
@@ -66,7 +62,7 @@ public abstract class BaseController : ControllerBase
         catch (JsonSerializationException e)
         {
             response.Data = (data is IEnumerable<object> && !(data is string)) ? Array.Empty<object>() : null;
-            response.Errors?.Add(new ErrorObject(e.Message, "JSON serialization error"));
+            response.Errors.Add(new ErrorObject(e.Message, "JSON serialization error"));
             response.Success = false;
         }
         return Ok(response);
@@ -84,7 +80,7 @@ public abstract class BaseController : ControllerBase
         catch (JsonSerializationException e)
         {
             response.Data = (data is IEnumerable<object> && !(data is string)) ? Array.Empty<object>() : null;
-            response.Errors?.Add(new ErrorObject(e.Message, "JSON serialization error"));
+            response.Errors.Add(new ErrorObject(e.Message, "JSON serialization error"));
             response.Success = false;
         }
         return Ok(response);

@@ -35,7 +35,8 @@ public class SuitesSubscriptionEndpointTests
         Assert.Equal((true, false, 3), Limits(subscription, "projects"));
         Assert.Equal((false, false, (int?)null), Limits(subscription, "boards"));
         Assert.Equal((false, false, (int?)null), Limits(subscription, "leaves"));
-        Assert.Equal(13, subscription.GetProperty("features").GetArrayLength());
+        // Every Suites feature in the catalogue, which other tests may add to.
+        Assert.Equal(await SuitesFeatureCountAsync(), subscription.GetProperty("features").GetArrayLength());
     }
 
     [Fact]
@@ -135,6 +136,12 @@ public class SuitesSubscriptionEndpointTests
         using var response = await SendAsync(Guid.NewGuid(), secret, secondsOff);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    private async Task<int> SuitesFeatureCountAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().ApplicationFeatures.CountAsync(feature => feature.ApplicationId == Applications.SuitesId);
     }
 
     private async Task<JsonElement> ReadAsync(Guid organizationId)

@@ -38,7 +38,7 @@ public class AdminRoleTests
         var data = (await response.ReadJsonAsync()).RootElement.GetProperty("data");
         Assert.Equal(3, data.GetProperty("totalItems").GetInt32());
         var items = data.GetProperty("items").EnumerateArray().ToList();
-        Assert.Equal([$"Finance {marker}", $"Sales {marker}"], items.Select(item => item.GetProperty("name").GetString()).ToArray());
+        Assert.Equal([$"Finance {marker}", $"Sales {marker}"], items.Select(item => item.GetProperty("name").GetString()!).ToArray());
         Assert.Equal("Sends invoices", items[0].GetProperty("description").GetString());
         Assert.Equal(["id", "name", "description", "isSuper"], items[0].EnumerateObject().Select(property => property.Name).ToArray());
 
@@ -115,7 +115,7 @@ public class AdminRoleTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var data = (await response.ReadJsonAsync()).RootElement.GetProperty("data");
         Assert.Equal([Permissions.PlansCreate, Permissions.PlansRead],
-            data.GetProperty("permissions").EnumerateArray().Select(permission => permission.GetString()).ToArray());
+            data.GetProperty("permissions").EnumerateArray().Select(permission => permission.GetString()!).ToArray());
         Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
     }
 
@@ -130,7 +130,7 @@ public class AdminRoleTests
         var groups = (await response.ReadJsonAsync()).RootElement.GetProperty("data").EnumerateArray().ToList();
         var roles = Assert.Single(groups, group => group.GetProperty("groupName").GetString() == "Roles");
         var permissions = roles.GetProperty("permissions").EnumerateArray().ToList();
-        Assert.Equal(["Read", "Create", "Update", "Delete"], permissions.Select(permission => permission.GetProperty("shortName").GetString()).ToArray());
+        Assert.Equal(["Read", "Create", "Update", "Delete"], permissions.Select(permission => permission.GetProperty("shortName").GetString()!).ToArray());
         Assert.False(permissions[0].TryGetProperty("parentName", out _));
         Assert.Equal(Permissions.RolesRead, permissions[1].GetProperty("parentName").GetString());
     }

@@ -1,22 +1,25 @@
 <script setup lang="ts">
 import type { CancelInvoiceResult, InvoiceDetails } from '@/services/invoices'
-import { ChevronLeft, Download } from '@lucide/vue'
+import { ChevronLeft, Download, Ellipsis } from '@lucide/vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import { toast } from 'vue-sonner'
 import StatusBadge from '@/components/display/StatusBadge.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
 import FileTile from '@/components/file/FileTile.vue'
 import FileViewer from '@/components/file/FileViewer.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { formatDate } from '@/lib/date'
 import { saveBlob } from '@/lib/download'
 import { fileKind } from '@/lib/files'
 import { pageError } from '@/lib/forms'
 import { formatMoney } from '@/lib/format/money'
 import { Permissions } from '@/lib/permissions'
-import { downloadInvoicePdf, downloadPaymentReceipt, getInvoice } from '@/services/invoices'
+import { downloadInvoicePdf, downloadPaymentReceipt, getInvoice, resendInvoiceEmail } from '@/services/invoices'
 import { useAuthStore } from '@/stores/auth'
 import { formatDay, invoiceStatus, subscriptionStatus } from '@/views/admin/organizations/organizationOptions'
 import CancelInvoiceDialog from '../components/dialogs/CancelInvoiceDialog.vue'
@@ -38,6 +41,8 @@ const receiptFile = shallowRef<Blob | null>(null)
 const viewingReceipt = ref(false)
 const extending = ref(false)
 const cancelling = ref(false)
+const emailing = ref(false)
+const emailError = ref<string | null>(null)
 
 async function load() {
   loading.value = true
@@ -66,10 +71,41 @@ const owed = computed(() => invoice.value?.status === 'Open' || invoice.value?.s
 const canRecord = computed(() => owed.value && auth.can(Permissions.PaymentsRecord))
 const dueDate = computed(() => details.value?.dueDate ?? null)
 const canExtend = computed(() => !!dueDate.value?.canChange && auth.can(Permissions.InvoicesExtendDueDate))
-const canCancel = computed(() => !!dueDate.value?.canChange && auth.can(Permissions.InvoicesCreate))
+const canCancel = computed(() => !!dueDate.value?.canCancel && auth.can(Permissions.InvoicesCreate))
+const unpaid = computed(() => owed.value || invoice.value?.status === 'PartiallyPaid')
+const lastEmail = computed(() => details.value?.lastEmail ?? null)
+const canEmail = computed(() => unpaid.value && auth.can(Permissions.InvoicesCreate))
+// One email of an invoice at a time: the server refuses another while one is still waiting to be sent.
+const emailWaiting = computed(() => lastEmail.value?.status === 'Pending')
+const hasMenu = computed(() => canEmail.value || canExtend.value || canCancel.value)
+const lastEmailText = computed(() => {
+  const email = lastEmail.value
+  if (!email) return 'Not emailed yet.'
+  const to = email.toName || email.toEmail
+  if (email.status === 'Pending') return `Waiting to be sent to ${to}.`
+  if (email.status === 'Failed') return `Couldn't be sent to ${to}: ${email.lastError || 'the email server refused it'}.`
+  return `Emailed to ${to} on ${formatDate(email.sentAt ?? email.queuedAt)}.`
+})
+const isExtras = computed(() => invoice.value?.kind === 'Extras')
 // The trial of a first invoice ends on its due date, so changing one moves the other.
 const movesTrial = computed(() => invoice.value?.kind === 'First' && !!invoice.value.trialEndsAt && details.value?.subscriptionStatus === 'Trialing')
 const extrasText = computed(() => invoice.value?.lines.filter(line => line.lineType === 'ExtraUnits').map(line => line.description).join(' and ') ?? '')
+
+async function resendEmail() {
+  emailing.value = true
+  emailError.value = null
+  try {
+    const sent = await resendInvoiceEmail(props.id)
+    toast.success(`${invoice.value!.number} emailed to ${sent.toEmail}`)
+    await load()
+  }
+  catch (failure) {
+    emailError.value = pageError(failure, 'Couldn\'t email the invoice. Please try again.')
+  }
+  finally {
+    emailing.value = false
+  }
+}
 
 async function invoiceCancelled(result: CancelInvoiceResult) {
   if (result.newInvoiceId) await router.push({ name: 'invoice', params: { id: result.newInvoiceId } })
@@ -113,11 +149,7 @@ async function viewReceipt() {
       <Skeleton class="h-96 w-full rounded-xl" />
     </div>
 
-    <AppAlert v-else-if="loadError" variant="danger" :title="loadError">
-      <template #action>
-        <Button variant="outline" size="sm" @click="load">Try again</Button>
-      </template>
-    </AppAlert>
+    <ServerErrorState v-else-if="loadError" :title="loadError" @retry="load" />
 
     <template v-else-if="details && invoice">
       <div>
@@ -138,15 +170,32 @@ async function viewReceipt() {
               <span class="inline-flex h-6 items-center rounded-full border px-2.5">Issued {{ formatDay(invoice.issuedAt) }}</span>
             </div>
           </div>
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap items-center gap-2" data-test="invoice-buttons">
             <Button variant="outline" data-test="download-pdf" @click="downloadPdf">
               <Download aria-hidden="true" />Download PDF
             </Button>
-            <Button v-if="canExtend" variant="outline" :disabled="dueDate!.isExtended" :title="dueDate!.isExtended ? 'This due date was already extended' : undefined" data-test="extend-due-date" @click="extending = true">
-              Extend due date
-            </Button>
-            <Button v-if="canCancel" variant="outline" data-test="cancel-invoice" @click="cancelling = true">Cancel invoice</Button>
             <Button v-if="canRecord" data-test="record-payment" @click="paying = id">Record payment</Button>
+            <DropdownMenu v-if="hasMenu">
+              <DropdownMenuTrigger as-child>
+                <Button variant="outline" size="icon" class="shrink-0" aria-label="More invoice actions" data-test="invoice-actions">
+                  <Ellipsis aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" class="min-w-[220px]">
+                <DropdownMenuItem v-if="canEmail" :disabled="emailing || emailWaiting" data-test="resend-email" @select="resendEmail">
+                  <span class="flex flex-col"><span>{{ lastEmail ? 'Resend invoice email' : 'Send invoice email' }}</span><span v-if="emailWaiting" class="text-xs text-muted-foreground">An email of this invoice is still waiting to be sent</span></span>
+                </DropdownMenuItem>
+                <DropdownMenuItem v-if="canExtend" :disabled="dueDate!.isExtended" data-test="extend-due-date" @select="extending = true">
+                  <span class="flex flex-col"><span>Extend due date</span><span v-if="dueDate!.isExtended" class="text-xs text-muted-foreground">This due date was already extended</span></span>
+                </DropdownMenuItem>
+                <template v-if="canCancel">
+                  <DropdownMenuSeparator v-if="canEmail || canExtend" />
+                  <DropdownMenuItem variant="destructive" data-test="cancel-invoice" @select="cancelling = true">
+                    Cancel invoice
+                  </DropdownMenuItem>
+                </template>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </div>
@@ -160,11 +209,18 @@ async function viewReceipt() {
       <AppAlert v-else-if="invoice.status === 'Cancelled' && dueDate?.cancelReason" variant="info" data-test="cancel-notice">
         Cancelled. Reason: {{ dueDate.cancelReason }}
       </AppAlert>
+      <AppAlert v-if="isExtras && invoice.status === 'Expired'" variant="info" data-test="extras-expired-notice">
+        Not paid by {{ formatDay(invoice.payableUntil) }}, so it expired and the extras were never added. The subscription carried on.
+      </AppAlert>
+      <AppAlert v-if="isExtras && owed" variant="info" data-test="extras-notice">
+        Extras for the rest of the current period. Once paid they can be used from the payment date; if it isn't paid by {{ formatDay(invoice.payableUntil) }}, it expires.
+      </AppAlert>
       <AppAlert v-if="dueDate?.isExtended" variant="info" data-test="extended-notice">
         The due date was extended by {{ dueDate.extendedDays }} {{ dueDate.extendedDays === 1 ? 'day' : 'days' }}, from {{ formatDay(dueDate.originalDueOn) }}. Reason: {{ dueDate.extensionReason }}
       </AppAlert>
 
       <AppAlert v-if="downloadError" variant="danger" :title="downloadError" />
+      <AppAlert v-if="emailError" variant="danger" :title="emailError" data-test="email-error" />
 
       <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <InvoiceSheet :invoice="invoice" />
@@ -198,6 +254,7 @@ async function viewReceipt() {
               <dt class="text-muted-foreground">Due</dt><dd class="m-0">{{ formatDay(invoice.dueOn) }}</dd>
               <dt class="text-muted-foreground">Payable until</dt><dd class="m-0">{{ formatDay(invoice.payableUntil) }}</dd>
               <dt class="text-muted-foreground">Subscription</dt><dd class="m-0">{{ subscriptionStatus(details.subscriptionStatus).label }}</dd>
+              <dt class="text-muted-foreground">Email</dt><dd class="m-0 break-words" data-test="last-email">{{ lastEmailText }}</dd>
             </dl>
             <Button v-if="canRecord" @click="paying = id">Record payment</Button>
           </template>
@@ -218,7 +275,7 @@ async function viewReceipt() {
       <CancelInvoiceDialog
         :open="cancelling" :invoice-id="id" :number="invoice.number" :organization-name="details!.organizationName" :due-on="invoice.dueOn"
         :latest-due-on="dueDate.latestDueOn" :can-reissue="dueDate.canReissue" :moves-trial="movesTrial" :extras-text="extrasText"
-        @close="cancelling = false" @cancelled="invoiceCancelled"
+        :reason-only="isExtras" @close="cancelling = false" @cancelled="invoiceCancelled"
       />
     </template>
   </div>

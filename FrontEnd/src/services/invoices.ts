@@ -29,6 +29,8 @@ export interface InvoiceDueDate {
   latestDueOn: string
   /** First or renewal, unpaid, and on or before its due date. */
   canChange: boolean
+  /** Like canChange, and an extras invoice too, which is cancelled with a reason only. */
+  canCancel: boolean
   canReissue: boolean
   isExtended: boolean
   extendedDays: number
@@ -59,12 +61,26 @@ export interface InvoiceDetails {
   invoice: OrganizationInvoiceDetails
   payment?: InvoicePayment | null
   dueDate: InvoiceDueDate
+  /** The newest email that carried this invoice; null when it was never emailed. */
+  lastEmail?: InvoiceEmail | null
+}
+
+export type EmailStatus = 'Pending' | 'Sent' | 'Failed'
+
+export interface InvoiceEmail {
+  toEmail: string
+  toName: string
+  status: EmailStatus
+  queuedAt: string
+  sentAt?: string | null
+  lastError?: string | null
 }
 
 /** What the Record payment dialog shows: the dates it accepts and what paying on the chosen one does. */
 export interface PaymentOptions {
   invoiceId: string
   number: string
+  kind: InvoiceKind
   organizationName: string
   currency: CurrencyCode
   amount: number
@@ -159,9 +175,9 @@ export function cancelInvoice(id: string, request: CancelInvoiceRequest) {
   return api.post<CancelInvoiceResult>(`${invoice(id)}/cancel`, request)
 }
 
-/** POST /api/admin/invoices/{id}/resend-payment-email: resends the Polar payment email to the organization owner. Needs `create_invoices`. */
-export function resendPaymentEmail(id: string) {
-  return api.post<void>(`${invoice(id)}/resend-payment-email`, {})
+/** POST /api/admin/invoices/{id}/resend-email: emails an unpaid invoice to the current owner again, with its PDF and a way to pay. Needs `create_invoices`. */
+export function resendInvoiceEmail(id: string) {
+  return api.post<{ toEmail: string, toName: string }>(`${invoice(id)}/resend-email`, {})
 }
 
 // Public payment page — no auth required

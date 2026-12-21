@@ -51,7 +51,7 @@ public class PlanComparisonTests
             [
                 new PlanDifference(PlanDifferenceType.Currency, PlanDifferenceEffect.Neutral, null, null, "PKR", "AED"),
                 new PlanDifference(PlanDifferenceType.Price, PlanDifferenceEffect.Neutral, null, null, "5000", "20"),
-                new PlanDifference(PlanDifferenceType.ExtraUnitAmount, PlanDifferenceEffect.Neutral, Suites, Users, "300", "300")
+                new PlanDifference(PlanDifferenceType.ExtraPackAmount, PlanDifferenceEffect.Neutral, Suites, Users, "300", "300")
             ],
             differences);
     }
@@ -124,7 +124,7 @@ public class PlanComparisonTests
     public void ExtrasChanges_AreReported()
     {
         var next = Terms(applications: SuitesTerms(
-            UsersTerms with { MaxAdditionalQuantity = 5, AdditionalQuantityStep = 1, ExtraUnitAmount = 350m },
+            UsersTerms with { MaxAdditionalQuantity = 5, AdditionalQuantityStep = 1, ExtraPackAmount = 350m },
             ProjectsTerms,
             ExportTerms));
 
@@ -132,7 +132,7 @@ public class PlanComparisonTests
             [
                 new PlanDifference(PlanDifferenceType.MaxAdditionalQuantity, PlanDifferenceEffect.Worse, Suites, Users, "10", "5"),
                 new PlanDifference(PlanDifferenceType.AdditionalQuantityStep, PlanDifferenceEffect.Neutral, Suites, Users, "5", "1"),
-                new PlanDifference(PlanDifferenceType.ExtraUnitAmount, PlanDifferenceEffect.Worse, Suites, Users, "300", "350")
+                new PlanDifference(PlanDifferenceType.ExtraPackAmount, PlanDifferenceEffect.Worse, Suites, Users, "300", "350")
             ],
             PlanComparison.Compare(Terms(), next));
     }
@@ -140,7 +140,7 @@ public class PlanComparisonTests
     [Fact]
     public void ACheaperExtraPrice_AndMoreExtras_AreBetter()
     {
-        var next = Terms(applications: SuitesTerms(UsersTerms with { MaxAdditionalQuantity = 20, ExtraUnitAmount = 250m }, ProjectsTerms, ExportTerms));
+        var next = Terms(applications: SuitesTerms(UsersTerms with { MaxAdditionalQuantity = 20, ExtraPackAmount = 250m }, ProjectsTerms, ExportTerms));
 
         Assert.Equal(
             [PlanDifferenceEffect.Better, PlanDifferenceEffect.Better],
@@ -173,8 +173,8 @@ public class PlanComparisonTests
         var fromSubscription = PlanTerms.FromSubscription(subscription);
 
         Assert.Empty(PlanComparison.Compare(fromSubscription, fromPlan));
-        Assert.Equal(300m, fromPlan.Applications.Single().Features.Single(feature => feature.ApplicationFeatureId == Users).ExtraUnitAmount);
-        Assert.Null(fromPlan.Applications.Single().Features.Single(feature => feature.ApplicationFeatureId == Projects).ExtraUnitAmount);
+        Assert.Equal(300m, fromPlan.Applications.Single().Features.Single(feature => feature.ApplicationFeatureId == Users).ExtraPackAmount);
+        Assert.Null(fromPlan.Applications.Single().Features.Single(feature => feature.ApplicationFeatureId == Projects).ExtraPackAmount);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public class PlanComparisonTests
         var price = new BillingPlanPrice { Id = Guid.NewGuid(), Currency = Currency.PKR, Amount = 5000m };
         var extras = new List<BillingPlanPriceFeatureExtra>
         {
-            new() { Id = Guid.NewGuid(), BillingPlanPriceId = price.Id, BillingPlanFeatureId = users.Id, ExtraUnitAmount = 300m }
+            new() { Id = Guid.NewGuid(), BillingPlanPriceId = price.Id, BillingPlanFeatureId = users.Id, ExtraPackAmount = 300m }
         };
         price.FeatureExtras = extras;
         return (new BillingPlan { Interval = BillingInterval.Monthly }, version, price, extras);
@@ -232,7 +232,7 @@ public class PlanComparisonTests
                 Amount = price.Amount,
                 Currency = price.Currency,
                 Interval = BillingInterval.Monthly,
-                FeatureExtras = [new SubscriptionPlanPriceFeatureExtra { SubscriptionPlanFeatureId = usersCopy.Id, ExtraUnitAmount = extras.Single().ExtraUnitAmount }]
+                FeatureExtras = [new SubscriptionPlanPriceFeatureExtra { SubscriptionPlanFeatureId = usersCopy.Id, ExtraPackAmount = extras.Single().ExtraPackAmount }]
             },
             PlanApplications = [new SubscriptionPlanApplication { ApplicationId = Suites, Features = features }]
         };

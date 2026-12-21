@@ -154,7 +154,9 @@ Billing asks Suits for the usage, then compares it with the plan. A feature fits
 - The check runs when the admin picks the plan, and again on submit, because usage can change in between.
 - It is skipped when the new plan does not include Suits, or the organization is not linked to Suits.
 - A counted feature that is switched off in the plan is not checked.
-- Renewal is built. `ChoosePlanService.CheckFit` still always answers OK.
+- Built for renewal (2026-12-19) and for changing or restarting a plan (2026-12-20). Both use `UsageExtras`, so they cannot disagree.
+- A failed usage request is tried 2 more times (`SuitesClientRegistration`, Microsoft.Extensions.Http.Resilience on Polly): 4 seconds for each try, 15 in all. Refusals such as 401 and 404 are not tried again.
+- When Suits does not answer, the Choose plan page says so and offers **Check again**. Submitting is refused until Suits answers.
 
 ## Access
 
@@ -199,5 +201,5 @@ The check covers API calls, background jobs and the TimeLinks connection, not on
 5. Billing: the "changed" webhook.
 6. Suits: switch features off, starting with one such as Leaves.
 7. Suits: usage counts and limits for users, projects and boards, and refusing new items over the limit.
-8. Billing: the real fit check when changing plan (T46). Renewal is built.
+8. ~~Billing: the real fit check when changing plan (T46).~~ Built 2026-12-20.
 9. Link existing organizations.

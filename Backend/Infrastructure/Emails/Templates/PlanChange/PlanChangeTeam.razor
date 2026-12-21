@@ -1,0 +1,17 @@
+@inherits EmailTemplate<PlanChangeTeamEmail>
+
+<EmailLayout Title="@(Model.IsRestart ? $"{Model.Details.OrganizationName} restarted its subscription" : $"{Model.Details.OrganizationName} changed plan")"
+             Preheader="@($"{Model.ChangedBy} moved it to {Model.Details.PlanName}. Paid by {Model.PaymentMethod}")">
+  @if (Model.IsRestart)
+  {
+    <p>@Model.ChangedBy restarted <b>@Model.Details.OrganizationName</b> on the <b>@Model.Details.PlanName</b> plan.</p>
+  }
+  else
+  {
+    <p>@Model.ChangedBy moved <b>@Model.Details.OrganizationName</b> from <b>@Model.FromPlanName</b> to <b>@Model.Details.PlanName</b>.</p>
+  }
+  <p><b>Reason:</b> @Model.Reason</p>
+  <p><b>Paid by:</b> @Model.PaymentMethod</p>
+  <PlanChangeSummary Details="Model.Details" />
+  <EmailButton Label="Open the organization" Href="@Model.OrganizationUrl" />
+</EmailLayout>

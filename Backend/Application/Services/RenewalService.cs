@@ -16,6 +16,8 @@ namespace Billing.Application.Services;
 /// </summary>
 public class RenewalService
 {
+    public const string ExtrasPeriodEndedReason = "The billing period ended before it was paid.";
+
     private readonly ISubscriptionRepository _subscriptions;
     private readonly IOrganizationRepository _organizations;
     private readonly IPlanRepository _plans;
@@ -85,6 +87,7 @@ public class RenewalService
             Id = subscriptionId,
             IgnoreQueryFilters = true,
             IncludePlanCopy = true,
+            IncludeUnpaidInvoices = true,
             AsNoTracking = false
         });
         var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = organizationId, IgnoreQueryFilters = true, IncludeDetails = true });
@@ -92,6 +95,8 @@ public class RenewalService
             return false;
 
         var now = _clock.GetUtcNow().UtcDateTime;
+        // Extras bought for the period that just ended can no longer be paid, whatever happens to the subscription next.
+        subscription.CancelOpenExtrasInvoices(ExtrasPeriodEndedReason, now);
         if (!organization.IsActive)
             return await Cancel(subscription, SubscriptionCancellationReason.StoppedByAdmin, now, cancellationToken);
 
@@ -140,7 +145,7 @@ public class RenewalService
         var ownerName = owner == null ? "" : $"{owner.FirstName} {owner.LastName}".Trim();
         if (owner != null && (!savedCard || built.Invoice.Total == 0))
             await _emails.QueueAsync(owner.Email, ownerName,
-                RenewalInvoiceEmail.From(owner.FirstName, organization.Name, plan, built, CompanyDetails(company)), built.Invoice.Id);
+                RenewalInvoiceEmail.From(owner.FirstName, organization.Name, plan, built, WelcomeEmailCompany.From(company)), built.Invoice.Id);
         if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
             return false;
         await transaction.CommitAsync(cancellationToken);
@@ -175,14 +180,8 @@ public class RenewalService
         {
             var company = await _company.GetProfileAsync(cancellationToken);
             await _emails.QueueAsync(owner.Email, $"{owner.FirstName} {owner.LastName}".Trim(),
-                new SubscriptionEndedEmail(owner.FirstName, organization!.Name, planName, CompanyDetails(company)));
+                new SubscriptionEndedEmail(owner.FirstName, organization!.Name, planName, WelcomeEmailCompany.From(company)));
         }
         return await _subscriptions.TrySaveChangesAsync(cancellationToken);
-    }
-
-    private static WelcomeEmailCompany CompanyDetails(CompanyProfile? company)
-    {
-        var address = company?.Address == null ? string.Empty : company.Address.ToText(company.Address.Country?.Name);
-        return new WelcomeEmailCompany(company?.Name ?? string.Empty, company?.Email ?? string.Empty, company?.PhoneNumber ?? string.Empty, address);
     }
 }

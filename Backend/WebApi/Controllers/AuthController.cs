@@ -2,12 +2,15 @@ using Billing.Application.DTO;
 using Billing.Application.Services;
 using Billing.Core.Domain.Entities;
 using Billing.Infrastructure.Injectors;
+using Billing.WebApi.ServiceBuilders;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Billing.WebApi.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[EnableRateLimiting(RateLimitingService.SignInPolicy)]
 public class AuthController : BaseController
 {
     private readonly AuthService _authService;

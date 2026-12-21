@@ -104,7 +104,7 @@ public sealed class OrganizationPlanFeatureDto
     public int MaxAdditionalQuantity { get; set; }
     public int AdditionalQuantityStep { get; set; }
     /// <summary>Price of one extra unit; null when the feature sells no extras.</summary>
-    public decimal? ExtraUnitAmount { get; set; }
+    public decimal? ExtraPackAmount { get; set; }
 }
 
 public sealed class ChoosePlanRequest
@@ -134,7 +134,7 @@ public sealed class FitCheckRequest
     public List<OrganizationExtraRequest> Extras { get; set; } = [];
 }
 
-/// <summary>Always empty for now; T35 adds real usage checks (see "Fit check" in the roadmap).</summary>
+/// <summary>One message for each limit the current usage does not fit in. Empty when the plan fits.</summary>
 public sealed class FitCheckResultDto
 {
     public List<string> Errors { get; set; } = [];

@@ -108,6 +108,7 @@ describe('ListTable', () => {
     fetch.mockRejectedValueOnce(new ApiError(500, 'Error', 'Server down', [{ message: 'Server down', showToast: false } as never], false))
     const { view } = await mountAt()
     expect(view.text()).toContain('Couldn\'t load things. Server down')
+    expect(view.find('th').exists()).toBe(false)
 
     await view.find('[data-test="retry"]').trigger('click')
     await flushPromises()

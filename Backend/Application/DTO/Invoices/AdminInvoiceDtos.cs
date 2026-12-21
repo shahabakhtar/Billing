@@ -1,3 +1,4 @@
+using Billing.Core.Domain.Entities.Emails;
 using Billing.Core.Domain.Entities.Billing;
 
 namespace Billing.Application.DTO;
@@ -17,6 +18,24 @@ public sealed class AdminInvoiceDetailsDto
     public OrganizationInvoiceDetailsDto Invoice { get; set; } = null!;
     public InvoicePaymentDto? Payment { get; set; }
     public InvoiceDueDateDto DueDate { get; set; } = null!;
+    /// <summary>The newest email that carried this invoice; null when it was never emailed.</summary>
+    public InvoiceEmailDto? LastEmail { get; set; }
+}
+
+public sealed class InvoiceEmailDto
+{
+    public string ToEmail { get; set; } = string.Empty;
+    public string ToName { get; set; } = string.Empty;
+    public EmailOutboxStatus Status { get; set; }
+    public DateTime QueuedAt { get; set; }
+    public DateTime? SentAt { get; set; }
+    public string? LastError { get; set; }
+}
+
+public sealed class ResendInvoiceEmailResultDto
+{
+    public string ToEmail { get; set; } = string.Empty;
+    public string ToName { get; set; } = string.Empty;
 }
 
 /// <summary>What the extend and cancel dialogs need: the dates they offer and what the invoice already went through.</summary>
@@ -27,6 +46,8 @@ public sealed class InvoiceDueDateDto
     public DateOnly LatestDueOn { get; set; }
     /// <summary>First or renewal, unpaid, and still on or before its due date.</summary>
     public bool CanChange { get; set; }
+    /// <summary>Like CanChange, and an Extras invoice too: it is cancelled with a reason only.</summary>
+    public bool CanCancel { get; set; }
     public bool CanReissue { get; set; }
     public bool IsExtended { get; set; }
     public int ExtendedDays { get; set; }
@@ -60,6 +81,7 @@ public sealed class RecordPaymentOptionsDto
 {
     public Guid InvoiceId { get; set; }
     public string Number { get; set; } = string.Empty;
+    public InvoiceKind Kind { get; set; }
     public string OrganizationName { get; set; } = string.Empty;
     public Currency Currency { get; set; }
     public decimal Amount { get; set; }

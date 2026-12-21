@@ -58,7 +58,7 @@ public static class PaginationExtensions
                 }
                 else
                 {
-                    predicate = predicate.Or(x => (EF.Property<string>(x, prop) ?? string.Empty).Contains(searchTerm));
+                    predicate = predicate.Or(x => (EF.Property<string>(x!, prop) ?? string.Empty).Contains(searchTerm));
                 }
             }
         }
@@ -84,7 +84,7 @@ public static class PaginationExtensions
                     var parameter = Expression.Parameter(typeof(TEntity), "x");
                     Expression nullSafeCheck;
                     var property = GetSafeNestedPropertyExpression(parameter, propName, out nullSafeCheck);
-                    Expression condition = null;
+                    Expression? condition = null;
 
                     var propertyType = Nullable.GetUnderlyingType(property.Type) ?? property.Type;
 
@@ -106,12 +106,12 @@ public static class PaginationExtensions
                     {
                         var toLower = Expression.Call(property, "ToLower", null);
                         var filterToLower = Expression.Call(Expression.Constant(filterValue.ToString()), "ToLower", null);
-                        condition = Expression.Call(toLower, typeof(string).GetMethod("Contains", new[] { typeof(string) }), filterToLower);
+                        condition = Expression.Call(toLower, typeof(string).GetMethod("Contains", new[] { typeof(string) })!, filterToLower);
                         condition = Expression.AndAlso(nullSafeCheck, condition);
                     }
                     else if (propertyType == typeof(DateTime))
                     {
-                        Expression startCondition = null, endCondition = null;
+                        Expression? startCondition = null, endCondition = null;
 
                         if (filterValue is JsonElement jsonElement && jsonElement.ValueKind == JsonValueKind.Object)
                         {
@@ -129,7 +129,7 @@ public static class PaginationExtensions
                         }
                         else
                         {
-                            string isoDate = filterValue.ToString();
+                            string isoDate = filterValue.ToString()!;
                             DateTimeOffset dto = DateTimeOffset.Parse(isoDate);
                             DateTime exactDate = dto.UtcDateTime;
 
@@ -235,18 +235,18 @@ public static class PaginationExtensions
                 JsonValueKind.False => "false",
                 _ => jsonElement.ToString()
             }
-            : filterValue?.ToString();
+            : filterValue.ToString();
 
         if (propertyType.IsEnum)
-            return Enum.Parse(propertyType, raw);
+            return Enum.Parse(propertyType, raw!);
         if (propertyType == typeof(Guid))
-            return Guid.Parse(raw);
+            return Guid.Parse(raw!);
         if (propertyType == typeof(bool))
-            return bool.Parse(raw);
+            return bool.Parse(raw!);
         if (propertyType == typeof(int))
-            return int.Parse(raw);
+            return int.Parse(raw!);
 
-        return Convert.ChangeType(raw, propertyType);
+        return Convert.ChangeType(raw, propertyType)!;
     }
 
     private static Expression BuildContainsCondition(
@@ -374,7 +374,7 @@ public static class PaginationExtensions
     {
         var parts = propertyPath.Split('.');
         Expression current = parameter;
-        Expression nullCheck = null;
+        Expression? nullCheck = null;
 
         foreach (var part in parts)
         {

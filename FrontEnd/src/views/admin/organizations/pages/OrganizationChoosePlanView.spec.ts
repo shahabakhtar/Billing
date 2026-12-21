@@ -1,7 +1,7 @@
 import type { OrganizationDetails, PlanOptionsPage, UnusedAmountPreview } from '@/services/organizations'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { formatMoney } from '@/lib/format/money'
 import { useAuthStore } from '@/stores/auth'
@@ -20,7 +20,7 @@ const activeOrganization: OrganizationDetails = {
   },
   nextInvoice: null,
   invoiceCount: 1,
-  applications: [{ applicationId: 'suites', name: 'Suites', inPlan: true }],
+  applications: [{ applicationId: 'suites', name: 'Suites', inPlan: true, canLink: true }],
 }
 
 const plansPage: PlanOptionsPage = {
@@ -82,6 +82,8 @@ async function mountView() {
 
 describe('organizationChoosePlanView', () => {
   beforeEach(() => {
+    // The fit check waits 300 ms. With real timers, one test's check could run during the next test.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     setActivePinia(createPinia())
     getOrganization.mockReset().mockResolvedValue(activeOrganization)
     previewUnusedAmount.mockReset().mockResolvedValue(preview)
@@ -89,6 +91,9 @@ describe('organizationChoosePlanView', () => {
     listPlanOptions.mockReset().mockResolvedValue(plansPage)
     choosePlan.mockReset()
     document.body.innerHTML = ''
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('shows the unused amount once a plan is chosen, and discounts it off the total', async () => {
@@ -120,5 +125,36 @@ describe('organizationChoosePlanView', () => {
 
     expect(view.find('[data-test="unused-amount"]').exists()).toBe(false)
     expect(view.text()).not.toContain('Due now')
+  })
+
+  describe('fit check', () => {
+    async function chooseGrowth() {
+      const view = await mountView()
+      await view.find('[data-test="plan-option-Growth"]').trigger('click')
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+      return view
+    }
+
+    it('lists what does not fit, and does not submit', async () => {
+      checkPlanFit.mockResolvedValue({ errors: ['Users: 35 in use, but this plan allows at most 30.'] })
+      const view = await chooseGrowth()
+      expect(view.find('[data-test="fit-errors"]').text()).toContain('35 in use')
+
+      await view.find('textarea').setValue('Wants a smaller plan')
+      await view.find('form').trigger('submit')
+      expect(choosePlan).not.toHaveBeenCalled()
+    })
+
+    it('shows when the usage can not be checked, and checks again', async () => {
+      checkPlanFit.mockRejectedValueOnce(new Error('Network'))
+      const view = await chooseGrowth()
+      expect(view.find('[data-test="fit-failure"]').text()).toContain('Couldn\'t check whether this plan fits')
+
+      await view.find('[data-test="fit-retry"]').trigger('click')
+      await flushPromises()
+      expect(checkPlanFit).toHaveBeenCalledTimes(2)
+      expect(view.find('[data-test="fit-failure"]').exists()).toBe(false)
+    })
   })
 })

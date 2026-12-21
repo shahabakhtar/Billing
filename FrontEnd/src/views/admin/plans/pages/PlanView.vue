@@ -12,6 +12,7 @@ import StatusCapsule from '@/components/display/StatusCapsule.vue'
 import StatusDot from '@/components/display/StatusDot.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
 import ConfirmDialog from '@/components/feedback/ConfirmDialog.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -447,11 +448,7 @@ onBeforeRouteLeave(() => {
       </Card>
     </div>
 
-    <AppAlert v-else-if="loadError" variant="danger" :title="loadError">
-      <template #action>
-        <Button variant="outline" size="sm" @click="load">Try again</Button>
-      </template>
-    </AppAlert>
+    <ServerErrorState v-else-if="loadError" :title="loadError" @retry="load" />
 
     <template v-else-if="form">
       <div class="flex flex-wrap items-end justify-between gap-3">

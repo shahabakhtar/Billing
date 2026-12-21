@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { OrganizationDetails, PlanOption, UnusedAmountPreview } from '@/services/organizations'
 import { ChevronLeft, Expand, LoaderCircle } from '@lucide/vue'
+import { watchDebounced } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import StatusBadge from '@/components/display/StatusBadge.vue'
 import AppAlert from '@/components/feedback/AppAlert.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
 import FormField from '@/components/form/FormField.vue'
 import Textarea from '@/components/form/Textarea.vue'
@@ -36,6 +38,7 @@ const reason = ref('')
 const errors = ref<Record<string, string>>({})
 const formError = ref<string | null>(null)
 const fitErrors = ref<string[]>([])
+const fitFailure = ref<string | null>(null)
 const saving = ref(false)
 const preview = ref<UnusedAmountPreview | null>(null)
 const breakdown = ref(false)
@@ -90,24 +93,34 @@ const dueNow = computed(() => {
 })
 
 let fitRequestId = 0
+function clearFit() {
+  fitRequestId++
+  fitErrors.value = []
+  fitFailure.value = null
+}
+
 async function checkFit() {
-  if (!plan.value) {
-    fitErrors.value = []
-    return
-  }
+  if (!plan.value) return
   const current = ++fitRequestId
   const extras = extraFeatures(plan.value)
     .map(item => ({ applicationFeatureId: item.feature.applicationFeatureId, quantity: extraQuantity(form.value.extras, item.feature.applicationFeatureId) }))
     .filter(extra => extra.quantity > 0)
   try {
     const result = await checkPlanFit(props.id, { planId: plan.value.id, extras })
-    if (current === fitRequestId) fitErrors.value = result.errors
+    if (current !== fitRequestId) return
+    fitErrors.value = result.errors
+    fitFailure.value = null
   }
-  catch {
-    // The fit check is advisory only; a failed check never blocks choosing a plan.
+  catch (failure) {
+    if (current !== fitRequestId) return
+    fitErrors.value = []
+    // Submitting stays possible: the server checks again and refuses if it still can't.
+    fitFailure.value = pageError(failure, 'Couldn\'t check whether this plan fits. Please try again.')
   }
 }
-watch([() => form.value.planId, () => form.value.extras], checkFit, { deep: true })
+// Another plan makes the old answer wrong at once; typing extras waits for a pause before asking again.
+watch(() => form.value.planId, clearFit)
+watchDebounced([() => form.value.planId, () => form.value.extras], checkFit, { deep: true, debounce: 300 })
 
 async function submit() {
   if (saving.value) return
@@ -143,7 +156,7 @@ async function submit() {
       <Skeleton class="h-6 w-48" />
       <Skeleton class="h-40 w-full" />
     </div>
-    <AppAlert v-else-if="loadError" variant="danger" :title="loadError" />
+    <ServerErrorState v-else-if="loadError" :title="loadError" @retry="load" />
     <template v-else-if="organization">
       <div>
         <RouterLink :to="{ name: 'organization', params: { id } }" class="mb-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
@@ -184,7 +197,14 @@ async function submit() {
               <OrganizationExtrasStep v-model:form="form" :plan="plan" :errors="errors" @change-plan="plan = null; form.planId = ''" />
             </Card>
 
-            <AppAlert v-if="fitErrors.length" variant="danger" data-test="fit-errors">
+            <AppAlert v-if="fitFailure" variant="danger" :title="fitFailure" data-test="fit-failure">
+              <template #action>
+                <Button type="button" variant="outline" size="sm" data-test="fit-retry" @click="checkFit">
+                  Check again
+                </Button>
+              </template>
+            </AppAlert>
+            <AppAlert v-else-if="fitErrors.length" variant="danger" title="This plan is too small for this organization" data-test="fit-errors">
               <ul class="m-0 list-disc pl-4">
                 <li v-for="error in fitErrors" :key="error">{{ error }}</li>
               </ul>

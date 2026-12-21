@@ -157,6 +157,24 @@ describe('AdminUserView', () => {
     expect(lockAdminUser).toHaveBeenCalledWith('priya')
   })
 
+  it('puts the other actions in the ... menu, text only, and the destructive ones together at the bottom', async () => {
+    getAdminUser.mockResolvedValue(user({ status: 'Invited' }))
+    const { view } = await mountAt('/admin/users/priya', 'me', ['read_users', 'create_users', 'update_users', 'delete_users'])
+
+    const trigger = view.find('[data-test="more-actions"]')
+    expect(trigger.find('svg').classes().join(' ')).toMatch(/lucide-ellipsis(?!-vertical)/)
+    await trigger.trigger('click')
+    await flushPromises()
+
+    const entries = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"], [role="separator"]'))
+      .map(el => el.getAttribute('role') === 'separator' ? '---' : el.dataset.test)
+    expect(entries).toEqual(['change-role', 'lock-account', '---', 'cancel-invitation', 'delete-item'])
+    for (const item of document.body.querySelectorAll('[role="menuitem"]'))
+      expect(item.querySelector('svg')).toBeNull()
+    const destructive = Array.from(document.body.querySelectorAll<HTMLElement>('[data-variant="destructive"]')).map(el => el.dataset.test)
+    expect(destructive).toEqual(['cancel-invitation', 'delete-item'])
+  })
+
   it('deletes admin and navigates to list', async () => {
     getAdminUser.mockResolvedValue(user())
     deleteAdminUser.mockResolvedValue(undefined)

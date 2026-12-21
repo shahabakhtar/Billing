@@ -5,7 +5,10 @@ using Billing.Core.Domain.Entities.Billing;
 
 namespace Billing.Application.Services;
 
-/// <summary>Moves unpaid invoices and their subscriptions on as their dates pass (see "Renewal and non-payment").</summary>
+/// <summary>
+/// Moves unpaid invoices and their subscriptions on as their dates pass (see "Renewal and non-payment").
+/// An unpaid Extras invoice expires on its own: the subscription it was bought for carries on.
+/// </summary>
 public class SubscriptionLifecycleService
 {
     private const string NotPaidOnTime = "Not paid on time";
@@ -53,7 +56,7 @@ public class SubscriptionLifecycleService
     private void Move(TenantSubscription subscription, DateOnly today)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
-        foreach (var invoice in subscription.Invoices.Where(invoice => invoice.Kind is InvoiceKind.First or InvoiceKind.Renewal or InvoiceKind.PlanChange))
+        foreach (var invoice in subscription.Invoices.Where(invoice => invoice.Kind is InvoiceKind.First or InvoiceKind.Renewal or InvoiceKind.PlanChange or InvoiceKind.Extras))
         {
             var status = UnpaidInvoiceStage.On(invoice.Status, invoice.DueOn, today);
             if (status == invoice.Status)
@@ -61,7 +64,10 @@ public class SubscriptionLifecycleService
 
             invoice.Status = status;
             invoice.StatusReason = NotPaidOnTime;
-            Cancel(subscription, invoice, now);
+            if (invoice.Kind == InvoiceKind.Extras)
+                subscription.CancelWaitingExtras(invoice.Id, now);
+            else
+                Cancel(subscription, invoice, now);
         }
     }
 

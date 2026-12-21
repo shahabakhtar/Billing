@@ -261,7 +261,7 @@ public sealed class PlanPriceService
                         ApplicationFeatureId = pair.Feature?.ApplicationFeatureId ?? Guid.Empty,
                         ApplicationName = pair.Feature?.PlanApplication.Application.Name ?? string.Empty,
                         FeatureName = pair.Feature?.ApplicationFeature.Name ?? string.Empty,
-                        Amount = pair.Extra.ExtraUnitAmount
+                        Amount = pair.Extra.ExtraPackAmount
                     })
                     .ToList()
             })
@@ -281,7 +281,7 @@ public sealed class PlanPriceService
         {
             var feature = FeatureOf(version, extra.BillingPlanFeatureId);
             return feature != null && request.Extras.Any(wanted =>
-                wanted.ApplicationFeatureId == feature.ApplicationFeatureId && wanted.Amount == extra.ExtraUnitAmount);
+                wanted.ApplicationFeatureId == feature.ApplicationFeatureId && wanted.Amount == extra.ExtraPackAmount);
         });
     }
 
@@ -385,9 +385,9 @@ public sealed class PlanPriceService
             var feature = features[extra.ApplicationFeatureId];
             var existing = price.FeatureExtras.FirstOrDefault(row => IsFor(row, feature));
             if (existing == null)
-                price.FeatureExtras.Add(new BillingPlanPriceFeatureExtra { PlanFeature = feature, ExtraUnitAmount = extra.Amount });
+                price.FeatureExtras.Add(new BillingPlanPriceFeatureExtra { PlanFeature = feature, ExtraPackAmount = extra.Amount });
             else
-                existing.ExtraUnitAmount = extra.Amount;
+                existing.ExtraPackAmount = extra.Amount;
         }
 
         var keep = wanted.Select(extra => features[extra.ApplicationFeatureId]).ToList();

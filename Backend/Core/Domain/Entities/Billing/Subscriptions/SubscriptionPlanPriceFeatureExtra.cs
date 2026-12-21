@@ -12,5 +12,5 @@ public class SubscriptionPlanPriceFeatureExtra : IEntity, ITenant
     public SubscriptionPlanPrice Price { get; set; } = null!;
     public Guid SubscriptionPlanFeatureId { get; set; }
     public SubscriptionPlanFeature Feature { get; set; } = null!;
-    public decimal ExtraUnitAmount { get; set; }
+    public decimal ExtraPackAmount { get; set; }
 }

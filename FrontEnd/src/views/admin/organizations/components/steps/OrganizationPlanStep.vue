@@ -9,8 +9,8 @@ import { computed, ref, watch } from 'vue'
 import DataPagination from '@/components/data/DataPagination.vue'
 import FilterSelect from '@/components/data/FilterSelect.vue'
 import LabelCapsule from '@/components/display/LabelCapsule.vue'
-import AppAlert from '@/components/feedback/AppAlert.vue'
 import EmptyState from '@/components/feedback/EmptyState.vue'
+import ServerErrorState from '@/components/feedback/ServerErrorState.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
 import FieldError from '@/components/form/FieldError.vue'
 import { Button } from '@/components/ui/button'
@@ -122,11 +122,7 @@ function highlights(plan: PlanOption) {
     <div v-if="loading" class="flex flex-col gap-3" role="status" aria-label="Loading plans">
       <Skeleton v-for="item in 3" :key="item" class="h-28 w-full rounded-xl" />
     </div>
-    <AppAlert v-else-if="loadError" variant="danger" :title="loadError">
-      <template #action>
-        <Button variant="outline" size="sm" @click="load">Try again</Button>
-      </template>
-    </AppAlert>
+    <ServerErrorState v-else-if="loadError" :title="loadError" @retry="load" />
     <EmptyState v-else-if="!plans.length && filtered" title="No plan matches these filters" description="Search looks at plan and application names.">
       <Button variant="outline" @click="clearFilters">Clear filters</Button>
     </EmptyState>

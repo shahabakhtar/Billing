@@ -172,14 +172,14 @@ function saved() {
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-[240px]">
+          <DropdownMenuContent align="end" class="min-w-[220px]">
             <DropdownMenuItem :data-test="`edit-${row.code}`" @select="editFor = row.id">Edit region</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem @select="countriesFor = row.id">Add or remove countries</DropdownMenuItem>
             <DropdownMenuItem @select="gatewaysFor = row.id">Add or remove gateways</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem v-if="!row.isDefault" data-test="set-default" @select="askDefault(row)">Set as default region</DropdownMenuItem>
-            <p v-else class="px-2.5 py-1.5 text-xs leading-normal text-muted-foreground">
+            <p v-else class="max-w-[220px] px-1.5 py-1 text-xs text-muted-foreground">
               This is the default region. To change it, set another region as the default.
             </p>
           </DropdownMenuContent>

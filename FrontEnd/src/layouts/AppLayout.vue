@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useLocalStorage } from '@vueuse/core'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import PageContainer from '@/components/page/PageContainer.vue'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -10,6 +10,13 @@ import SidebarNav from './SidebarNav.vue'
 const collapsed = useLocalStorage('billing.sidebar.collapsed', false)
 const navOpen = ref(false)
 const route = useRoute()
+
+// Nested tab routes change route.name. Key the admin page, not the tab, so the record stays loaded.
+const pageKey = computed(() => {
+  const page = route.matched[1]
+  const id = typeof route.params.id === 'string' ? route.params.id : ''
+  return page ? `${page.path}:${id}` : String(route.name ?? route.path)
+})
 
 // Close the phone drawer after moving to another page.
 watch(() => route.fullPath, () => {
@@ -45,7 +52,7 @@ watch(() => route.fullPath, () => {
       <AppTopbar @open-nav="navOpen = true" />
       <main class="flex-1">
         <PageContainer>
-          <RouterView :key="route.name as string" />
+          <RouterView :key="pageKey" />
         </PageContainer>
       </main>
     </div>

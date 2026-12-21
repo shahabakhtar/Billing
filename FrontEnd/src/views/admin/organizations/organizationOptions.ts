@@ -71,6 +71,9 @@ export const invoiceKindLabels: Record<InvoiceKind, string> = { First: 'First', 
 
 export const invoiceKindOptions = (Object.keys(invoiceKindLabels) as InvoiceKind[]).map(value => ({ value, label: invoiceKindLabels[value] }))
 
+/** How an invoice is paid: the gateway codes the invoice lists filter by. */
+export const invoiceGatewayOptions = [{ value: 'cash', label: 'Cash' }, { value: 'polar', label: 'Polar' }]
+
 /** A date-only value from the API ("2026-12-27") read as that calendar day wherever the browser is. */
 export const formatDay = (value?: string | null) => formatDate(value ? `${value.slice(0, 10)}T00:00:00` : null)
 

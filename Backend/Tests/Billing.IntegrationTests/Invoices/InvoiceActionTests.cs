@@ -114,10 +114,10 @@ public class InvoiceActionTests
         using var extend = await ExtendAsync(admin, created.InvoiceId, 2, "Reason.");
         using var cancel = await CancelAsync(admin, created.InvoiceId, "Reason.", "CancelSubscription");
 
-        foreach (var response in new[] { extend, cancel })
+        foreach (var (response, message) in new[] { (extend, InvoiceActionService.NotChangeableMessage), (cancel, InvoiceActionService.NotCancellableMessage) })
         {
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Equal(InvoiceActionService.NotChangeableMessage, (await ErrorsAsync(response))[0].GetProperty("message").GetString());
+            Assert.Equal(message, (await ErrorsAsync(response))[0].GetProperty("message").GetString());
         }
     }
 

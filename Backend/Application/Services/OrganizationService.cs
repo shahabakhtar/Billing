@@ -303,7 +303,7 @@ public sealed class OrganizationService
     {
         var version = plan.Versions.Single(item => item.IsCurrent);
         var price = (BillingPricing.PolarPrice(version, regionId) ?? BillingPricing.CashPrice(version, regionId))!;
-        var extras = price.FeatureExtras.ToDictionary(extra => extra.BillingPlanFeatureId, extra => extra.ExtraUnitAmount);
+        var extras = price.FeatureExtras.ToDictionary(extra => extra.BillingPlanFeatureId, extra => extra.ExtraPackAmount);
         return new OrganizationPlanOptionDto
         {
             Id = plan.Id,
@@ -337,7 +337,7 @@ public sealed class OrganizationService
                         Quantity = feature.Quantity,
                         MaxAdditionalQuantity = feature.MaxAdditionalQuantity,
                         AdditionalQuantityStep = Math.Max(1, feature.AdditionalQuantityStep),
-                        ExtraUnitAmount = feature.MaxAdditionalQuantity > 0 && !feature.IsUnlimited ? extras.GetValueOrDefault(feature.Id) : null
+                        ExtraPackAmount = feature.MaxAdditionalQuantity > 0 && !feature.IsUnlimited ? extras.GetValueOrDefault(feature.Id) : null
                     })
                     .ToList()
             }).ToList()

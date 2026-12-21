@@ -1,14 +1,17 @@
 using Billing.Application.DTO.Invoices;
 using Billing.Application.Services;
 using Billing.Infrastructure.Injectors;
+using Billing.WebApi.ServiceBuilders;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Billing.WebApi.Controllers;
 
 /// <summary>Public endpoints for the customer-facing payment flow. No auth — the invoice UUID is the access token.</summary>
 [ApiController]
 [Route("api/invoices")]
+[EnableRateLimiting(RateLimitingService.PublicPaymentPolicy)]
 [AllowAnonymous]
 public class InvoicePaymentController : BaseController
 {

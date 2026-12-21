@@ -2,14 +2,23 @@ import type { OrganizationDetails, OrganizationInvoice, OrganizationInvoiceDetai
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAuthStore } from '@/stores/auth'
+import OrganizationApplicationsTabPage from '../detail/tabs/OrganizationApplicationsTabPage.vue'
+import OrganizationInvoicesTabPage from '../detail/tabs/OrganizationInvoicesTabPage.vue'
+import OrganizationMoreTab from '../detail/tabs/OrganizationMoreTab.vue'
+import OrganizationOverviewTab from '../detail/tabs/OrganizationOverviewTab.vue'
+import OrganizationPaymentsTab from '../detail/tabs/OrganizationPaymentsTab.vue'
+import OrganizationSubscriptionTab from '../detail/tabs/OrganizationSubscriptionTab.vue'
+import OrganizationUsersTab from '../detail/tabs/OrganizationUsersTab.vue'
+import { organizationTabName } from '../detail/organizationTabs'
 import OrganizationView from './OrganizationView.vue'
 
 const invoice: OrganizationInvoice = {
   id: 'inv-1', number: 'INV-0001', kind: 'First', status: 'Open', currency: 'PKR', total: 13500, planName: 'Business',
   periodStart: '2026-12-27', periodLastDay: '2027-01-26', issuedAt: '2026-12-13T10:00:00Z', dueOn: '2026-12-27', payableUntil: '2027-01-26', interval: 'Monthly',
+  gatewayCode: 'cash', gatewayName: 'Cash',
 }
 
 const organization: OrganizationDetails = {
@@ -29,7 +38,7 @@ const organization: OrganizationDetails = {
   },
   nextInvoice: { id: 'inv-1', number: 'INV-0001', kind: 'First', currency: 'PKR', total: 13500, dueOn: '2026-12-27' },
   invoiceCount: 1,
-  applications: [{ applicationId: 'suites', name: 'Suites', inPlan: true }],
+  applications: [{ applicationId: 'suites', name: 'Suites', inPlan: true, canLink: true }],
 }
 
 const details: OrganizationInvoiceDetails = {
@@ -63,10 +72,12 @@ vi.mock('@/services/organizations', () => ({
   listOrganizationInvoices: (...args: unknown[]) => listOrganizationInvoices(...args),
   listOrganizationLedger: (...args: unknown[]) => listOrganizationLedger(...args),
   downloadOrganizationInvoicePdf: (...args: unknown[]) => downloadOrganizationInvoicePdf(...args),
+  getExtrasOptions: () => new Promise(() => {}),
+  buyExtras: vi.fn(),
 }))
 vi.mock('@/lib/download', () => ({ saveBlob: (...args: unknown[]) => saveBlob(...args) }))
 
-async function mountView(tab?: string, permissions = ['read_organizations', 'record_payments', 'create_organizations']) {
+async function mountView(tab?: string, permissions = ['read_organizations', 'record_payments', 'create_organizations', 'create_invoices']) {
   useAuthStore().user = {
     id: 'me', firstName: 'Maya', lastName: 'Torres', fullName: 'Maya Torres', email: 'maya@example.com', roleId: 'support', defaultLoginPage: '/admin',
     permissions,
@@ -75,19 +86,42 @@ async function mountView(tab?: string, permissions = ['read_organizations', 'rec
     history: createMemoryHistory(),
     routes: [
       { path: '/admin/organizations', name: 'organizations', component: { render: () => null } },
-      { path: '/admin/organizations/:id', name: 'organization', component: OrganizationView, props: true },
+      {
+        path: '/admin/organizations/:id',
+        component: OrganizationView,
+        props: true,
+        children: [
+          { path: '', name: 'organization', redirect: to => ({ name: organizationTabName(to.query.tab), params: to.params }) },
+          { path: 'overview', name: 'organization-overview', component: OrganizationOverviewTab },
+          { path: 'subscription', name: 'organization-subscription', component: OrganizationSubscriptionTab },
+          { path: 'invoices', name: 'organization-invoices', component: OrganizationInvoicesTabPage },
+          { path: 'payments', name: 'organization-payments', component: OrganizationPaymentsTab },
+          { path: 'users', name: 'organization-users', component: OrganizationUsersTab },
+          { path: 'applications', name: 'organization-applications', component: OrganizationApplicationsTabPage },
+          { path: 'more', name: 'organization-more', component: OrganizationMoreTab },
+        ],
+      },
       { path: '/admin/plans/:id', name: 'plan', component: { render: () => null } },
+      { path: '/admin/invoices/:id', name: 'invoice', component: { render: () => null } },
     ],
   })
   await router.push({ path: '/admin/organizations/org-1', query: tab ? { tab } : {} })
   await router.isReady()
-  const view = mount({ components: { TooltipProvider, OrganizationView }, template: '<TooltipProvider><OrganizationView id="org-1" /></TooltipProvider>' }, {
+  const view = mount({ components: { TooltipProvider, RouterView }, template: '<TooltipProvider><RouterView /></TooltipProvider>' }, {
     global: { plugins: [router] },
     attachTo: document.body,
   })
   await flushPromises()
   return view
 }
+
+// The actions menu renders its items into the body once it is open.
+async function openActions(view: Awaited<ReturnType<typeof mountView>>) {
+  await view.find('[data-test="organization-actions"]').trigger('click')
+  await flushPromises()
+}
+
+const menuItem = (name: string) => document.body.querySelector<HTMLElement>(`[role="menuitem"][data-test="${name}"]`)
 
 describe('OrganizationView', () => {
   beforeEach(() => {
@@ -151,7 +185,8 @@ describe('OrganizationView', () => {
   it('records a payment of the invoice that is owed', async () => {
     const view = await mountView()
 
-    await view.find('[data-test="record-payment"]').trigger('click')
+    await openActions(view)
+    menuItem('record-payment')!.click()
     await flushPromises()
 
     expect(getPaymentOptions).toHaveBeenCalledWith('inv-1', undefined)
@@ -160,23 +195,46 @@ describe('OrganizationView', () => {
   it('has no Record payment button without the permission', async () => {
     const view = await mountView(undefined, ['read_organizations'])
 
-    expect(view.find('[data-test="record-payment"]').exists()).toBe(false)
+    await openActions(view)
+    expect(menuItem('record-payment')).toBeNull()
+    expect(menuItem('buy-extras')).toBeNull()
   })
 
   it('cannot record a payment when nothing is owed', async () => {
     getOrganization.mockResolvedValue({ ...organization, nextInvoice: null })
     const view = await mountView()
 
-    expect(view.find('[data-test="record-payment"]').attributes('disabled')).toBeDefined()
+    await openActions(view)
+    expect(menuItem('record-payment')!.hasAttribute('data-disabled')).toBe(true)
+    expect(menuItem('record-payment')!.textContent).toContain('Nothing is owed')
   })
 
-  it('draws Edit and More actions disabled, since they are not built yet', async () => {
+  it('keeps every action in one menu, with Edit disabled since it is not built yet', async () => {
     const view = await mountView()
 
-    const buttons = view.findAll('[data-test="organization-actions"] button')
-    expect(buttons.map(button => button.text()).filter(Boolean)).toEqual(['Edit', 'Record payment', 'Change plan'])
-    expect(buttons.filter(button => !['Record payment', 'Change plan'].includes(button.text())).every(button => button.attributes('disabled') !== undefined)).toBe(true)
-    expect(view.find('[data-test="choose-plan"]').attributes('disabled')).toBeUndefined()
+    await openActions(view)
+
+    const labels = [...document.body.querySelectorAll('[role="menuitem"]')].map(item => item.firstElementChild?.firstElementChild?.textContent ?? item.textContent?.trim())
+    expect(labels).toEqual(['Record payment', 'Buy extras', 'Change plan', 'Edit'])
+    expect(menuItem('edit-organization')!.hasAttribute('data-disabled')).toBe(true)
+    expect(menuItem('choose-plan')!.hasAttribute('data-disabled')).toBe(false)
+  })
+
+  it('offers Buy extras only for an active subscription, and opens its dialog', async () => {
+    getOrganization.mockResolvedValue({ ...organization, subscription: { ...organization.subscription!, status: 'Active' } })
+    let view = await mountView()
+    await openActions(view)
+    menuItem('buy-extras')!.click()
+    await flushPromises()
+    expect(document.body.querySelector('[data-test="buy-extras-dialog"]')).not.toBeNull()
+
+    view.unmount()
+    document.body.innerHTML = ''
+    getOrganization.mockResolvedValue(organization)
+    view = await mountView()
+    await openActions(view)
+    expect(menuItem('buy-extras')!.hasAttribute('data-disabled')).toBe(true)
+    expect(menuItem('buy-extras')!.textContent).toContain('Only for an active subscription')
   })
 
   it('warns when the organization has no plan', async () => {
@@ -184,7 +242,8 @@ describe('OrganizationView', () => {
     const view = await mountView()
 
     expect(view.find('[data-test="no-plan-banner"]').text()).toContain('no plan yet')
-    expect(view.find('[data-test="choose-plan"]').exists()).toBe(false)
+    await openActions(view)
+    expect(menuItem('choose-plan')).toBeNull()
     expect(view.find('[data-test="status-card"]').text()).toContain('No plan yet')
   })
 
@@ -199,7 +258,8 @@ describe('OrganizationView', () => {
     expect(view.find('[data-test="no-plan-banner"]').text()).toContain('This subscription has ended')
     expect(view.find('[data-test="no-plan-banner"]').text()).toContain('Cancelled because the invoice was not paid.')
     expect(view.find('[data-test="status-card"]').text()).toContain('Subscription ended')
-    expect(view.find('[data-test="choose-plan"]').exists()).toBe(false)
+    await openActions(view)
+    expect(menuItem('choose-plan')).toBeNull()
   })
 
   it('names the invoice that is owed by its kind', async () => {
@@ -216,6 +276,8 @@ describe('OrganizationView', () => {
 
     expect(listOrganizationInvoices).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ page: 1, size: 10, search: '' }))
     expect(view.find('tbody').text()).toContain('INV-0001')
+    expect(view.find('[data-test="gateway-INV-0001"]').text()).toBe('Cash')
+    expect(listOrganizationInvoices).toHaveBeenLastCalledWith('org-1', expect.objectContaining({ gateway: [] }))
 
     await view.find('[data-test="invoice-search"]').setValue('INV-0009')
     await vi.advanceTimersByTimeAsync(400)
@@ -226,9 +288,9 @@ describe('OrganizationView', () => {
   })
 
   it('opens an invoice view-only as the same document as its PDF and downloads it', async () => {
-    const view = await mountView('invoices')
+    const view = await mountView('payments')
 
-    await view.find('[data-test="view-INV-0001"]').trigger('click')
+    await view.find('[data-test="ledger-open-INV-0001"]').trigger('click')
     await flushPromises()
 
     expect(getOrganizationInvoice).toHaveBeenCalledWith('org-1', 'inv-1')
@@ -273,13 +335,13 @@ describe('OrganizationView', () => {
     expect(view.text()).not.toContain('sara@indus.pk')
   })
 
-  it('shows the applications with their limits as not reported yet', async () => {
+  it('shows each application as a card, Suites not linked yet', async () => {
     const view = await mountView('applications')
 
     const card = view.find('[data-test="application-Suites"]').text()
     expect(card).toContain('In the plan')
-    expect(card).toContain('Not created yet')
-    expect(card).toContain('Not reported yet')
+    expect(card).toContain('Not linked')
+    expect(card).toContain('Never')
   })
 
   it('keeps the activity log and notes as empty states', async () => {

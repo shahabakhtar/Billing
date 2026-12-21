@@ -33,6 +33,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       include: ['src/**/*.spec.ts'],
       setupFiles: ['src/test/setup.ts'],
+      // A busy computer, such as GitHub's, can need more than the default 5 seconds.
+      testTimeout: 15_000,
     },
   }
 })

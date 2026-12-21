@@ -37,7 +37,7 @@ const rows = computed(() => [
   ...props.extraFeatures.map(feature => ({
     key: feature.applicationFeatureId,
     label: `${feature.applicationName}, extra ${feature.featureName.toLowerCase()}`,
-    sub: `each, sold in packs of ${feature.additionalQuantityStep}`,
+    sub: feature.additionalQuantityStep > 1 ? `a pack of ${feature.additionalQuantityStep}` : 'each',
     main: false,
     amount: (price: PlanPrice) => price.extras.find(extra => extra.applicationFeatureId === feature.applicationFeatureId)?.amount,
   })),
@@ -79,7 +79,7 @@ const cell = 'flex flex-col justify-center border-t px-4 py-2.5 text-right white
                     <Ellipsis />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" class="w-48">
+                <DropdownMenuContent align="end" class="min-w-[220px]">
                   <DropdownMenuItem @select="emit('change', price)">Change price</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem v-if="price.isActive" @select="emit('switchOff', price)">Switch off</DropdownMenuItem>
