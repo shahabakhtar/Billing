@@ -18,7 +18,8 @@ public static class RenewalSubscription
         decimal PreviousPlanAmount, Currency PreviousCurrency, decimal PlanAmount,
         List<object> Added, List<object> Removed);
 
-    private sealed record ExtraCharge(ProductApplication Application, ApplicationFeature Feature, decimal UnitAmount, int Held, int Quantity);
+    // Held and Quantity are units; PackAmount is the price of one pack of Step units.
+    private sealed record ExtraCharge(ProductApplication Application, ApplicationFeature Feature, decimal PackAmount, int Step, int Held, int Quantity);
 
     /// <param name="subscription">Loaded with its plan copy and extras, and tracked.</param>
     /// <param name="usageExtras">Extras each feature's usage needs, by application feature. Empty when no application reports usage.</param>
@@ -95,7 +96,7 @@ public static class RenewalSubscription
                 if (!extra.Fits)
                     return null;
                 if (extra.Quantity > 0)
-                    charges.Add(new ExtraCharge(application, catalogFeature, unit.ExtraUnitAmount, heldNow, extra.Quantity));
+                    charges.Add(new ExtraCharge(application, catalogFeature, unit.ExtraPackAmount, planFeature.AdditionalQuantityStep, heldNow, extra.Quantity));
             }
         }
         return charges;
@@ -120,7 +121,7 @@ public static class RenewalSubscription
     private static TenantFeatureAdjustment ExtraAdjustment(
         TenantSubscription subscription, Guid invoiceId, BillingPlanPrice price, ExtraCharge charge, RenewalTerms terms, DateTime now)
     {
-        var amount = BillingPricing.LineAmount(charge.Quantity, charge.UnitAmount, price.Currency);
+        var amount = BillingPricing.ExtrasAmount(charge.Quantity, charge.Step, charge.PackAmount, price.Currency);
         var days = BillingPeriod.DaysInPeriod(terms.PeriodStart, terms.PeriodEnd);
         return new TenantFeatureAdjustment
         {
@@ -129,7 +130,7 @@ public static class RenewalSubscription
             TenantSubscriptionId = subscription.Id,
             ApplicationFeatureId = charge.Feature.Id,
             Quantity = charge.Quantity,
-            UnitPriceSnapshot = charge.UnitAmount,
+            UnitPriceSnapshot = charge.PackAmount,
             FullPeriodAmount = amount,
             ChargedAmount = amount,
             BillingInvoiceId = invoiceId,
@@ -154,12 +155,12 @@ public static class RenewalSubscription
         ApplicationId = charge.Application.Id,
         ApplicationFeatureId = charge.Feature.Id,
         // Says what the charge was worked out from when it differs from what the customer held.
-        Description = $"{charge.Application.Name}, extra {SubscriptionPlanCopy.ExtraLabel(charge.Feature)}"
+        Description = SubscriptionPlanCopy.ExtraLineDescription(charge.Application.Name, charge.Feature, charge.Quantity, charge.Step)
             + (charge.Quantity == charge.Held ? ""
                 : charge.Quantity > charge.Held ? $" (you held {charge.Held}; your usage needs {charge.Quantity})"
                 : $" (you held {charge.Held}; this plan now allows {charge.Quantity})"),
-        Quantity = charge.Quantity,
-        UnitAmount = charge.UnitAmount,
+        Quantity = BillingPricing.Packs(charge.Quantity, charge.Step),
+        UnitAmount = charge.PackAmount,
         LineTotal = adjustment.ChargedAmount,
         SortOrder = sortOrder,
         PeriodStart = terms.PeriodStart,

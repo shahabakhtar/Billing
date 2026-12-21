@@ -184,7 +184,7 @@ async function submit() {
           <div v-for="feature in info.extraFeatures" :key="feature.applicationFeatureId" class="flex min-h-11 items-center justify-between gap-3 py-1 text-sm">
             <span class="flex flex-col gap-px">
               <label :for="`price-extra-${feature.applicationFeatureId}`">{{ feature.applicationName }}, extra {{ feature.featureName.toLowerCase() }}</label>
-              <span class="text-xs text-muted-foreground">each, sold in packs of {{ feature.additionalQuantityStep }}</span>
+              <span class="text-xs text-muted-foreground">{{ feature.additionalQuantityStep > 1 ? `a pack of ${feature.additionalQuantityStep}` : 'each' }}</span>
             </span>
             <span class="flex flex-col items-end gap-0.5">
               <AffixInput

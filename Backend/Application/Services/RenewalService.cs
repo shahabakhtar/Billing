@@ -16,6 +16,8 @@ namespace Billing.Application.Services;
 /// </summary>
 public class RenewalService
 {
+    public const string ExtrasPeriodEndedReason = "The billing period ended before it was paid.";
+
     private readonly ISubscriptionRepository _subscriptions;
     private readonly IOrganizationRepository _organizations;
     private readonly IPlanRepository _plans;
@@ -85,6 +87,7 @@ public class RenewalService
             Id = subscriptionId,
             IgnoreQueryFilters = true,
             IncludePlanCopy = true,
+            IncludeUnpaidInvoices = true,
             AsNoTracking = false
         });
         var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = organizationId, IgnoreQueryFilters = true, IncludeDetails = true });
@@ -92,6 +95,8 @@ public class RenewalService
             return false;
 
         var now = _clock.GetUtcNow().UtcDateTime;
+        // Extras bought for the period that just ended can no longer be paid, whatever happens to the subscription next.
+        subscription.CancelOpenExtrasInvoices(ExtrasPeriodEndedReason, now);
         if (!organization.IsActive)
             return await Cancel(subscription, SubscriptionCancellationReason.StoppedByAdmin, now, cancellationToken);
 

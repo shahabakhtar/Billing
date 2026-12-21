@@ -16,7 +16,7 @@ import { formatMoney } from '@/lib/format/money'
 import { Permissions } from '@/lib/permissions'
 import { listInvoices } from '@/services/invoices'
 import { useAuthStore } from '@/stores/auth'
-import { formatDay, invoiceKindLabels, invoiceKindOptions, invoiceStatus, invoiceStatusOptions } from '@/views/admin/organizations/organizationOptions'
+import { formatDay, invoiceGatewayOptions, invoiceKindLabels, invoiceKindOptions, invoiceStatus, invoiceStatusOptions } from '@/views/admin/organizations/organizationOptions'
 import RecordPaymentDialog from '../components/dialogs/RecordPaymentDialog.vue'
 
 const auth = useAuthStore()
@@ -25,6 +25,7 @@ const canRecord = computed(() => auth.can(Permissions.PaymentsRecord))
 const filters: ListFilter[] = [
   { key: 'status', label: 'Status', options: invoiceStatusOptions.filter(option => option.value !== 'PartiallyPaid'), multiple: true },
   { key: 'kind', label: 'Kind', options: invoiceKindOptions, multiple: true },
+  { key: 'gateway', label: 'Payment', options: invoiceGatewayOptions, multiple: true },
   { key: 'issued', label: 'Issued', options: [], dateRange: true },
   { key: 'due', label: 'Due', options: [], dateRange: true },
 ]
@@ -70,6 +71,9 @@ const { TableColumn } = tableColumns<InvoiceListItem>()
     <TableColumn field="kind" label="Kind">
       <template #default="{ row }">{{ invoiceKindLabels[row.kind] }}</template>
     </TableColumn>
+    <TableColumn field="gatewayName" label="Payment">
+      <template #default="{ row }"><span :data-test="`gateway-${row.number}`">{{ row.gatewayName }}</span></template>
+    </TableColumn>
     <TableColumn field="issuedAt" label="Issued" sortable="issued" first-dir="desc" class="whitespace-nowrap tabular-nums">
       <template #default="{ row }">{{ formatDay(row.issuedAt) }}</template>
     </TableColumn>
@@ -107,7 +111,7 @@ const { TableColumn } = tableColumns<InvoiceListItem>()
           <span class="font-semibold tabular-nums">{{ formatMoney(row.total, row.currency) }}</span>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted-foreground">
-          <span>Due {{ formatDay(row.dueOn) }}</span>
+          <span>{{ row.gatewayName }} · Due {{ formatDay(row.dueOn) }}</span>
           <Button v-if="payable(row)" variant="outline" size="sm" @click="paying = row.id">Record payment</Button>
         </div>
       </div>

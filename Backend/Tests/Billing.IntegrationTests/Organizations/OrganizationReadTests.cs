@@ -76,7 +76,7 @@ public class OrganizationReadTests
         Assert.Equal(ownerEmail, owner.GetProperty("email").GetString());
         Assert.Equal(1, page.GetProperty("invoiceCount").GetInt32());
         var nextInvoice = page.GetProperty("nextInvoice");
-        Assert.Equal(6500m, nextInvoice.GetProperty("total").GetDecimal());
+        Assert.Equal(5300m, nextInvoice.GetProperty("total").GetDecimal());
 
         var subscription = page.GetProperty("subscription");
         Assert.Equal("Pending", subscription.GetProperty("status").GetString());
@@ -106,7 +106,7 @@ public class OrganizationReadTests
 
         Assert.Equal("First", row.GetProperty("kind").GetString());
         Assert.Equal("Open", invoice.GetProperty("status").GetString());
-        Assert.Equal(6500m, invoice.GetProperty("amountDue").GetDecimal());
+        Assert.Equal(5300m, invoice.GetProperty("amountDue").GetDecimal());
         Assert.Equal(ownerEmail, invoice.GetProperty("payerEmail").GetString());
         Assert.Equal("Cash", invoice.GetProperty("gatewayName").GetString());
         var lines = invoice.GetProperty("lines").EnumerateArray().ToList();

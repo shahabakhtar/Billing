@@ -869,7 +869,7 @@ namespace Billing.Infrastructure.Migrations
                     b.Property<Guid>("BillingPlanPriceId")
                         .HasColumnType("uuid");
 
-                    b.Property<decimal>("ExtraUnitAmount")
+                    b.Property<decimal>("ExtraPackAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
@@ -1534,7 +1534,7 @@ namespace Billing.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<decimal>("ExtraUnitAmount")
+                    b.Property<decimal>("ExtraPackAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
@@ -1561,7 +1561,7 @@ namespace Billing.Infrastructure.Migrations
 
                     b.ToTable("SubscriptionPlanPriceFeatureExtras", t =>
                         {
-                            t.HasCheckConstraint("CK_SubscriptionPlanPriceFeatureExtras_Amount", "\"ExtraUnitAmount\" >= 0");
+                            t.HasCheckConstraint("CK_SubscriptionPlanPriceFeatureExtras_Amount", "\"ExtraPackAmount\" >= 0");
                         });
                 });
 

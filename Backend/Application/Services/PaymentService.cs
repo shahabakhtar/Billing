@@ -74,6 +74,7 @@ public sealed class PaymentService
         {
             InvoiceId = invoice.Id,
             Number = invoice.Number,
+            Kind = invoice.Kind,
             OrganizationName = organization.Name,
             Currency = invoice.Currency,
             Amount = invoice.Total,
@@ -161,8 +162,8 @@ public sealed class PaymentService
             throw new UserVisibleException(AlreadyPaidMessage, showToast: true);
         if (invoice.Status is not (InvoiceStatus.Open or InvoiceStatus.Overdue))
             throw new UserVisibleException(NotPayableMessage, showToast: true);
-        if (invoice.Kind is not (InvoiceKind.First or InvoiceKind.Renewal or InvoiceKind.PlanChange))
-            throw new UserVisibleException("Payments can only be recorded on first, renewal and plan change invoices for now.", showToast: true);
+        if (invoice.Kind is not (InvoiceKind.First or InvoiceKind.Renewal or InvoiceKind.PlanChange or InvoiceKind.Extras))
+            throw new UserVisibleException("Payments can only be recorded on first, renewal, plan change and extras invoices for now.", showToast: true);
 
         var gateway = invoice.BillingGatewayId is { } gatewayId
             ? await _gateways.GetBySpec(new GatewaySpecification { Id = gatewayId })
@@ -215,21 +216,31 @@ public sealed class PaymentService
             line.PeriodEnd = periodEnd;
         }
 
-        subscription.Status = SubscriptionStatus.Active;
-        subscription.CurrentPeriodStart = periodStart;
-        subscription.CurrentPeriodEnd = periodEnd;
-        if (subscription.TrialEndsAt > paidAt)
-            subscription.TrialEndsAt = paidAt;
-        subscription.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
+        // Extras bought mid-period only add to the running period: they keep the days they were priced for.
+        var isExtras = invoice.Kind == InvoiceKind.Extras;
+        if (!isExtras)
+            StartPeriod(subscription, periodStart, periodEnd, paidAt);
 
         foreach (var extra in extras)
         {
             extra.Status = FeatureAdjustmentStatus.Active;
             extra.EffectiveFrom = periodStart.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
             extra.EffectiveTo = periodEnd.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            if (isExtras)
+                continue;
             extra.PeriodDays = BillingPeriod.DaysInPeriod(periodStart, periodEnd);
             extra.RemainingDays = extra.PeriodDays;
         }
+    }
+
+    private void StartPeriod(TenantSubscription subscription, DateOnly periodStart, DateOnly periodEnd, DateTime paidAt)
+    {
+        subscription.Status = SubscriptionStatus.Active;
+        subscription.CurrentPeriodStart = periodStart;
+        subscription.CurrentPeriodEnd = periodEnd;
+        if (subscription.TrialEndsAt > paidAt)
+            subscription.TrialEndsAt = paidAt;
+        subscription.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
     }
 
     private async Task QueueEmail(

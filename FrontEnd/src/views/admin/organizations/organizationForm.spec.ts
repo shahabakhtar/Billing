@@ -10,7 +10,7 @@ function plan(overrides: Partial<PlanOption> = {}): PlanOption {
       applicationId: 'suites',
       name: 'Suites',
       features: [
-        { applicationFeatureId: 'users', code: 'users', name: 'Users', kind: 'Quota', unitLabel: 'users', isUnlimited: false, quantity: 10, maxAdditionalQuantity: 20, additionalQuantityStep: 5, extraUnitAmount: 800 },
+        { applicationFeatureId: 'users', code: 'users', name: 'Users', kind: 'Quota', unitLabel: 'users', isUnlimited: false, quantity: 10, maxAdditionalQuantity: 20, additionalQuantityStep: 5, extraPackAmount: 800 },
         { applicationFeatureId: 'boards', code: 'boards', name: 'Boards', kind: 'Quota', unitLabel: '', isUnlimited: true, maxAdditionalQuantity: 0, additionalQuantityStep: 1 },
       ],
     }],
@@ -24,8 +24,8 @@ describe('estimateFirstInvoice', () => {
   it('bills the plan and the extras, due in 7 days when there is no trial', () => {
     const invoice = estimateFirstInvoice(plan(), { users: '5' }, today)
 
-    expect(invoice.lines.map(line => line.total)).toEqual([9500, 4000])
-    expect(invoice.total).toBe(13500)
+    expect(invoice.lines.map(line => line.total)).toEqual([9500, 800])
+    expect(invoice.total).toBe(10300)
     expect(invoice.status).toBe('Pending')
     expect(invoice.dueOn).toBe('2026-12-20')
     expect(invoice.payableUntil).toBe('2026-12-20')

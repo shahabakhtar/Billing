@@ -4,7 +4,7 @@ import type { OrganizationForm, StepKey } from '../../organizationForm'
 import { computed } from 'vue'
 import { Button } from '@/components/ui/button'
 import { formatMoney } from '@/lib/format/money'
-import { estimateFirstInvoice, extraFeatures, extraQuantity, includedText, unitLabel } from '../../organizationForm'
+import { estimateFirstInvoice, extraFeatures, extraQuantity, extrasAmount, includedText, unitLabel } from '../../organizationForm'
 import { companySizeOptions, formatDay, industryOptions, labelOf, monogram, referralOptions } from '../../organizationOptions'
 
 const props = defineProps<{ form: OrganizationForm, plan: PlanOption, countryName: string, ownerCheck: OwnerEmailCheck | null }>()
@@ -122,7 +122,7 @@ const planFacts = computed(() => [
             <li v-for="item in extras" :key="item.feature.applicationFeatureId" class="flex flex-wrap items-baseline gap-x-2 text-sm">
               <span class="font-medium">{{ item.application }} {{ unitLabel(item.feature) }}: +{{ item.quantity }}</span>
               <span class="text-muted-foreground">({{ includedText(item.feature) }} in the plan, {{ (item.feature.quantity ?? 0) + item.quantity }} in all)</span>
-              <span class="ml-auto tabular-nums">{{ money(item.quantity * item.feature.extraUnitAmount!) }}</span>
+              <span class="ml-auto tabular-nums">{{ money(extrasAmount(item.quantity, item.feature)) }}</span>
             </li>
           </ul>
           <p v-else class="m-0 text-sm text-muted-foreground">

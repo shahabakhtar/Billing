@@ -12,6 +12,7 @@ public sealed class PolarWebhookService
     private readonly IGatewayRepository _gateways;
     private readonly IWebhookEventRepository _webhookEvents;
     private readonly PaymentService _payments;
+    private readonly PolarPaymentService _polarPayments;
     private readonly ILogger<PolarWebhookService> _logger;
 
     public PolarWebhookService(
@@ -19,12 +20,14 @@ public sealed class PolarWebhookService
         IGatewayRepository gateways,
         IWebhookEventRepository webhookEvents,
         PaymentService payments,
+        PolarPaymentService polarPayments,
         ILogger<PolarWebhookService> logger)
     {
         _polar = polar;
         _gateways = gateways;
         _webhookEvents = webhookEvents;
         _payments = payments;
+        _polarPayments = polarPayments;
         _logger = logger;
     }
 
@@ -80,6 +83,8 @@ public sealed class PolarWebhookService
         return true;
     }
 
+    #region Private helpers
+
     private async Task HandleOrderPaidAsync(BillingWebhookEvent webhookEvent, string rawBody, Guid gatewayId, CancellationToken ct)
     {
         var root = JsonNode.Parse(rawBody)?["data"];
@@ -97,6 +102,7 @@ public sealed class PolarWebhookService
         }
 
         webhookEvent.BillingInvoiceId = invoiceId;
+        await SaveOrderCustomerAsync(root?["customer_id"]?.GetValue<string>(), invoiceId, webhookEvent.ExternalEventId, ct);
 
         var paidAtStr = root?["created_at"]?.GetValue<string>();
         var paidAt = paidAtStr != null && DateTime.TryParse(paidAtStr, out var parsedPaidAt)
@@ -115,4 +121,21 @@ public sealed class PolarWebhookService
                 webhookEvent.ExternalEventId, invoiceId);
         }
     }
+
+    // Saving the customer must never stop the payment from being applied.
+    private async Task SaveOrderCustomerAsync(string? customerId, Guid invoiceId, string externalEventId, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(customerId))
+            return;
+        try
+        {
+            await _polarPayments.SaveOrderCustomerAsync(invoiceId, customerId, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogError(exception, "Polar order.paid event {EventId}: could not save customer {CustomerId}.", externalEventId, customerId);
+        }
+    }
+
+    #endregion
 }

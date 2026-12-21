@@ -19,7 +19,7 @@ import { Permissions } from '@/lib/permissions'
 import { listOrganizationInvoices } from '@/services/organizations'
 import { useAuthStore } from '@/stores/auth'
 import RecordPaymentDialog from '@/views/admin/invoices/components/dialogs/RecordPaymentDialog.vue'
-import { formatDay, invoiceKindLabels, invoiceKindOptions, invoiceStatus, invoiceStatusOptions } from '../organizationOptions'
+import { formatDay, invoiceGatewayOptions, invoiceKindLabels, invoiceKindOptions, invoiceStatus, invoiceStatusOptions } from '../organizationOptions'
 
 const props = defineProps<{ organizationId: string }>()
 const emit = defineEmits<{ reload: [] }>()
@@ -31,7 +31,7 @@ const payable = (row: OrganizationInvoice) => canRecord.value && (row.status ===
 const paying = ref<string | null>(null)
 
 const sizes = [10, 25, 50] as const
-const empty: OrganizationInvoiceQuery = { page: 1, size: 10, search: '', status: [], kind: [], issued: null, due: null, amountMin: '', amountMax: '' }
+const empty: OrganizationInvoiceQuery = { page: 1, size: 10, search: '', status: [], kind: [], gateway: [], issued: null, due: null, amountMin: '', amountMax: '' }
 
 const list = useLocalList<OrganizationInvoice, OrganizationInvoiceQuery, Awaited<ReturnType<typeof listOrganizationInvoices>>>(
   empty,
@@ -42,7 +42,7 @@ onMounted(list.start)
 
 const rows = computed(() => result.value?.items ?? [])
 const loaded = computed(() => result.value !== null)
-const filtered = computed(() => !!(query.value.search || query.value.status.length || query.value.kind.length || query.value.issued || query.value.due))
+const filtered = computed(() => !!(query.value.search || query.value.status.length || query.value.kind.length || query.value.gateway.length || query.value.issued || query.value.due))
 
 function clear() {
   searchText.value = ''
@@ -75,6 +75,13 @@ const { TableColumn, TableActions } = tableColumns<OrganizationInvoice>()
           :options="invoiceKindOptions"
           data-test="invoice-kind-filter"
           @update:model-value="value => list.change({ kind: value ?? [] })"
+        />
+        <MultiFilterSelect
+          :model-value="query.gateway.length ? query.gateway : undefined"
+          label="Payment"
+          :options="invoiceGatewayOptions"
+          data-test="invoice-gateway-filter"
+          @update:model-value="value => list.change({ gateway: value ?? [] })"
         />
         <div :class="['shrink-0 [&>div]:h-9', query.issued ? 'w-[250px]' : 'w-[130px]']">
           <DateRangePicker
@@ -126,6 +133,9 @@ const { TableColumn, TableActions } = tableColumns<OrganizationInvoice>()
       <TableColumn field="kind" label="Kind">
         <template #default="{ row }">{{ invoiceKindLabels[row.kind] }}</template>
       </TableColumn>
+      <TableColumn field="gatewayName" label="Payment">
+        <template #default="{ row }"><span :data-test="`gateway-${row.number}`">{{ row.gatewayName }}</span></template>
+      </TableColumn>
       <TableColumn field="issuedAt" label="Issued" class="whitespace-nowrap tabular-nums">
         <template #default="{ row }">{{ formatDay(row.issuedAt) }}</template>
       </TableColumn>
@@ -150,7 +160,7 @@ const { TableColumn, TableActions } = tableColumns<OrganizationInvoice>()
             <span class="inline-flex items-center gap-2 text-[13px]"><StatusDot :tone="invoiceStatus(row.status).tone" />{{ invoiceStatus(row.status).label }}</span>
           </div>
           <div class="flex items-baseline justify-between gap-3">
-            <span class="text-sm text-muted-foreground">{{ invoiceKindLabels[row.kind] }}</span>
+            <span class="text-sm text-muted-foreground">{{ invoiceKindLabels[row.kind] }} · {{ row.gatewayName }}</span>
             <span class="font-semibold tabular-nums">{{ formatMoney(row.total, row.currency) }}</span>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted-foreground">

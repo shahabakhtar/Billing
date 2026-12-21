@@ -204,7 +204,7 @@ public class ChoosePlanTests
         var extraTo = Today.AddDays(10);
         await ShiftExtraWindowAsync(created.SubscriptionId, extraFrom, extraTo);
         var expectedCredit = PlanChangeCredit.For(
-            SubscriptionStatus.Active, Today, 5000m, periodStart, periodEnd, [(1500m, extraFrom, extraTo)]);
+            SubscriptionStatus.Active, Today, 5000m, periodStart, periodEnd, [(300m, extraFrom, extraTo)]);
         var otherPlanId = await PublishedPlanAsync(_factory, admin);
 
         using var response = await ChooseAsync(admin, created.OrganizationId, otherPlanId, "Wants a different plan");
@@ -229,8 +229,8 @@ public class ChoosePlanTests
         var firstChange = await DataAsync(await ChooseAsync(admin, created.OrganizationId, planBId, "Wants a bigger plan",
             extras: [new { applicationFeatureId = ApplicationFeatures.TimeLinksUsersId, quantity = 5 }]));
         var invoiceTotal = firstChange.GetProperty("invoiceTotal").GetDecimal();
-        Assert.Equal(5000m + 1500m - firstCredit, invoiceTotal);
-        Assert.True(invoiceTotal < 6500m, $"Expected a discount, got {invoiceTotal}.");
+        Assert.Equal(5000m + 300m - firstCredit, invoiceTotal);
+        Assert.True(invoiceTotal < 5300m, $"Expected a discount, got {invoiceTotal}.");
         var invoiceId = firstChange.GetProperty("invoiceId").GetGuid();
 
         // Paid in full the same day: plan B's subscription becomes Active, with its whole period still unused.
@@ -238,7 +238,7 @@ public class ChoosePlanTests
             (await admin.PostAsync($"/api/admin/invoices/{invoiceId}/payments", form)).EnsureSuccessStatusCode();
 
         // Changing plan again, the same day: the credit must equal what was actually paid for plan B and its
-        // extra (invoiceTotal), never their undiscounted price (6500) — the bug this guards against.
+        // extra (invoiceTotal), never their undiscounted price (5300) — the bug this guards against.
         var planCId = await PublishedPlanAsync(_factory, admin);
         var secondChange = await DataAsync(await ChooseAsync(admin, created.OrganizationId, planCId, "Wants a different plan again"));
 
@@ -484,6 +484,70 @@ public class ChoosePlanTests
         var data = await DataAsync(await ChooseAsync(admin, organizationId, await PublishedPlanAsync(_factory, admin), "Paid again"));
 
         Assert.Equal("Your subscription for Choose Plan Co has restarted", (await ReadEmailAsync(data.GetProperty("invoiceId").GetGuid())).Subject);
+    }
+
+    [Fact]
+    public async Task ChangingPlan_EmailsTheBillingTeam_WhatChangedAndWhy()
+    {
+        var teamEmail = await SetCompanyEmailAsync($"team-{Guid.NewGuid():N}@billing.test");
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var created = await PaidOrganizationAsync(admin);
+
+        var data = await DataAsync(await ChooseAsync(admin, created.OrganizationId, await PublishedPlanAsync(_factory, admin), "Wants a bigger plan"));
+
+        var email = Assert.Single(await ReadEmailsToAsync(teamEmail));
+        Assert.Equal("Choose Plan Co changed plan", email.Subject);
+        Assert.Contains("Wants a bigger plan", email.HtmlBody);
+        Assert.Contains(data.GetProperty("invoiceNumber").GetString()!, email.HtmlBody);
+        Assert.Contains("Cash", email.HtmlBody);
+        Assert.Contains($"/admin/organizations/{created.OrganizationId}", email.HtmlBody);
+        Assert.Null(email.AttachedInvoiceId);
+    }
+
+    [Fact]
+    public async Task Restarting_EmailsTheBillingTeam()
+    {
+        var teamEmail = await SetCompanyEmailAsync($"team-{Guid.NewGuid():N}@billing.test");
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var organizationId = await CreateAndCancelAsync(admin, await PublishedPlanAsync(_factory, admin));
+
+        await DataAsync(await ChooseAsync(admin, organizationId, await PublishedPlanAsync(_factory, admin), "Paid again"));
+
+        Assert.Equal("Choose Plan Co restarted its subscription", Assert.Single(await ReadEmailsToAsync(teamEmail)).Subject);
+    }
+
+    [Fact]
+    public async Task WithNoCompanyEmail_TheBillingTeamIsNotEmailed()
+    {
+        await SetCompanyEmailAsync(string.Empty);
+        var admin = await _factory.CreateSystemAdminClientAsync();
+        var created = await PaidOrganizationAsync(admin);
+
+        var data = await DataAsync(await ChooseAsync(admin, created.OrganizationId, await PublishedPlanAsync(_factory, admin), "Wants a bigger plan"));
+
+        Assert.Equal("Your plan for Choose Plan Co has changed", (await ReadEmailAsync(data.GetProperty("invoiceId").GetGuid())).Subject);
+        Assert.Empty(await ReadEmailsToAsync(string.Empty));
+    }
+
+    // The company profile is one shared row: the team address is the email on it.
+    private async Task<string> SetCompanyEmailAsync(string email)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var profile = await context.CompanyProfiles.OrderBy(item => item.Id).FirstOrDefaultAsync();
+        if (profile == null)
+            context.CompanyProfiles.Add(new CompanyProfile { Id = Guid.NewGuid(), Name = "Our company", Email = email });
+        else
+            profile.Email = email;
+        await context.SaveChangesAsync();
+        return email;
+    }
+
+    private async Task<List<EmailOutboxMessage>> ReadEmailsToAsync(string toEmail)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().EmailOutboxMessages.AsNoTracking()
+            .Where(email => email.ToEmail == toEmail).ToListAsync();
     }
 
     // Single: the customer must get exactly one email about the new invoice.

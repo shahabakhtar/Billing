@@ -16,6 +16,9 @@ public sealed class InvoiceSpecification : BaseSpecification<BillingInvoice>
 
     public IReadOnlyCollection<InvoiceStatus>? Statuses { get; set; }
     public IReadOnlyCollection<InvoiceKind>? Kinds { get; set; }
+    // The "gateway" filter gives gateway codes; the caller turns them into GatewayIds, which the query uses.
+    public IReadOnlyCollection<string>? GatewayCodes { get; set; }
+    public IReadOnlyCollection<Guid>? GatewayIds { get; set; }
     public DateOnly? IssuedFrom { get; set; }
     public DateOnly? IssuedTo { get; set; }
     public DateOnly? DueFrom { get; set; }
@@ -35,6 +38,7 @@ public sealed class InvoiceSpecification : BaseSpecification<BillingInvoice>
 
         BindEnumList<InvoiceStatus>(filters, "status", "Status", values => Statuses = values);
         BindEnumList<InvoiceKind>(filters, "kind", "Kind", values => Kinds = values);
+        BindStringList(filters, "gateway", "Gateway", values => GatewayCodes = values);
         BindDate(filters, "issuedFrom", "IssuedFrom", value => IssuedFrom = value);
         BindDate(filters, "issuedTo", "IssuedTo", value => IssuedTo = value);
         BindDate(filters, "dueFrom", "DueFrom", value => DueFrom = value);
@@ -63,6 +67,8 @@ public sealed class InvoiceSpecification : BaseSpecification<BillingInvoice>
             query = query.Where(invoice => Statuses.Contains(invoice.Status));
         if (Kinds is { Count: > 0 })
             query = query.Where(invoice => Kinds.Contains(invoice.Kind));
+        if (GatewayIds != null)
+            query = query.Where(invoice => invoice.BillingGatewayId != null && GatewayIds.Contains(invoice.BillingGatewayId.Value));
         if (IssuedFrom != null)
         {
             var from = IssuedFrom.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);

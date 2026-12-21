@@ -7,6 +7,22 @@ public class BillingPricingTests
 {
     private static readonly FeatureLimit Users = new(Quantity: 20, IsUnlimited: false, MaxAdditionalQuantity: 10, AdditionalQuantityStep: 5);
 
+    // The extra price is the price of one pack of the step: 20 users in packs of 10 at PKR 400 a pack cost 800.
+    [Theory]
+    [InlineData(20, 10, 400, 2, 800)]
+    [InlineData(10, 10, 400, 1, 400)]
+    [InlineData(3, 1, 400, 3, 1200)]
+    [InlineData(0, 10, 400, 0, 0)]
+    public void Extras_ArePricedPerPack(int units, int step, decimal packAmount, int packs, decimal amount)
+    {
+        Assert.Equal(packs, BillingPricing.Packs(units, step));
+        Assert.Equal(amount, BillingPricing.ExtrasAmount(units, step, packAmount, Currency.PKR));
+    }
+
+    [Fact]
+    public void APartPack_CountsAsAWholeOne()
+        => Assert.Equal(1, BillingPricing.Packs(5, 10));
+
     [Theory]
     [InlineData(0, 0, true)]
     [InlineData(18, 0, true)]

@@ -16,7 +16,10 @@ import { cancelInvoice } from '@/services/invoices'
 import { formatDay } from '@/views/admin/organizations/organizationOptions'
 import { daysBetween, daysLeft, dueDateAfter } from '../../invoiceDueDates'
 
-/** Cancels an invoice before its due date, and either issues a replacement or ends the subscription. Open while `open` is true. */
+/**
+ * Cancels an invoice before its due date, and either issues a replacement or ends the subscription. With
+ * `reasonOnly` (an extras invoice) only a reason is asked: the subscription carries on. Open while `open` is true.
+ */
 const props = defineProps<{
   open: boolean
   invoiceId: string
@@ -27,6 +30,7 @@ const props = defineProps<{
   canReissue: boolean
   movesTrial: boolean
   extrasText?: string
+  reasonOnly?: boolean
 }>()
 const emit = defineEmits<{ close: [], cancelled: [result: CancelInvoiceResult] }>()
 
@@ -41,7 +45,7 @@ const saving = ref(false)
 const available = computed(() => daysLeft(props.dueOn, props.latestDueOn))
 const options = computed(() => Array.from({ length: available.value + 1 }, (_, index) => ({ value: String(index), label: index === 0 ? 'Same' : `+${index}d` })))
 const newDueOn = computed(() => days.value === null ? null : dueDateAfter(props.dueOn, Number(days.value)))
-const issuing = computed(() => choice.value === 'IssueNewInvoice')
+const issuing = computed(() => !props.reasonOnly && choice.value === 'IssueNewInvoice')
 const alreadyAtLimit = computed(() => daysBetween(props.dueOn, props.latestDueOn) <= 0)
 
 watch(() => props.open, (open) => {
@@ -71,7 +75,9 @@ async function submit() {
       choice: choice.value,
       dueOn: issuing.value ? newDueOn.value! : undefined,
     })
-    toast.success(issuing.value ? `${props.number} cancelled, ${result.newInvoiceNumber} issued` : `${props.number} and the subscription cancelled`)
+    toast.success(props.reasonOnly
+      ? `${props.number} cancelled`
+      : issuing.value ? `${props.number} cancelled, ${result.newInvoiceNumber} issued` : `${props.number} and the subscription cancelled`)
     emit('cancelled', result)
     emit('close')
   }
@@ -94,6 +100,7 @@ async function submit() {
       </DialogHeader>
 
       <form v-scroll-to-error class="flex flex-col gap-4" novalidate @submit.prevent="submit">
+        <template v-if="!reasonOnly">
         <RadioCardGroup id="cancel-choice" label="What should happen next?" :error="errors.choice">
           <RadioCard v-model="choice" name="cancel-choice" value="IssueNewInvoice" class="size-3.5!" title="Issue a new invoice" :disabled="!canReissue" data-test="choice-issue">
             {{ canReissue
@@ -111,12 +118,20 @@ async function submit() {
           </p>
           <p v-if="alreadyAtLimit" class="m-0 text-[13px] text-muted-foreground">This invoice is already due on the latest date, so the new one keeps it.</p>
         </div>
+        </template>
 
         <FormField id="cancel-reason" v-slot="field" label="Reason" :error="errors.reason">
           <Textarea v-model="reason" v-bind="field" maxlength="1000" placeholder="Why is this invoice being cancelled?" data-test="cancel-reason" />
         </FormField>
         
-        <AppAlert v-if="issuing" variant="info" title="This invoice becomes Cancelled and keeps its number.">
+        <AppAlert v-if="reasonOnly" variant="info" title="This invoice becomes Cancelled and keeps its number." data-test="extras-cancel-effects">
+          <ul class="m-0 list-disc pl-4 text-[13px] leading-relaxed">
+            <li v-if="extrasText">The {{ extrasText }} on it are not added.</li>
+            <li>The subscription carries on as it is, and new extras can be bought.</li>
+            <li>The customer isn't emailed about it yet.</li>
+          </ul>
+        </AppAlert>
+        <AppAlert v-else-if="issuing" variant="info" title="This invoice becomes Cancelled and keeps its number.">
           <ul class="m-0 list-disc pl-4 text-[13px] leading-relaxed" data-test="issue-effects">
             <li>The new invoice is issued today and is due on {{ formatDay(newDueOn) }}.</li>
             <li>The seller and payer details are taken from the company profile and the organization as they are now.</li>
@@ -136,7 +151,7 @@ async function submit() {
         <div class="flex justify-end gap-2">
           <Button type="button" variant="outline" :disabled="saving" @click="emit('close')">Keep the invoice</Button>
           <Button type="submit" :disabled="saving" data-test="cancel-submit">
-            {{ saving ? 'Cancelling…' : issuing ? 'Cancel and issue new invoice' : 'Cancel invoice and subscription' }}
+            {{ saving ? 'Cancelling…' : reasonOnly ? 'Cancel invoice' : issuing ? 'Cancel and issue new invoice' : 'Cancel invoice and subscription' }}
           </Button>
         </div>
       </form>

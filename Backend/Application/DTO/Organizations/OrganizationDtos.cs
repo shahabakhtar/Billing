@@ -104,7 +104,7 @@ public sealed class OrganizationPlanFeatureDto
     public int MaxAdditionalQuantity { get; set; }
     public int AdditionalQuantityStep { get; set; }
     /// <summary>Price of one extra unit; null when the feature sells no extras.</summary>
-    public decimal? ExtraUnitAmount { get; set; }
+    public decimal? ExtraPackAmount { get; set; }
 }
 
 public sealed class ChoosePlanRequest

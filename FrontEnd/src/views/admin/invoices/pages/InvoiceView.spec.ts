@@ -20,14 +20,14 @@ const open: InvoiceDetails = {
     lines: [{ lineType: 'Plan', description: 'Business, monthly', quantity: 1, unitAmount: 13500, lineTotal: 13500 }],
   },
   payment: null,
-  dueDate: { originalDueOn: '2026-12-27', latestDueOn: '2027-01-03', canChange: true, canReissue: true, isExtended: false, extendedDays: 0 },
+  dueDate: { originalDueOn: '2026-12-27', latestDueOn: '2027-01-03', canChange: true, canCancel: true, canReissue: true, isExtended: false, extendedDays: 0 },
 }
 
 const paid: InvoiceDetails = {
   ...open,
   subscriptionStatus: 'Active',
   invoice: { ...open.invoice, status: 'Paid', statusLabel: 'PAID', amountDue: 0, paidAt: '2026-12-14T00:00:00Z', trialEndsAt: '2026-12-14T00:00:00Z' },
-  dueDate: { ...open.dueDate, canChange: false, canReissue: false },
+  dueDate: { ...open.dueDate, canChange: false, canCancel: false, canReissue: false },
   payment: {
     amount: 13500, currency: 'PKR', paidAt: '2026-12-14T00:00:00Z', reference: 'TRX-204471', notes: 'Paid into the company account.',
     recordedByName: 'Maya Torres', recordedAt: '2026-12-14T09:00:00Z',
@@ -36,7 +36,7 @@ const paid: InvoiceDetails = {
 }
 
 const options: PaymentOptions = {
-  invoiceId: 'inv-1', number: 'INV-0001', organizationName: 'Indus Logistics', currency: 'PKR', amount: 13500, interval: 'Monthly',
+  invoiceId: 'inv-1', number: 'INV-0001', kind: 'First', organizationName: 'Indus Logistics', currency: 'PKR', amount: 13500, interval: 'Monthly',
   earliestDate: '2026-12-13', latestDate: '2026-12-14', paymentDate: '2026-12-14', periodStart: '2026-12-14', periodLastDay: '2027-01-13',
   endsTrial: true, extras: '5 extra Suites users', ownerName: 'Sara Khan',
 }
@@ -336,6 +336,48 @@ describe('InvoiceView', () => {
 
       expect(cancelInvoice).not.toHaveBeenCalled()
       expect(inBody('[data-test="cancel-reason"]')!.getAttribute('aria-invalid')).toBe('true')
+    })
+
+    describe('an extras invoice', () => {
+      const extras: InvoiceDetails = {
+        ...open,
+        subscriptionStatus: 'Active',
+        invoice: {
+          ...open.invoice, kind: 'Extras', kindLabel: 'Extras invoice', total: 905, amountDue: 905, dueOn: '2027-01-21', payableUntil: '2027-01-21', trialEndsAt: null,
+          lines: [{ lineType: 'ExtraUnits', description: 'Suites, extra users, 7 of 31 days', quantity: 5, unitAmount: 181, lineTotal: 905 }],
+        },
+        dueDate: { ...open.dueDate, canChange: false, canCancel: true, canReissue: false },
+      }
+
+      it('can be cancelled with a reason only, and not extended', async () => {
+        getInvoice.mockResolvedValue(extras)
+        cancelInvoice.mockResolvedValue({})
+        const view = await mountView()
+
+        expect(view.find('[data-test="extend-due-date"]').exists()).toBe(false)
+        expect(view.find('[data-test="extras-notice"]').text()).toContain('21 Jan 2027')
+        await view.find('[data-test="cancel-invoice"]').trigger('click')
+        await flushPromises()
+
+        expect(inBody('[data-test="choice-issue"]')).toBeNull()
+        expect(inBody('[data-test="extras-cancel-effects"]')!.textContent).toContain('The subscription carries on')
+        await type('[data-test="cancel-reason"]', 'Bought by mistake.')
+        inBody('[data-test="cancel-dialog"] form')!.dispatchEvent(new Event('submit'))
+        await flushPromises()
+
+        expect(cancelInvoice).toHaveBeenCalledWith('inv-1', expect.objectContaining({ reason: 'Bought by mistake.', dueOn: undefined }))
+      })
+
+      it('says paying it adds the extras and leaves the subscription as it is', async () => {
+        getInvoice.mockResolvedValue(extras)
+        getPaymentOptions.mockResolvedValue({ ...options, kind: 'Extras', endsTrial: false, periodStart: '2027-01-20', periodLastDay: '2027-01-26' })
+        await openDialog()
+
+        const effects = inBody('[data-test="payment-effects"]')!.textContent!
+        expect(effects).toContain('can be used from the payment date until the end of this period')
+        expect(effects).toContain('The subscription and its dates stay as they are.')
+        expect(effects).not.toContain('becomes Active')
+      })
     })
 
     it('says which invoice a replacement replaces', async () => {

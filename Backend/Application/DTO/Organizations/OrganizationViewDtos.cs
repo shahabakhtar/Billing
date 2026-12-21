@@ -154,8 +154,12 @@ public class OrganizationInvoiceDto
     public DateTime IssuedAt { get; set; }
     public DateOnly DueOn { get; set; }
     public DateOnly PayableUntil { get; set; }
+    public string GatewayCode { get; set; } = string.Empty;
+    public string GatewayName { get; set; } = string.Empty;
     [JsonIgnore]
     public BillingInterval Interval { get; set; }
+    [JsonIgnore]
+    public Guid? GatewayId { get; set; }
 }
 
 /// <summary>An invoice exactly as it was issued, for the view-only modal. The words are the PDF's own.</summary>

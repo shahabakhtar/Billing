@@ -11,7 +11,7 @@ public sealed record PlanTerms(decimal Amount, Currency Currency, BillingInterva
     {
         var price = subscription.PlanPrice
             ?? throw new InvalidOperationException("The subscription's price copy is not loaded.");
-        var extras = price.FeatureExtras.ToDictionary(extra => extra.SubscriptionPlanFeatureId, extra => extra.ExtraUnitAmount);
+        var extras = price.FeatureExtras.ToDictionary(extra => extra.SubscriptionPlanFeatureId, extra => extra.ExtraPackAmount);
 
         return new PlanTerms(
             price.Amount,
@@ -34,7 +34,7 @@ public sealed record PlanTerms(decimal Amount, Currency Currency, BillingInterva
     public static PlanTerms FromPlan(BillingPlan plan, BillingPlanVersion version, BillingPlanPrice price)
     {
         var extraAmounts = price.FeatureExtras
-            .ToDictionary(extra => extra.BillingPlanFeatureId, extra => extra.ExtraUnitAmount);
+            .ToDictionary(extra => extra.BillingPlanFeatureId, extra => extra.ExtraPackAmount);
 
         return new PlanTerms(
             price.Amount,
@@ -63,7 +63,7 @@ public sealed record PlanFeatureTerms(
     int? Quantity,
     int MaxAdditionalQuantity,
     int AdditionalQuantityStep,
-    decimal? ExtraUnitAmount);
+    decimal? ExtraPackAmount);
 
 public enum PlanDifferenceType
 {
@@ -79,7 +79,7 @@ public enum PlanDifferenceType
     BecameLimited = 9,
     MaxAdditionalQuantity = 10,
     AdditionalQuantityStep = 11,
-    ExtraUnitAmount = 12
+    ExtraPackAmount = 12
 }
 
 /// <summary>Whether a difference is good or bad for the customer.</summary>
@@ -193,8 +193,8 @@ public static class PlanComparison
             differences.Add(Feature(PlanDifferenceType.AdditionalQuantityStep, PlanDifferenceEffect.Neutral, applicationId, after,
                 FormatCount(before.AdditionalQuantityStep), FormatCount(after.AdditionalQuantityStep)));
 
-        if (before.ExtraUnitAmount is decimal oldExtra && after.ExtraUnitAmount is decimal newExtra && (oldExtra != newExtra || !sameCurrency))
-            differences.Add(Feature(PlanDifferenceType.ExtraUnitAmount,
+        if (before.ExtraPackAmount is decimal oldExtra && after.ExtraPackAmount is decimal newExtra && (oldExtra != newExtra || !sameCurrency))
+            differences.Add(Feature(PlanDifferenceType.ExtraPackAmount,
                 sameCurrency ? MoreIsWorse(oldExtra, newExtra) : PlanDifferenceEffect.Neutral, applicationId, after,
                 Format(oldExtra), Format(newExtra)));
     }

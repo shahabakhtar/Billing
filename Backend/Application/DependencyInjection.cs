@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<PaymentService>();
         services.AddScoped<InvoiceActionService>();
         services.AddScoped<ChoosePlanService>();
+        services.AddScoped<ExtrasPurchaseService>();
         services.AddScoped<PolarPaymentService>();
         services.AddScoped<PolarWebhookService>();
         services.AddSingleton(TimeProvider.System);

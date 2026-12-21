@@ -27,6 +27,8 @@ public sealed class InvoiceDueDateDto
     public DateOnly LatestDueOn { get; set; }
     /// <summary>First or renewal, unpaid, and still on or before its due date.</summary>
     public bool CanChange { get; set; }
+    /// <summary>Like CanChange, and an Extras invoice too: it is cancelled with a reason only.</summary>
+    public bool CanCancel { get; set; }
     public bool CanReissue { get; set; }
     public bool IsExtended { get; set; }
     public int ExtendedDays { get; set; }
@@ -60,6 +62,7 @@ public sealed class RecordPaymentOptionsDto
 {
     public Guid InvoiceId { get; set; }
     public string Number { get; set; } = string.Empty;
+    public InvoiceKind Kind { get; set; }
     public string OrganizationName { get; set; } = string.Empty;
     public Currency Currency { get; set; }
     public decimal Amount { get; set; }

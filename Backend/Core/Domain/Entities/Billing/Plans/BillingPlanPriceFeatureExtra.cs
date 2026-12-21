@@ -10,5 +10,5 @@ public class BillingPlanPriceFeatureExtra : IEntity
     public BillingPlanPrice Price { get; set; } = null!;
     public Guid BillingPlanFeatureId { get; set; }
     public BillingPlanFeature PlanFeature { get; set; } = null!;
-    public decimal ExtraUnitAmount { get; set; }
+    public decimal ExtraPackAmount { get; set; }
 }

@@ -228,7 +228,7 @@ public class PlanApplicationsTests
             Id = Guid.NewGuid(), BillingPlanVersionId = version.Id, BillingGatewayId = cashId, Currency = Currency.PKR, Amount = 5000m,
             CreatedAt = DateTime.UtcNow,
             Region = new BillingRegion { Id = regionId, Code = $"R{regionId:N}"[..10], Name = $"Steps {regionId:N}", Currency = Currency.PKR },
-            FeatureExtras = [new BillingPlanPriceFeatureExtra { Id = Guid.NewGuid(), BillingPlanFeatureId = feature.Id, ExtraUnitAmount = 300m }]
+            FeatureExtras = [new BillingPlanPriceFeatureExtra { Id = Guid.NewGuid(), BillingPlanFeatureId = feature.Id, ExtraPackAmount = 300m }]
         };
         context.BillingPlanPrices.Add(price);
         await context.SaveChangesAsync();

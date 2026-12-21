@@ -37,7 +37,7 @@ const rows = computed(() => [
   ...props.extraFeatures.map(feature => ({
     key: feature.applicationFeatureId,
     label: `${feature.applicationName}, extra ${feature.featureName.toLowerCase()}`,
-    sub: `each, sold in packs of ${feature.additionalQuantityStep}`,
+    sub: feature.additionalQuantityStep > 1 ? `a pack of ${feature.additionalQuantityStep}` : 'each',
     main: false,
     amount: (price: PlanPrice) => price.extras.find(extra => extra.applicationFeatureId === feature.applicationFeatureId)?.amount,
   })),

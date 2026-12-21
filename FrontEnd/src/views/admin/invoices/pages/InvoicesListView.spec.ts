@@ -7,9 +7,10 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAuthStore } from '@/stores/auth'
 import InvoicesListView from './InvoicesListView.vue'
 
-const item = (number: string, status: InvoiceListItem['status']): InvoiceListItem => ({
+const item = (number: string, status: InvoiceListItem['status'], gateway: 'cash' | 'polar' = 'cash'): InvoiceListItem => ({
   id: number, number, status, kind: 'First', currency: 'PKR', total: 13500, planName: 'Business', organizationId: 'org-1', organizationName: 'Indus Logistics',
   periodStart: '2026-12-27', periodLastDay: '2027-01-26', issuedAt: '2026-12-13T10:00:00Z', dueOn: '2026-12-27', payableUntil: '2027-01-26', interval: 'Monthly',
+  gatewayCode: gateway, gatewayName: gateway === 'cash' ? 'Cash' : 'Polar',
 })
 
 const listInvoices = vi.fn()
@@ -45,7 +46,7 @@ async function mountView(query: Record<string, string> = {}, permissions = ['rea
 describe('InvoicesListView', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    listInvoices.mockReset().mockResolvedValue({ items: [item('INV-0001', 'Open'), item('INV-0002', 'Paid')], totalItems: 2, pageNumber: 1, pageSize: 10, totalPages: 1 })
+    listInvoices.mockReset().mockResolvedValue({ items: [item('INV-0001', 'Open'), item('INV-0002', 'Paid', 'polar')], totalItems: 2, pageNumber: 1, pageSize: 10, totalPages: 1 })
     localStorage.clear()
     document.body.innerHTML = ''
   })
@@ -61,6 +62,19 @@ describe('InvoicesListView', () => {
     const view = await mountView({}, ['read_invoices'])
 
     expect(view.find('[data-test="record-INV-0001"]').exists()).toBe(false)
+  })
+
+  it('shows how each invoice is paid', async () => {
+    const view = await mountView()
+
+    expect(view.find('[data-test="gateway-INV-0001"]').text()).toBe('Cash')
+    expect(view.find('[data-test="gateway-INV-0002"]').text()).toBe('Polar')
+  })
+
+  it('filters by how invoices are paid', async () => {
+    await mountView({ gateway: 'polar' })
+
+    expect(listInvoices).toHaveBeenLastCalledWith(expect.objectContaining({ filters: { gateway: ['polar'] } }))
   })
 
   it('reads the filters from the URL, date ranges included', async () => {

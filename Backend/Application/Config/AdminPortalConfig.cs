@@ -17,5 +17,6 @@ public class AdminPortalConfig
 
     /// <summary>Public page where a customer can review and pay a Polar invoice.</summary>
     public string PayLink(Guid invoiceId) => $"{Url.TrimEnd('/')}/pay/{invoiceId}";
+    public string OrganizationLink(Guid organizationId) => $"{Url.TrimEnd('/')}/admin/organizations/{organizationId}";
     public string PaymentSuccessUrl() => $"{Url.TrimEnd('/')}/payment/success";
 }

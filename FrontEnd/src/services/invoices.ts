@@ -29,6 +29,8 @@ export interface InvoiceDueDate {
   latestDueOn: string
   /** First or renewal, unpaid, and on or before its due date. */
   canChange: boolean
+  /** Like canChange, and an extras invoice too, which is cancelled with a reason only. */
+  canCancel: boolean
   canReissue: boolean
   isExtended: boolean
   extendedDays: number
@@ -65,6 +67,7 @@ export interface InvoiceDetails {
 export interface PaymentOptions {
   invoiceId: string
   number: string
+  kind: InvoiceKind
   organizationName: string
   currency: CurrencyCode
   amount: number

@@ -28,4 +28,27 @@ public static class TenantSubscriptionExtensions
             extra.CancelledAt = now;
         }
     }
+
+    /// <summary>Cancels every open Extras invoice and the extras waiting for it; the subscription carries on. Needs both loaded.</summary>
+    public static void CancelOpenExtrasInvoices(this TenantSubscription subscription, string statusReason, DateTime now)
+    {
+        foreach (var invoice in subscription.Invoices.Where(invoice =>
+                     invoice.Kind == InvoiceKind.Extras && invoice.Status is InvoiceStatus.Open or InvoiceStatus.Overdue))
+        {
+            invoice.Status = InvoiceStatus.Cancelled;
+            invoice.CancelledAt = now;
+            invoice.StatusReason = statusReason;
+            subscription.CancelWaitingExtras(invoice.Id, now);
+        }
+    }
+
+    public static void CancelWaitingExtras(this TenantSubscription subscription, Guid invoiceId, DateTime now)
+    {
+        foreach (var extra in subscription.FeatureAdjustments.Where(extra =>
+                     extra.BillingInvoiceId == invoiceId && extra.Status == FeatureAdjustmentStatus.PendingPayment))
+        {
+            extra.Status = FeatureAdjustmentStatus.Cancelled;
+            extra.CancelledAt = now;
+        }
+    }
 }

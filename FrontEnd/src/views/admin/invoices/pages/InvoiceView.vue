@@ -66,7 +66,8 @@ const owed = computed(() => invoice.value?.status === 'Open' || invoice.value?.s
 const canRecord = computed(() => owed.value && auth.can(Permissions.PaymentsRecord))
 const dueDate = computed(() => details.value?.dueDate ?? null)
 const canExtend = computed(() => !!dueDate.value?.canChange && auth.can(Permissions.InvoicesExtendDueDate))
-const canCancel = computed(() => !!dueDate.value?.canChange && auth.can(Permissions.InvoicesCreate))
+const canCancel = computed(() => !!dueDate.value?.canCancel && auth.can(Permissions.InvoicesCreate))
+const isExtras = computed(() => invoice.value?.kind === 'Extras')
 // The trial of a first invoice ends on its due date, so changing one moves the other.
 const movesTrial = computed(() => invoice.value?.kind === 'First' && !!invoice.value.trialEndsAt && details.value?.subscriptionStatus === 'Trialing')
 const extrasText = computed(() => invoice.value?.lines.filter(line => line.lineType === 'ExtraUnits').map(line => line.description).join(' and ') ?? '')
@@ -160,6 +161,12 @@ async function viewReceipt() {
       <AppAlert v-else-if="invoice.status === 'Cancelled' && dueDate?.cancelReason" variant="info" data-test="cancel-notice">
         Cancelled. Reason: {{ dueDate.cancelReason }}
       </AppAlert>
+      <AppAlert v-if="isExtras && invoice.status === 'Expired'" variant="info" data-test="extras-expired-notice">
+        Not paid by {{ formatDay(invoice.payableUntil) }}, so it expired and the extras were never added. The subscription carried on.
+      </AppAlert>
+      <AppAlert v-if="isExtras && owed" variant="info" data-test="extras-notice">
+        Extras for the rest of the current period. Once paid they can be used from the payment date; if it isn't paid by {{ formatDay(invoice.payableUntil) }}, it expires.
+      </AppAlert>
       <AppAlert v-if="dueDate?.isExtended" variant="info" data-test="extended-notice">
         The due date was extended by {{ dueDate.extendedDays }} {{ dueDate.extendedDays === 1 ? 'day' : 'days' }}, from {{ formatDay(dueDate.originalDueOn) }}. Reason: {{ dueDate.extensionReason }}
       </AppAlert>
@@ -218,7 +225,7 @@ async function viewReceipt() {
       <CancelInvoiceDialog
         :open="cancelling" :invoice-id="id" :number="invoice.number" :organization-name="details!.organizationName" :due-on="invoice.dueOn"
         :latest-due-on="dueDate.latestDueOn" :can-reissue="dueDate.canReissue" :moves-trial="movesTrial" :extras-text="extrasText"
-        @close="cancelling = false" @cancelled="invoiceCancelled"
+        :reason-only="isExtras" @close="cancelling = false" @cancelled="invoiceCancelled"
       />
     </template>
   </div>

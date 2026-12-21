@@ -134,10 +134,13 @@ export interface OrganizationInvoice {
   dueOn: string
   payableUntil: string
   interval: BillingInterval
+  /** How it is paid: `cash` or `polar`. */
+  gatewayCode: string
+  gatewayName: string
 }
 
 /** An invoice exactly as it was issued (`OrganizationInvoiceDetailsDto`). */
-export interface OrganizationInvoiceDetails extends OrganizationInvoice {
+export interface OrganizationInvoiceDetails extends Omit<OrganizationInvoice, 'gatewayCode'> {
   amountDue: number
   gatewayName: string
   paidAt?: string | null
@@ -194,6 +197,7 @@ export interface OrganizationInvoiceQuery {
   search: string
   status: InvoiceStatus[]
   kind: InvoiceKind[]
+  gateway: string[]
   issued: { from: string, to: string } | null
   due: { from: string, to: string } | null
   amountMin: string
@@ -226,8 +230,8 @@ export interface PlanOptionFeature {
   quantity?: number | null
   maxAdditionalQuantity: number
   additionalQuantityStep: number
-  /** The price of one extra unit; set only when the feature sells extras. */
-  extraUnitAmount?: number | null
+  /** The price of one pack of `additionalQuantityStep` units; set only when the feature sells extras. */
+  extraPackAmount?: number | null
 }
 
 /** A plan the organization can be given (`OrganizationPlanOptionDto`), with its Cash price in the region. */
@@ -320,6 +324,7 @@ export function listOrganizationInvoices(id: string, query: OrganizationInvoiceQ
   const filters: Record<string, unknown> = {}
   if (query.status.length) filters.status = query.status
   if (query.kind.length) filters.kind = query.kind
+  if (query.gateway.length) filters.gateway = query.gateway
   if (query.issued) Object.assign(filters, { issuedFrom: query.issued.from, issuedTo: query.issued.to })
   if (query.due) Object.assign(filters, { dueFrom: query.due.from, dueTo: query.due.to })
   if (query.amountMin.trim()) filters.amountMin = query.amountMin.trim()
@@ -442,4 +447,56 @@ export function previewUnusedAmount(id: string) {
  */
 export function choosePlan(id: string, request: ChoosePlanRequest) {
   return api.post<ChoosePlanResult>(`${organization(id)}/choose-plan`, request)
+}
+
+export interface ExtrasOptionFeature {
+  applicationFeatureId: string
+  applicationName: string
+  label: string
+  included: number
+  /** Extras already held for this period, paid or waiting for payment. */
+  held: number
+  moreAllowed: number
+  step: number
+  /** The price of one pack of `step` units for a whole period. */
+  fullPackAmount: number
+  /** One pack for the days left, as the invoice charges it. */
+  packAmount: number
+  usage?: number | null
+}
+
+export interface ExtrasOptions {
+  /** Set when nothing can be bought, saying why. */
+  blockedMessage?: string | null
+  openInvoiceId?: string | null
+  openInvoiceNumber?: string | null
+  currency?: CurrencyCode | null
+  periodStart?: string | null
+  periodLastDay?: string | null
+  daysLeft: number
+  periodDays: number
+  /** False when Company Suits was asked for its usage and did not answer. */
+  usageAvailable: boolean
+  features: ExtrasOptionFeature[]
+}
+
+export interface BuyExtrasResult {
+  invoiceId: string
+  invoiceNumber: string
+  currency: CurrencyCode
+  total: number
+  dueOn: string
+}
+
+/** GET /api/admin/organizations/{id}/extras: what the Buy extras dialog offers for the rest of the current period. Needs `create_invoices`. */
+export function getExtrasOptions(id: string) {
+  return api.get<ExtrasOptions>(`${organization(id)}/extras`)
+}
+
+/**
+ * POST /api/admin/organizations/{id}/extras: issues an extras invoice for the days left, payable until the next day,
+ * and emails the owner. Only an Active subscription with no open extras invoice can buy. Needs `create_invoices`.
+ */
+export function buyExtras(id: string, extras: { applicationFeatureId: string, quantity: number }[]) {
+  return api.post<BuyExtrasResult>(`${organization(id)}/extras`, { extras })
 }

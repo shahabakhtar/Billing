@@ -23,6 +23,15 @@ public class BillingInvoiceExtensionsTests
     }
 
     [Fact]
+    public void Extras_start_on_the_payment_date_and_end_with_the_period_they_were_bought_for()
+    {
+        var (start, end) = Invoice(InvoiceKind.Extras).PeriodWhenPaidOn(new DateOnly(2027, 1, 15));
+
+        Assert.Equal(new DateOnly(2027, 1, 15), start);
+        Assert.Equal(new DateOnly(2027, 2, 14), end);
+    }
+
+    [Fact]
     public void First_invoice_starts_on_the_payment_date_even_when_paid_early()
     {
         var (start, end) = Invoice(InvoiceKind.First).PeriodWhenPaidOn(new DateOnly(2027, 1, 15));

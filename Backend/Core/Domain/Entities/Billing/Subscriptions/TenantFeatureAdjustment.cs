@@ -21,7 +21,9 @@ public class TenantFeatureAdjustment : IEntity, ITenant, IFinancialRecord
     public Guid ApplicationFeatureId { get; set; }
     public ApplicationFeature ApplicationFeature { get; set; } = null!;
 
+    /// <summary>Units, not packs: what the limits add.</summary>
     public int Quantity { get; set; }
+    /// <summary>The price of one pack when it was bought (the name predates pack pricing).</summary>
     public decimal UnitPriceSnapshot { get; set; }
     public decimal FullPeriodAmount { get; set; }
     public decimal ChargedAmount { get; set; }

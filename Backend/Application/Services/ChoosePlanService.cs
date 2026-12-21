@@ -37,6 +37,7 @@ public sealed class ChoosePlanService
     private readonly IInvoiceRepository _invoices;
     private readonly ICompanyProfileRepository _company;
     private readonly ICurrentUser _currentUser;
+    private readonly IUserRepository _users;
     private readonly TimeProvider _clock;
     private readonly IEmailService _emails;
     private readonly AdminPortalConfig _portal;
@@ -46,7 +47,7 @@ public sealed class ChoosePlanService
     public ChoosePlanService(
         IOrganizationRepository organizations, ISubscriptionRepository subscriptions, IPlanRepository plans,
         IApplicationRepository applications, IRegionRepository regions, IInvoiceRepository invoices,
-        ICompanyProfileRepository company, ICurrentUser currentUser, TimeProvider clock, IEmailService emails,
+        ICompanyProfileRepository company, ICurrentUser currentUser, IUserRepository users, TimeProvider clock, IEmailService emails,
         IOptions<AdminPortalConfig> portal, ISuitesClient suites, ILogger<ChoosePlanService> logger)
     {
         _organizations = organizations;
@@ -57,6 +58,7 @@ public sealed class ChoosePlanService
         _invoices = invoices;
         _company = company;
         _currentUser = currentUser;
+        _users = users;
         _clock = clock;
         _emails = emails;
         _portal = portal.Value;
@@ -87,7 +89,7 @@ public sealed class ChoosePlanService
         var today = BillingPeriod.Today(_clock);
         var components = await LoadCreditComponentsAsync(organizationId, current);
         var lines = components
-            .Select(component => BuildLine(component.Description, component.Invoice, component.NetAmount, component.Start, component.End, today))
+            .Select(component => BuildLine(component, today))
             .ToList();
 
         return new UnusedAmountPreviewDto
@@ -129,7 +131,7 @@ public sealed class ChoosePlanService
         if (current is { Status: SubscriptionStatus.Active })
         {
             var components = await LoadCreditComponentsAsync(organizationId, current);
-            var amount = Math.Round(components.Sum(component => PlanChangeCredit.ForLine(component.NetAmount, component.Start, component.End, today)), 2);
+            var amount = Math.Round(components.Sum(component => PlanChangeCredit.ForLine(component.NetAmount, component.Start, component.End, today, component.PricedDays)), 2);
             if (amount > 0)
                 credit = (amount, $"Unused days on {current.BillingPlanVersion.Plan.Name}");
         }
@@ -170,6 +172,8 @@ public sealed class ChoosePlanService
         if (owner != null)
             await QueuePlanChangeEmail(owner, organization.Name, built.Subscription, built.Invoice, company,
                 isRestart: current == null, isPaidOnline: polarPrice != null);
+        if (!string.IsNullOrWhiteSpace(company?.Email))
+            await QueueTeamEmail(organization, current, built.Subscription, built.Invoice, company, reason, price.Gateway.Name, cancellationToken);
         if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
             throw new UserVisibleException(ChangedMessage, showToast: true);
         await transaction.CommitAsync(cancellationToken);
@@ -243,7 +247,8 @@ public sealed class ChoosePlanService
         }
     }
 
-    private sealed record CreditComponent(string Description, BillingInvoice Invoice, decimal NetAmount, DateOnly Start, DateOnly End);
+    // PricedDays is set only for an extra bought mid-period: the days it was charged for, which its paid window can fall short of.
+    private sealed record CreditComponent(string Description, BillingInvoice Invoice, decimal NetAmount, DateOnly Start, DateOnly End, int? PricedDays = null);
 
     /// <summary>
     /// The plan and each active extra, with the amount they're actually credited from: their own charged amount,
@@ -280,7 +285,8 @@ public sealed class ChoosePlanService
             var start = DateOnly.FromDateTime(extra.EffectiveFrom);
             var end = DateOnly.FromDateTime(extra.EffectiveTo ?? current.CurrentPeriodEnd.ToDateTime(TimeOnly.MinValue));
             var description = $"{extra.ApplicationFeature.Application.Name}, extra {SubscriptionPlanCopy.ExtraLabel(extra.ApplicationFeature)}";
-            components.Add(new CreditComponent(description, invoice, extra.ChargedAmount * DiscountScale(invoice), start, end));
+            var pricedDays = invoice.Kind == InvoiceKind.Extras ? extra.RemainingDays : (int?)null;
+            components.Add(new CreditComponent(description, invoice, extra.ChargedAmount * DiscountScale(invoice), start, end, pricedDays));
         }
         return components;
     }
@@ -299,18 +305,18 @@ public sealed class ChoosePlanService
         return Math.Clamp((core - creditTotal) / core, 0m, 1m);
     }
 
-    private static UnusedAmountLineDto BuildLine(string description, BillingInvoice invoice, decimal amount, DateOnly start, DateOnly end, DateOnly today)
+    private static UnusedAmountLineDto BuildLine(CreditComponent component, DateOnly today)
         => new()
         {
-            Description = description,
-            InvoiceNumber = invoice.Number,
-            InvoiceKind = invoice.Kind,
-            PeriodStart = start,
-            PeriodLastDay = BillingPeriod.LastDay(end),
-            Amount = amount,
-            RemainingDays = BillingPeriod.DaysLeft(start, end, today),
-            PeriodDays = BillingPeriod.DaysInPeriod(start, end),
-            Credit = PlanChangeCredit.ForLine(amount, start, end, today)
+            Description = component.Description,
+            InvoiceNumber = component.Invoice.Number,
+            InvoiceKind = component.Invoice.Kind,
+            PeriodStart = component.Start,
+            PeriodLastDay = BillingPeriod.LastDay(component.End),
+            Amount = component.NetAmount,
+            RemainingDays = BillingPeriod.DaysLeft(component.Start, component.End, today),
+            PeriodDays = component.PricedDays ?? BillingPeriod.DaysInPeriod(component.Start, component.End),
+            Credit = PlanChangeCredit.ForLine(component.NetAmount, component.Start, component.End, today, component.PricedDays)
         };
 
     private Task<TenantSubscription?> LoadCurrentSubscriptionAsync(Guid organizationId) => _subscriptions.GetBySpec(new SubscriptionSpecification
@@ -341,6 +347,26 @@ public sealed class ChoosePlanService
         if (payLink != null)
             return _emails.QueueAsync(owner.Email, owner.FullName, new PlanChangedPayOnlineEmail(details, payLink), invoice.Id);
         return _emails.QueueAsync(owner.Email, owner.FullName, new PlanChangedPayCashEmail(details), invoice.Id);
+    }
+
+    // Not attached to the invoice: the customer's email is the one that carries it.
+    private async Task QueueTeamEmail(
+        Organization organization, TenantSubscription? current, TenantSubscription subscription, BillingInvoice invoice,
+        CompanyProfile company, string reason, string paymentMethod, CancellationToken cancellationToken)
+    {
+        var changedBy = _currentUser.UserId is { } userId
+            ? await _users.GetBySpec(new UserSpecification { Id = userId, IgnoreQueryFilters = true }, user => user.FirstName + " " + user.LastName)
+            : null;
+        var details = PlanChangeDetails.From(string.Empty, organization.Name, subscription, invoice,
+            new WelcomeEmailCompany(company.Name, company.Email, company.PhoneNumber, string.Empty));
+        var email = new PlanChangeTeamEmail(
+            details,
+            current?.BillingPlanVersion.Plan.Name,
+            string.IsNullOrWhiteSpace(changedBy) ? "An admin" : changedBy.Trim(),
+            reason,
+            paymentMethod,
+            _portal.OrganizationLink(organization.Id));
+        await _emails.QueueAsync(company.Email, company.Name, email);
     }
 
     private static string CheckReason(string? reason)

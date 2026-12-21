@@ -174,6 +174,8 @@ public sealed class OrganizationReadService
             SortDescending = !string.Equals(request?.SortMode, "asc", StringComparison.OrdinalIgnoreCase)
         };
         specification.BindFilters(request?.Filters);
+        var gateways = await GetGatewaysAsync();
+        FilterByGateway(specification, gateways);
 
         var page = await _invoices.GetPaginatedListBySpec(specification, Page(request), invoice => new OrganizationInvoiceDto
         {
@@ -188,13 +190,15 @@ public sealed class OrganizationReadService
             PeriodLastDay = invoice.PeriodEnd,
             IssuedAt = invoice.IssuedAt,
             DueOn = invoice.DueOn,
-            Interval = invoice.IntervalSnapshot
+            Interval = invoice.IntervalSnapshot,
+            GatewayId = invoice.BillingGatewayId
         });
         foreach (var item in page.Items)
         {
             item.PeriodLastDay = BillingPeriod.LastDay(item.PeriodLastDay);
             item.PayableUntil = BillingPeriod.PayableUntil(item.DueOn);
         }
+        ShowGateways(page.Items, gateways);
         return page;
     }
 
@@ -511,6 +515,28 @@ public sealed class OrganizationReadService
     }
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    internal sealed record GatewayLabel(Guid Id, string Code, string Name);
+
+    // A handful of rows, read once per list.
+    internal Task<List<GatewayLabel>> GetGatewaysAsync()
+        => _gateways.GetListBySpec(new GatewaySpecification(), gateway => new GatewayLabel(gateway.Id, gateway.Code, gateway.Name));
+
+    internal static void FilterByGateway(InvoiceSpecification specification, IReadOnlyCollection<GatewayLabel> gateways)
+    {
+        if (specification.GatewayCodes is { Count: > 0 } codes)
+            specification.GatewayIds = gateways.Where(gateway => codes.Contains(gateway.Code, StringComparer.OrdinalIgnoreCase)).Select(gateway => gateway.Id).ToList();
+    }
+
+    internal static void ShowGateways(IEnumerable<OrganizationInvoiceDto> invoices, IReadOnlyCollection<GatewayLabel> gateways)
+    {
+        foreach (var invoice in invoices)
+        {
+            var gateway = gateways.FirstOrDefault(item => item.Id == invoice.GatewayId);
+            invoice.GatewayCode = gateway?.Code ?? string.Empty;
+            invoice.GatewayName = gateway?.Name ?? string.Empty;
+        }
+    }
 
     internal static PaginationRequest Page(PaginationRequest? request) => new()
     {

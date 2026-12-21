@@ -42,7 +42,7 @@ public class CreateOrganizationTests
         var organizationId = data.GetProperty("id").GetGuid();
         Assert.Equal("Pending", data.GetProperty("subscriptionStatus").GetString());
         Assert.Equal("Open", data.GetProperty("invoiceStatus").GetString());
-        Assert.Equal(6500m, data.GetProperty("invoiceTotal").GetDecimal());
+        Assert.Equal(5300m, data.GetProperty("invoiceTotal").GetDecimal());
         Assert.Matches(@"^INV-\d{4}-\d{6}$", data.GetProperty("invoiceNumber").GetString());
 
         using var scope = _factory.Services.CreateScope();
@@ -91,7 +91,7 @@ public class CreateOrganizationTests
         Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(7), invoice.DueOn);
         Assert.Equal(ownerEmail, invoice.PayerEmail);
         Assert.Equal(2, invoice.Lines.Count);
-        Assert.Equal(1500m, invoice.Lines.Single(line => line.LineType == InvoiceLineType.ExtraUnits).LineTotal);
+        Assert.Equal(300m, invoice.Lines.Single(line => line.LineType == InvoiceLineType.ExtraUnits).LineTotal);
 
         var email = await context.EmailOutboxMessages.AsNoTracking().SingleAsync(message => message.ToEmail == ownerEmail);
         Assert.Equal(invoice.Id, email.AttachedInvoiceId);

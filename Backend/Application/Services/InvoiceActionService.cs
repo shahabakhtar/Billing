@@ -18,6 +18,7 @@ public sealed class InvoiceActionService
 {
     public const int MaxReasonLength = 1000;
     public const string NotChangeableMessage = "Only an unpaid first or renewal invoice can be changed.";
+    public const string NotCancellableMessage = "Only an unpaid first, renewal or extras invoice can be cancelled.";
     public const string ChangedMessage = "This invoice changed while you were working on it. Reload and try again.";
     public const string AlreadyExtendedMessage = "The due date of this billing period was already extended.";
     public const string CashOnlyMessage = "Only cash and bank transfer invoices can be replaced.";
@@ -86,13 +87,23 @@ public sealed class InvoiceActionService
             throw new UserVisibleException(ChangedMessage, showToast: true);
     }
 
+    /// <summary>An Extras invoice is cancelled on its own, with only a reason: the subscription carries on and the choice is ignored.</summary>
     public async Task<CancelInvoiceResultDto> Cancel(Guid invoiceId, CancelInvoiceRequest request, CancellationToken cancellationToken = default)
     {
-        var (invoice, subscription) = await GetChangeableInvoice(invoiceId);
+        var (invoice, subscription) = await GetChangeableInvoice(invoiceId, alsoExtras: true);
         var reason = CheckReason(request.Reason);
         var now = _clock.GetUtcNow().UtcDateTime;
         if (BillingPeriod.Today(_clock) > invoice.DueOn)
             throw new UserVisibleException(InvoiceDueDates.PassedMessage, showToast: true);
+
+        if (invoice.Kind == InvoiceKind.Extras)
+        {
+            CancelInvoice(invoice, reason, now);
+            subscription.CancelWaitingExtras(invoice.Id, now);
+            if (!await _subscriptions.TrySaveChangesAsync(cancellationToken))
+                throw new UserVisibleException(ChangedMessage, showToast: true);
+            return new CancelInvoiceResultDto();
+        }
 
         if (request.Choice == InvoiceCancelChoice.CancelSubscription)
         {
@@ -135,13 +146,15 @@ public sealed class InvoiceActionService
         return new CancelInvoiceResultDto { NewInvoiceId = replacement.Id, NewInvoiceNumber = replacement.Number };
     }
 
-    private async Task<(BillingInvoice Invoice, TenantSubscription Subscription)> GetChangeableInvoice(Guid invoiceId)
+    private async Task<(BillingInvoice Invoice, TenantSubscription Subscription)> GetChangeableInvoice(Guid invoiceId, bool alsoExtras = false)
     {
         var invoice = await _invoices.GetBySpec(
             new InvoiceSpecification { Id = invoiceId, IgnoreQueryFilters = true, IncludeLines = true, AsNoTracking = false })
             ?? throw new NotFoundException("Invoice", invoiceId);
-        if (invoice.Status is not (InvoiceStatus.Open or InvoiceStatus.Overdue) || invoice.Kind is not (InvoiceKind.First or InvoiceKind.Renewal))
-            throw new UserVisibleException(NotChangeableMessage, showToast: true);
+        var message = alsoExtras ? NotCancellableMessage : NotChangeableMessage;
+        var changeable = invoice.Kind is InvoiceKind.First or InvoiceKind.Renewal || (alsoExtras && invoice.Kind == InvoiceKind.Extras);
+        if (invoice.Status is not (InvoiceStatus.Open or InvoiceStatus.Overdue) || !changeable)
+            throw new UserVisibleException(message, showToast: true);
 
         var subscription = await _subscriptions.GetBySpec(new SubscriptionSpecification
         {
@@ -151,7 +164,7 @@ public sealed class InvoiceActionService
             AsNoTracking = false
         });
         if (subscription is not { IsCurrent: true })
-            throw new UserVisibleException(NotChangeableMessage, showToast: true);
+            throw new UserVisibleException(message, showToast: true);
         return (invoice, subscription);
     }
 

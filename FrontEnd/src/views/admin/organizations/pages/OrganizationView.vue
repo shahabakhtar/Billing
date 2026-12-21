@@ -12,6 +12,7 @@ import EmptyState from '@/components/feedback/EmptyState.vue'
 import Skeleton from '@/components/feedback/Skeleton.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { formatDate } from '@/lib/date'
 import { pageError } from '@/lib/forms'
 import { formatMoney } from '@/lib/format/money'
@@ -19,6 +20,7 @@ import { Permissions } from '@/lib/permissions'
 import { getOrganization } from '@/services/organizations'
 import { useAuthStore } from '@/stores/auth'
 import RecordPaymentDialog from '@/views/admin/invoices/components/dialogs/RecordPaymentDialog.vue'
+import BuyExtrasDialog from '../components/dialogs/BuyExtrasDialog.vue'
 import InvoiceDialog from '../components/dialogs/InvoiceDialog.vue'
 import OrganizationInvoicesTab from '../components/OrganizationInvoicesTab.vue'
 import OrganizationLedgerTab from '../components/OrganizationLedgerTab.vue'
@@ -47,6 +49,7 @@ const loadError = ref<string | null>(null)
 
 const openInvoice = ref<string | null>(null)
 const paying = ref<string | null>(null)
+const buyingExtras = ref(false)
 const statusOpen = ref(true)
 const closedApplications = ref(new Set<string>())
 const usersApplication = ref<string>('all')
@@ -103,6 +106,7 @@ const subscription = computed(() => organization.value?.subscription ?? null)
 const status = computed(() => subscription.value ? subscriptionStatus(subscription.value.status) : null)
 const owner = computed(() => organization.value?.users.find(user => user.isOwner) ?? null)
 const ended = computed(() => !subscription.value || subscription.value.status === 'Cancelled')
+const canBuyExtras = computed(() => subscription.value?.status === 'Active')
 const changingPlan = computed(() => subscription.value?.status === 'Active' || subscription.value?.status === 'Trialing' || subscription.value?.status === 'Grace')
 const endedBecause = { NotPaid: 'the invoice was not paid', PlanChanged: 'the plan was changed', StoppedByAdmin: 'it was stopped by an admin', PlanDoesNotFit: 'the plan no longer fits their usage', PlanUnavailable: 'the plan is no longer available to them' }
 const endedText = computed(() => {
@@ -239,8 +243,8 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
         <RouterLink :to="{ name: 'organizations' }" class="mb-3 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
           <ChevronLeft class="size-3.5" aria-hidden="true" />Organizations
         </RouterLink>
-        <div class="flex flex-col gap-3">
-          <div class="flex min-w-0 items-start gap-4">
+        <div class="flex items-start gap-3">
+          <div class="flex min-w-0 flex-1 items-start gap-4">
             <span class="inline-flex size-14 shrink-0 items-center justify-center rounded-2xl bg-foreground text-lg font-semibold text-background" aria-hidden="true">{{ monogram(organization.name) }}</span>
             <div class="flex min-w-0 flex-1 flex-col gap-2 overflow-hidden">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -256,28 +260,42 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
             </div>
             </div>
           </div>
-          <div class="flex flex-wrap items-center gap-2" data-test="organization-actions">
-            <Button variant="outline" disabled title="Comes with a later update">Edit</Button>
-            <Button
-              v-if="auth.can(Permissions.PaymentsRecord)"
-              variant="outline"
-              :disabled="!organization.nextInvoice"
-              :title="organization.nextInvoice ? undefined : 'Nothing is owed'"
-              data-test="record-payment"
-              @click="paying = organization.nextInvoice?.id ?? null"
-            >
-              Record payment
-            </Button>
-            <Button
-              v-if="changingPlan && auth.can(Permissions.OrganizationsCreate)"
-              variant="outline"
-              data-test="choose-plan"
-              @click="router.push({ name: 'organization-choose-plan', params: { id: organization.id } })"
-            >
-              Change plan
-            </Button>
-            <Button variant="outline" size="icon" disabled aria-label="More actions" title="Comes with a later update"><Ellipsis /></Button>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button variant="outline" size="icon" class="shrink-0" aria-label="Organization actions" data-test="organization-actions">
+                <Ellipsis />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="min-w-[220px]">
+              <DropdownMenuItem
+                v-if="auth.can(Permissions.PaymentsRecord)"
+                :disabled="!organization.nextInvoice"
+                data-test="record-payment"
+                @select="paying = organization.nextInvoice?.id ?? null"
+              >
+                <span class="flex flex-col"><span>Record payment</span><span v-if="!organization.nextInvoice" class="text-xs text-muted-foreground">Nothing is owed</span></span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="auth.can(Permissions.InvoicesCreate)"
+                :disabled="!canBuyExtras"
+                data-test="buy-extras"
+                @select="buyingExtras = true"
+              >
+                <span class="flex flex-col"><span>Buy extras</span><span v-if="!canBuyExtras" class="text-xs text-muted-foreground">Only for an active subscription</span></span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="changingPlan && auth.can(Permissions.OrganizationsCreate)"
+                data-test="choose-plan"
+                @select="router.push({ name: 'organization-choose-plan', params: { id: organization.id } })"
+              >
+                Change plan
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled data-test="edit-organization">
+                <span class="flex flex-col"><span>Edit</span><span class="text-xs text-muted-foreground">Comes with a later update</span></span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -575,6 +593,7 @@ function featureText(feature: { kind: string, isEnabled: boolean, isUnlimited: b
 
       <InvoiceDialog :organization-id="organization.id" :invoice-id="openInvoice" @close="openInvoice = null" />
       <RecordPaymentDialog :invoice-id="paying" @close="paying = null" @recorded="load" />
+      <BuyExtrasDialog :open="buyingExtras" :organization-id="organization.id" :organization-name="organization.name" @close="buyingExtras = false" @bought="load" />
     </template>
   </div>
 </template>

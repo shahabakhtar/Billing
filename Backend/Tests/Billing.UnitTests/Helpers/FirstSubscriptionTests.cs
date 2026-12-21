@@ -47,7 +47,7 @@ public class FirstSubscriptionTests
         {
             Id = Guid.NewGuid(), BillingRegionId = Guid.NewGuid(), Region = new BillingRegion { Code = "PAKISTAN" },
             BillingGatewayId = Guid.NewGuid(), Currency = Currency.PKR, Amount = 9_500,
-            FeatureExtras = [new BillingPlanPriceFeatureExtra { BillingPlanFeatureId = usersInPlan.Id, ExtraUnitAmount = 800 }]
+            FeatureExtras = [new BillingPlanPriceFeatureExtra { BillingPlanFeatureId = usersInPlan.Id, ExtraPackAmount = 800 }]
         };
     }
 
@@ -85,7 +85,7 @@ public class FirstSubscriptionTests
         Assert.Equal(Currency.PKR, price.Currency);
         Assert.Equal(BillingInterval.Monthly, price.Interval);
         var extra = Assert.Single(price.FeatureExtras);
-        Assert.Equal(800, extra.ExtraUnitAmount);
+        Assert.Equal(800, extra.ExtraPackAmount);
         Assert.Equal(_users.Id, extra.Feature.ApplicationFeatureId);
     }
 
@@ -108,15 +108,16 @@ public class FirstSubscriptionTests
     }
 
     [Fact]
-    public void Extras_AreBilledOnTheFirstInvoice_AndWaitForPayment()
+    public void Extras_AreBilledOnTheFirstInvoice_PerPack_AndWaitForPayment()
     {
-        var result = Build(new OrganizationExtraRequest { ApplicationFeatureId = _users.Id, Quantity = 5 });
+        var result = Build(new OrganizationExtraRequest { ApplicationFeatureId = _users.Id, Quantity = 10 });
 
-        Assert.Equal(13_500, result.Invoice.Total);
+        // Users come in packs of 5 at 800 a pack: 10 users are 2 packs.
+        Assert.Equal(11_100, result.Invoice.Total);
         var line = result.Invoice.Lines.Single(item => item.LineType == InvoiceLineType.ExtraUnits);
-        Assert.Equal("Suites, extra users", line.Description);
-        Assert.Equal(5, line.Quantity);
-        Assert.Equal(4_000, line.LineTotal);
+        Assert.Equal("Suites, extra users, 2 packs of 5", line.Description);
+        Assert.Equal((2, 800m, 1_600m), (line.Quantity, line.UnitAmount, line.LineTotal));
+        Assert.Equal(10, Assert.Single(result.Subscription.FeatureAdjustments).Quantity);
         var adjustment = Assert.Single(result.Subscription.FeatureAdjustments);
         Assert.Equal(FeatureAdjustmentStatus.PendingPayment, adjustment.Status);
         Assert.Equal(adjustment.Id, line.TenantFeatureAdjustmentId);

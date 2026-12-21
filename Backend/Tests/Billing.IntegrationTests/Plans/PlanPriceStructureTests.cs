@@ -26,17 +26,17 @@ public class PlanPriceStructureTests
         var cash = await context.BillingPlanPrices.SingleAsync(price => price.Id == subscription.BillingPlanPriceId);
         var feature = await AddUsersFeatureAsync(context, cash.BillingPlanVersionId);
         var online = NewPrice(cash, await GatewayIdAsync(context, BillingGateways.Polar), 5500m);
-        online.FeatureExtras = [new BillingPlanPriceFeatureExtra { Id = Guid.NewGuid(), BillingPlanFeatureId = feature.Id, ExtraUnitAmount = 300m }];
+        online.FeatureExtras = [new BillingPlanPriceFeatureExtra { Id = Guid.NewGuid(), BillingPlanFeatureId = feature.Id, ExtraPackAmount = 300m }];
         context.BillingPlanPriceFeatureExtras.Add(new BillingPlanPriceFeatureExtra
         {
-            Id = Guid.NewGuid(), BillingPlanPriceId = cash.Id, BillingPlanFeatureId = feature.Id, ExtraUnitAmount = 280m
+            Id = Guid.NewGuid(), BillingPlanPriceId = cash.Id, BillingPlanFeatureId = feature.Id, ExtraPackAmount = 280m
         });
         context.BillingPlanPrices.Add(online);
         await context.SaveChangesAsync();
 
         var extras = await context.BillingPlanPrices
             .Where(price => price.BillingPlanVersionId == cash.BillingPlanVersionId)
-            .Select(price => new { price.Amount, Extra = price.FeatureExtras.Single().ExtraUnitAmount })
+            .Select(price => new { price.Amount, Extra = price.FeatureExtras.Single().ExtraPackAmount })
             .OrderBy(price => price.Amount)
             .ToListAsync();
         Assert.Equal([5000m, 5500m], extras.Select(price => price.Amount));

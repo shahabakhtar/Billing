@@ -15,14 +15,17 @@ public class AdminOrganizationsController : BaseController
     private readonly OrganizationService _organizations;
     private readonly OrganizationReadService _reads;
     private readonly ChoosePlanService _choosePlan;
+    private readonly ExtrasPurchaseService _extras;
 
     public AdminOrganizationsController(
-        OrganizationService organizations, OrganizationReadService reads, ChoosePlanService choosePlan, ControllerInjector controllerInjector)
+        OrganizationService organizations, OrganizationReadService reads, ChoosePlanService choosePlan, ExtrasPurchaseService extras,
+        ControllerInjector controllerInjector)
         : base(controllerInjector)
     {
         _organizations = organizations;
         _reads = reads;
         _choosePlan = choosePlan;
+        _extras = extras;
     }
 
     [HttpPost("organizations/list")]
@@ -87,4 +90,14 @@ public class AdminOrganizationsController : BaseController
     [RequiredPermissions(Permissions.OrganizationsCreate)]
     public Task<ChoosePlanResultDto> ChoosePlan(Guid id, [FromBody] ChoosePlanRequest request, CancellationToken cancellationToken)
         => _choosePlan.Choose(id, request, cancellationToken);
+
+    [HttpGet("organizations/{id:guid}/extras")]
+    [RequiredPermissions(Permissions.InvoicesCreate)]
+    public Task<ExtrasOptionsDto> GetExtrasOptions(Guid id, CancellationToken cancellationToken)
+        => _extras.GetOptions(id, cancellationToken);
+
+    [HttpPost("organizations/{id:guid}/extras")]
+    [RequiredPermissions(Permissions.InvoicesCreate)]
+    public Task<BuyExtrasResultDto> BuyExtras(Guid id, [FromBody] BuyExtrasRequest request, CancellationToken cancellationToken)
+        => _extras.Buy(id, request, cancellationToken);
 }

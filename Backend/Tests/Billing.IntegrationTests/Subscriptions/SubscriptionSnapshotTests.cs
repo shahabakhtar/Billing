@@ -32,7 +32,7 @@ public class SubscriptionSnapshotTests
 
         Assert.Equal(5000m, saved.PlanPrice!.Amount);
         Assert.Equal(BillingInterval.Monthly, saved.PlanPrice.Interval);
-        Assert.Equal(300m, Assert.Single(saved.PlanPrice.FeatureExtras).ExtraUnitAmount);
+        Assert.Equal(300m, Assert.Single(saved.PlanPrice.FeatureExtras).ExtraPackAmount);
         Assert.Equal(2, saved.PlanApplications.Count);
         Assert.False(saved.PlanApplications.Single(entity => entity.ApplicationId == Applications.TimeLinksId).Features.Single().IsEnabled);
     }
@@ -252,7 +252,7 @@ public class SubscriptionSnapshotTests
         TenantSubscriptionId = price.TenantSubscriptionId,
         SubscriptionPlanPriceId = price.Id,
         SubscriptionPlanFeatureId = feature.Id,
-        ExtraUnitAmount = amount
+        ExtraPackAmount = amount
     };
 
     private async Task AddAsync(params object[] entities)

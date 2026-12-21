@@ -48,7 +48,8 @@ public class RenewalTests
         Assert.StartsWith($"INV-{DateTime.UtcNow.Year}-", invoice.Number);
         Assert.Equal([InvoiceLineType.Plan, InvoiceLineType.ExtraUnits], invoice.Lines.OrderBy(line => line.SortOrder).Select(line => line.LineType));
         var extraLine = invoice.Lines.Single(line => line.LineType == InvoiceLineType.ExtraUnits);
-        Assert.Equal(5, extraLine.Quantity);
+        // 5 users are one pack of 5.
+        Assert.Equal(1, extraLine.Quantity);
         Assert.Equal(invoice.Total, invoice.Lines.Sum(line => line.LineTotal));
 
         // Last cycle's extras end, and the renewal's work from the first day even though the invoice is unpaid.

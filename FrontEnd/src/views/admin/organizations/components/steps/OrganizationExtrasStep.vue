@@ -7,7 +7,7 @@ import FieldError from '@/components/form/FieldError.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatMoney } from '@/lib/format/money'
-import { extraFieldId, extraFeatures, extraQuantity, includedText, unitLabel } from '../../organizationForm'
+import { extraFieldId, extraFeatures, extraQuantity, extrasAmount, includedText, packText, unitLabel } from '../../organizationForm'
 
 /** How many extra units to buy of each feature the plan sells extras for: typed, or with − and +. */
 const props = defineProps<{ plan: PlanOption, errors: FormErrors, error?: string }>()
@@ -58,7 +58,7 @@ function change(id: string, by: number, step: number, max: number) {
           <span class="flex min-w-48 flex-1 flex-col gap-0.5">
             <label :for="extraFieldId(item.feature.applicationFeatureId)" class="text-sm font-medium">{{ item.application }} {{ unitLabel(item.feature) }}</label>
             <span :id="`${extraFieldId(item.feature.applicationFeatureId)}-hint`" class="text-[13px] text-muted-foreground">
-              {{ includedText(item.feature) }} in the plan · {{ formatMoney(item.feature.extraUnitAmount!, plan.currency) }} each
+              {{ includedText(item.feature) }} in the plan · {{ formatMoney(item.feature.extraPackAmount!, plan.currency) }} {{ packText(item.feature) }}
               · up to {{ item.feature.maxAdditionalQuantity }} more<template v-if="stepOf(item) > 1">, in packs of {{ stepOf(item) }}</template>
             </span>
           </span>
@@ -98,7 +98,7 @@ function change(id: string, by: number, step: number, max: number) {
               <Plus />
             </Button>
             <span class="w-28 text-right text-sm tabular-nums">
-              {{ quantity(item.feature.applicationFeatureId) ? formatMoney(quantity(item.feature.applicationFeatureId) * item.feature.extraUnitAmount!, plan.currency) : '—' }}
+              {{ quantity(item.feature.applicationFeatureId) ? formatMoney(extrasAmount(quantity(item.feature.applicationFeatureId), item.feature), plan.currency) : '—' }}
             </span>
           </div>
         </div>

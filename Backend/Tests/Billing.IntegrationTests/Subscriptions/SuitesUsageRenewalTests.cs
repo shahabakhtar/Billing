@@ -48,7 +48,7 @@ public class SuitesUsageRenewalTests
         var current = await ReadAsync(organizationId);
         Assert.Equal(SubscriptionStatus.Grace, current.Status);
         var line = Assert.Single(RenewalInvoice(current).Lines, line => line.LineType == InvoiceLineType.ExtraUnits);
-        Assert.Equal((5, 1500m), (line.Quantity, line.LineTotal));
+        Assert.Equal((1, 300m), (line.Quantity, line.LineTotal));
         Assert.Contains("your usage needs 5", line.Description);
     }
 

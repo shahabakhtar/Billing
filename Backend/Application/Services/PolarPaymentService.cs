@@ -1,4 +1,4 @@
-﻿using Billing.Application.Abstractions;
+using Billing.Application.Abstractions;
 using Billing.Application.Config;
 using Billing.Core.Domain.Entities;
 using Billing.Application.DTO.Invoices;
@@ -73,11 +73,23 @@ public sealed class PolarPaymentService
     /// </summary>
     public async Task ChargeRenewalAsync(BillingInvoice invoice, Organization organization, string ownerEmail, string ownerName, string ownerFirstName, CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(organization.PolarCustomerId))
-        {
-            await SendPayEmailAsync();
+        if (await TryChargeSavedCardAsync(invoice, organization, ownerEmail, ownerName, ownerFirstName, ct))
             return;
-        }
+        if (string.IsNullOrWhiteSpace(ownerEmail))
+            return;
+        await QueueInvoiceEmailAsync(invoice, ownerEmail, ownerName, ownerFirstName, organization.Name, ct);
+        await _invoices.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Charges the invoice on the organization's saved card. A decline or a bank check emails the owner here, and a
+    /// successful charge waits for the order.paid webhook. Returns false when no charge could be tried (no Polar
+    /// customer, Polar failing, card charges not enabled): the caller then sends its own pay-link email.
+    /// </summary>
+    public async Task<bool> TryChargeSavedCardAsync(BillingInvoice invoice, Organization organization, string ownerEmail, string ownerName, string ownerFirstName, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(organization.PolarCustomerId))
+            return false;
 
         PolarChargeResult result;
         try
@@ -93,22 +105,20 @@ public sealed class PolarPaymentService
         {
             // The invoice is already saved. A Polar failure must still leave the owner a way to pay.
             _logger.LogWarning(exception, "Polar off-session charge failed for invoice {InvoiceId}.", invoice.Id);
-            await SendPayEmailAsync();
-            return;
+            return false;
         }
 
         if (result.Succeeded)
-            return;
+            return true;
 
         if (result.GatewayFlagMissing)
         {
-            _logger.LogWarning("Polar off-session charges are not enabled. Invoice {InvoiceId} was emailed instead.", invoice.Id);
-            await SendPayEmailAsync();
-            return;
+            _logger.LogWarning("Polar off-session charges are not enabled. Invoice {InvoiceId} gets a pay link instead.", invoice.Id);
+            return false;
         }
 
         if (string.IsNullOrWhiteSpace(ownerEmail))
-            return;
+            return true;
 
         if (result.RequiresAction && !string.IsNullOrWhiteSpace(result.ActionUrl))
             await QueueActionRequiredEmailAsync(invoice, ownerEmail, ownerName, ownerFirstName, organization.Name, result.ActionUrl, ct);
@@ -118,15 +128,7 @@ public sealed class PolarPaymentService
             await QueuePaymentFailedEmailAsync(invoice, ownerEmail, ownerName, ownerFirstName, organization.Name, ct);
 
         await _invoices.SaveChangesAsync(ct);
-        return;
-
-        async Task SendPayEmailAsync()
-        {
-            if (string.IsNullOrWhiteSpace(ownerEmail))
-                return;
-            await QueueInvoiceEmailAsync(invoice, ownerEmail, ownerName, ownerFirstName, organization.Name, ct);
-            await _invoices.SaveChangesAsync(ct);
-        }
+        return true;
     }
 
     private async Task QueueActionRequiredEmailAsync(BillingInvoice invoice, string ownerEmail, string ownerName, string ownerFirstName, string organizationName, string actionUrl, CancellationToken ct)
@@ -214,7 +216,8 @@ public sealed class PolarPaymentService
         if (invoice.Status == InvoiceStatus.Paid)
             throw new UserVisibleException("This invoice has already been paid.", showToast: true);
 
-        var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = invoice.TenantId, IncludeDetails = true, IgnoreQueryFilters = true })
+        // Tracked, so the Polar customer found or created below is saved on the organization.
+        var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = invoice.TenantId, IncludeDetails = true, IgnoreQueryFilters = true, AsNoTracking = false })
             ?? throw new NotFoundException("Organization", invoice.TenantId);
 
         var gateway = await _gateways.GetBySpec(new GatewaySpecification { Id = invoice.BillingGatewayId })
@@ -258,6 +261,26 @@ public sealed class PolarPaymentService
             throw new UserVisibleException("The organization has no owner to send the email to.", showToast: true);
 
         await QueueInvoiceEmailAsync(invoice, owner.Email, $"{owner.FirstName} {owner.LastName}".Trim(), owner.FirstName, organization.Name, ct);
+        await _invoices.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Saves the Polar customer an order was paid by on the invoice's organization, so its saved card can be
+    /// charged next time. A different customer already saved is replaced: the order shows who really pays.
+    /// </summary>
+    public async Task SaveOrderCustomerAsync(Guid invoiceId, string customerId, CancellationToken ct = default)
+    {
+        var invoice = await _invoices.GetBySpec(new InvoiceSpecification { Id = invoiceId, IgnoreQueryFilters = true });
+        if (invoice == null)
+            return;
+        var organization = await _organizations.GetBySpec(new OrganizationSpecification { Id = invoice.TenantId, IgnoreQueryFilters = true, AsNoTracking = false });
+        if (organization == null || organization.PolarCustomerId == customerId)
+            return;
+
+        if (!string.IsNullOrEmpty(organization.PolarCustomerId))
+            _logger.LogWarning("Organization {OrganizationId} paid as Polar customer {CustomerId}, not {SavedCustomerId}. The new one is saved.",
+                organization.Id, customerId, organization.PolarCustomerId);
+        organization.PolarCustomerId = customerId;
         await _invoices.SaveChangesAsync(ct);
     }
 
