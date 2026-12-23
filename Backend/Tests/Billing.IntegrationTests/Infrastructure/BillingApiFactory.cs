@@ -1,4 +1,5 @@
 ﻿using Billing.Application.Abstractions;
+using Billing.Application.AppJobs;
 using DotNet.Testcontainers.Builders;
 using Microsoft.Extensions.DependencyInjection;
 using DotNet.Testcontainers.Containers;
@@ -39,6 +40,7 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
 
     public FakePolarClient Polar { get; } = new();
     public FakeSuitesClient Suites { get; } = new();
+    public FakeAppJobQueue Jobs { get; } = new();
 
     public string MailpitHost => _mailpit.Hostname;
     public int MailpitSmtpMappedPort => _mailpit.GetMappedPublicPort(MailpitSmtpPort);
@@ -81,6 +83,7 @@ public sealed class BillingApiFactory : WebApplicationFactory<Program>, IAsyncLi
         {
             services.AddSingleton<IPolarClient>(Polar);
             services.AddSingleton<ISuitesClient>(Suites);
+            services.AddSingleton<IAppJobQueue>(Jobs);
         });
     }
 
