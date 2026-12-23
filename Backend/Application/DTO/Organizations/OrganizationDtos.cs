@@ -48,6 +48,8 @@ public sealed class OrganizationExtraRequest
 public sealed class CreatedOrganizationDto
 {
     public Guid Id { get; set; }
+    /// <summary>The plan includes Company Suits, so the organization is being created there in the background.</summary>
+    public bool SuitesSetupQueued { get; set; }
     public string Slug { get; set; } = string.Empty;
     public Guid OwnerUserId { get; set; }
     public Guid SubscriptionId { get; set; }

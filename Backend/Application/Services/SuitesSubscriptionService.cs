@@ -37,20 +37,32 @@ public class SuitesSubscriptionService
         if (organization == null)
             return null;
 
+        var link = organization.Applications.Single(item => item.ApplicationId == Applications.SuitesId);
+        return await BuildAsync(organization.Id, link.IsActive);
+    }
+
+    /// <summary>What Suits is sent when the organization is created there, before it is linked.</summary>
+    /// <returns>Null when the organization has never had a subscription.</returns>
+    public Task<SuitesSubscriptionDto?> GetSubscriptionForNewLink(Guid organizationId)
+        => BuildAsync(organizationId, linkIsActive: true);
+
+    #region Private helpers
+
+    private async Task<SuitesSubscriptionDto?> BuildAsync(Guid organizationId, bool linkIsActive)
+    {
         // A cancelled subscription is never current, but Suits still has to be told about it.
-        var subscription = await ReadSubscription(organization.Id, isCurrent: true) ?? await ReadSubscription(organization.Id, isCurrent: null);
+        var subscription = await ReadSubscription(organizationId, isCurrent: true) ?? await ReadSubscription(organizationId, isCurrent: null);
         if (subscription == null)
             return null;
 
         var suites = (await _applications.GetListBySpec(new ApplicationSpecification { Ids = [Applications.SuitesId], IncludeFeatures = true })).Single();
         var planApplication = subscription.PlanApplications.SingleOrDefault(application => application.ApplicationId == Applications.SuitesId);
-        var link = organization.Applications.Single(item => item.ApplicationId == Applications.SuitesId);
-        var mayUseSuites = planApplication != null && suites.IsActive && link.IsActive;
+        var mayUseSuites = planApplication != null && suites.IsActive && linkIsActive;
         var now = _clock.GetUtcNow().UtcDateTime;
 
         return new SuitesSubscriptionDto
         {
-            OrganizationId = organization.Id,
+            OrganizationId = organizationId,
             SubscriptionId = subscription.Id,
             PlanName = subscription.BillingPlanVersion.Plan.Name,
             Status = subscription.Status,
@@ -64,8 +76,6 @@ public class SuitesSubscriptionService
                 .ToList()
         };
     }
-
-    #region Private helpers
 
     private Task<TenantSubscription?> ReadSubscription(Guid organizationId, bool? isCurrent)
         => _subscriptions.GetBySpec(new SubscriptionSpecification

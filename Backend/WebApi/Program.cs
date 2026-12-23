@@ -2,6 +2,7 @@ using Billing.Application;
 using Billing.Infrastructure;
 using Billing.Infrastructure.Persistence;
 using Billing.WebApi;
+using Billing.WebApi.AppJobs;
 using Billing.WebApi.HangfireJobs;
 using Billing.WebApi.Middlewares;
 using Billing.WebApi.Extensions;
@@ -24,6 +25,7 @@ try
     builder.Services.AddInfrastructure(builder.Configuration);
     builder.Services.AddWebApi(builder.Configuration);
     builder.Services.AddHangfireJobs();
+    builder.Services.AddAppJobs();
 
     var app = builder.Build();
 

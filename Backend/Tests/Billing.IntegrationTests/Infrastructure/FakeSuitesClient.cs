@@ -36,4 +36,38 @@ public sealed class FakeSuitesClient : ISuitesClient
         Synced.Add(suitesOrganizationId);
         return Task.CompletedTask;
     }
+
+    /// <summary>Owner emails Suites holds as admin accounts.</summary>
+    public HashSet<string> AdminEmails { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> TakenSlugs { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Owner emails whose check fails, as if Suites did not answer.</summary>
+    public HashSet<string> UnreachableEmails { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Billing organizations whose create fails, as if Suites did not answer.</summary>
+    public HashSet<Guid> Unreachable { get; } = [];
+    /// <summary>Every organization Suites created, with the id it gave.</summary>
+    public List<(SuitesNewOrganization Request, string Id)> Created { get; } = [];
+
+    public Task<SuitesOrganizationCheck> CheckOrganizationAsync(string slug, string ownerEmail, CancellationToken cancellationToken = default)
+    {
+        if (UnreachableEmails.Contains(ownerEmail))
+            throw new HttpRequestException("Suites is unavailable.");
+        return Task.FromResult(new SuitesOrganizationCheck(!TakenSlugs.Contains(slug), false, AdminEmails.Contains(ownerEmail)));
+    }
+
+    public Task<SuitesCreatedOrganization> CreateOrganizationAsync(SuitesNewOrganization organization, CancellationToken cancellationToken = default)
+    {
+        if (Unreachable.Contains(organization.BillingOrganizationId))
+            throw new HttpRequestException("Suites is unavailable.");
+        lock (Created)
+        {
+            var existing = Created.FirstOrDefault(item => item.Request.BillingOrganizationId == organization.BillingOrganizationId);
+            if (existing.Id != null)
+                return Task.FromResult(new SuitesCreatedOrganization(existing.Id, false, false));
+
+            var id = Guid.NewGuid().ToString();
+            Created.Add((organization, id));
+            TakenSlugs.Add(organization.Slug);
+            return Task.FromResult(new SuitesCreatedOrganization(id, false, true));
+        }
+    }
 }

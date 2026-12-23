@@ -1,4 +1,5 @@
 using Billing.Application.Abstractions;
+using Billing.Application.AppJobs;
 using Billing.Application.Common;
 using Billing.Application.DTO;
 using Billing.Application.Emails;
@@ -9,6 +10,7 @@ using Billing.Application.Specifications;
 using Billing.Core.Domain.Billing;
 using Billing.Core.Domain.Entities;
 using Billing.Core.Domain.Entities.Billing;
+using Microsoft.Extensions.Logging;
 using ProductApplication = Billing.Core.Domain.Entities.Application;
 
 namespace Billing.Application.Services;
@@ -26,7 +28,10 @@ public sealed class OrganizationService
     private readonly IEmailService _emails;
     private readonly PolarPaymentService _polarPayments;
     private readonly ICurrentUser _currentUser;
+    private readonly ISuitesClient _suites;
+    private readonly IAppJobQueue _jobs;
     private readonly TimeProvider _clock;
+    private readonly ILogger<OrganizationService> _logger;
 
     public OrganizationService(
         IOrganizationRepository organizations,
@@ -39,7 +44,10 @@ public sealed class OrganizationService
         IEmailService emails,
         PolarPaymentService polarPayments,
         ICurrentUser currentUser,
-        TimeProvider clock)
+        ISuitesClient suites,
+        IAppJobQueue jobs,
+        TimeProvider clock,
+        ILogger<OrganizationService> logger)
     {
         _organizations = organizations;
         _plans = plans;
@@ -51,7 +59,10 @@ public sealed class OrganizationService
         _emails = emails;
         _polarPayments = polarPayments;
         _currentUser = currentUser;
+        _suites = suites;
+        _jobs = jobs;
         _clock = clock;
+        _logger = logger;
     }
 
     // Filters: interval, seatBillingModel, hasTrial. Search matches plan and application names. Only the region's Cash price is loaded.
@@ -132,6 +143,9 @@ public sealed class OrganizationService
         var owner = existingOwner ?? newOwner!;
 
         var organization = await NewOrganization(request, countryCode, region, owner.Id, now, cancellationToken);
+        var includesSuites = applicationIds.Contains(Applications.SuitesId);
+        if (includesSuites)
+            await CheckOwnerForSuitesAsync(organization.Slug, ownerEmail, $"{nameof(request.Owner)}.{nameof(request.Owner.Email)}", cancellationToken);
         var company = await _company.GetProfileAsync(cancellationToken);
         var parties = InvoiceParties.For(company, organization, countryName, owner.Email);
         var built = FirstSubscription.Build(
@@ -163,9 +177,14 @@ public sealed class OrganizationService
                 key: $"{nameof(request.Owner)}.{nameof(request.Owner.Email)}");
         await transaction.CommitAsync(cancellationToken);
 
+        // Queued only after the commit, so the job always finds the organization.
+        if (includesSuites)
+            _jobs.QueueSuitesSetup(organization.Id, _currentUser.UserId);
+
         return new CreatedOrganizationDto
         {
             Id = organization.Id,
+            SuitesSetupQueued = includesSuites,
             Slug = organization.Slug,
             OwnerUserId = owner.Id,
             SubscriptionId = built.Subscription.Id,
@@ -177,6 +196,24 @@ public sealed class OrganizationService
             InvoiceTotal = built.Invoice.Total,
             DueOn = built.Invoice.DueOn
         };
+    }
+
+    // Suits refuses an admin account as an owner, so that is said on the form. Suits being down never stops the create:
+    // the setup job checks again and is retried.
+    private async Task CheckOwnerForSuitesAsync(string slug, string ownerEmail, string emailKey, CancellationToken cancellationToken)
+    {
+        SuitesOrganizationCheck check;
+        try
+        {
+            check = await _suites.CheckOrganizationAsync(slug, ownerEmail, cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TimeoutException)
+        {
+            _logger.LogWarning(exception, "Company Suits did not answer the owner check for {Slug}; the organization is created anyway.", slug);
+            return;
+        }
+        if (check.OwnerIsAdminAccount)
+            throw new UserVisibleException("This email belongs to a Company Suits admin. Use another email for the owner.", key: emailKey);
     }
 
     private async Task<Organization> NewOrganization(

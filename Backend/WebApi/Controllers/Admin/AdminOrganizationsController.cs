@@ -1,3 +1,4 @@
+using Billing.Application.AppJobs;
 using Billing.Application.DTO;
 using Billing.Application.Pagination;
 using Billing.Application.Services;
@@ -17,13 +18,15 @@ public class AdminOrganizationsController : BaseController
     private readonly ChoosePlanService _choosePlan;
     private readonly ExtrasPurchaseService _extras;
     private readonly SuitesLinkService _suitesLink;
+    private readonly SuitesSetupService _suitesSetup;
 
     public AdminOrganizationsController(
         OrganizationService organizations, OrganizationReadService reads, ChoosePlanService choosePlan, ExtrasPurchaseService extras,
-        SuitesLinkService suitesLink, ControllerInjector controllerInjector)
+        SuitesLinkService suitesLink, SuitesSetupService suitesSetup, ControllerInjector controllerInjector)
         : base(controllerInjector)
     {
         _suitesLink = suitesLink;
+        _suitesSetup = suitesSetup;
         _organizations = organizations;
         _reads = reads;
         _choosePlan = choosePlan;
@@ -123,4 +126,10 @@ public class AdminOrganizationsController : BaseController
     [RequiredPermissions(Permissions.OrganizationsCreate)]
     public Task<SuitesSyncResultDto> SyncSuites(Guid id, CancellationToken cancellationToken)
         => _suitesLink.Sync(id, cancellationToken);
+
+    /// <summary>Queues the Company Suits setup again, when it failed after the organization was created.</summary>
+    [HttpPost("organizations/{id:guid}/suites/setup")]
+    [RequiredPermissions(Permissions.OrganizationsCreate)]
+    public Task SetUpSuites(Guid id)
+        => _suitesSetup.QueueAgainAsync(id);
 }

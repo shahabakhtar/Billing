@@ -1,3 +1,4 @@
+using Billing.Application.AppJobs;
 using Billing.Application.Services;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<ChoosePlanService>();
         services.AddScoped<ExtrasPurchaseService>();
         services.AddScoped<SuitesLinkService>();
+        services.AddScoped<SuitesSetupService>();
         services.AddScoped<PolarPaymentService>();
         services.AddScoped<PolarWebhookService>();
         services.AddSingleton(TimeProvider.System);
